@@ -45,6 +45,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapLatest
@@ -68,6 +69,8 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
         var results by remember { mutableStateOf<List<GeoChoice>>(emptyList()) }
         var resultsForQuery by remember { mutableStateOf<String?>(null) }
         var searching by remember { mutableStateOf(false) }
+        val picked = remember { object { var done = false } }
+        var submitJob by remember { mutableStateOf<Job?>(null) }
 
         val q = state.text.toString().trim()
         val visibleResults = if (resultsForQuery == q) results else emptyList()
@@ -95,7 +98,7 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                 }
                 .collect { payload ->
                     if (payload == null) {
-                        searching = false
+                        if (state.text.toString().trim().length < 2) searching = false
                         return@collect
                     }
                     val (typed, found) = payload
@@ -106,11 +109,15 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                 }
         }
 
-        val applyChoice = remember {
-            { choice: GeoChoice -> goBack(choice.toQuery()) }
+        fun pickOnce(choice: GeoChoice) {
+            if (picked.done) return
+            picked.done = true
+            goBack(choice.toQuery())
         }
-        val onSearchAction: () -> Unit = {
-            scope.launch {
+
+        val onSearchAction: () -> Unit = searchAction@{
+            if (submitJob?.isActive == true) return@searchAction
+            submitJob = scope.launch {
                 val typed = state.text.toString().trim()
                 if (typed.length < 2) return@launch
                 val matches = when {
@@ -118,10 +125,7 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                     else -> {
                         searching = true
                         val found = lookup(typed)
-                        if (state.text.toString().trim() != typed) {
-                            searching = false
-                            return@launch
-                        }
+                        if (state.text.toString().trim() != typed) return@launch
                         resultsForQuery = typed
                         results = found
                         searching = false
@@ -129,7 +133,7 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                     }
                 }
                 if (state.text.toString().trim() != typed) return@launch
-                matches.firstOrNull()?.let(applyChoice)
+                matches.firstOrNull()?.let(::pickOnce)
             }
         }
         val currentOnSearch by rememberUpdatedState(onSearchAction)
@@ -195,7 +199,7 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .lightClickable { goBack(r.toQuery()) }
+                                    .lightClickable { pickOnce(r) }
                                     .padding(vertical = 0.5f.gridUnitsAsDp()),
                             )
                         }
