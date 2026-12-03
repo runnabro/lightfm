@@ -20,16 +20,16 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 
 - `tool/src/main/kotlin/com/lightfm/radio/` — the Kotlin/Compose tool (one screen).
 - `tool/lighttool.toml` — the tool manifest (`INTERNET` permission + the `detached-audio` capability).
-- `install-into-sdk.sh` — copies LightFM into an SDK clone's `:tool` module. It replaces only
-  LightFM's `com/lightfm/radio` source package and overlays bundled assets; other Kotlin packages
-  and assets in the SDK clone are left intact. It still overwrites `tool/lighttool.toml` and applies
-  the documented HLS dependency patch below.
+- `install-into-sdk.sh` — copies LightFM into an SDK clone's `:tool` module. It replaces
+  `com/lightfm/radio`, removes the stock `com/thelightphone/sample` screens (duplicate
+  `@InitialScreen`), overlays bundled assets, overwrites `tool/lighttool.toml`, and applies the
+  documented HLS dependency patch below.
 
 ## Build & run
 
 Prereqs (one-time):
 
-- A clone of `lightphone/light-sdk` (default expected at `./.context/light-sdk`, or pass a path).
+- A clone of `lightphone/light-sdk` at **≥ 0.2.14** (default expected at `./.context/light-sdk`, or pass a path).
 - JDK 17 + Android SDK (platform 36). The SDK's `./gradlew` wrapper handles Gradle 9.
 - A GitHub Packages PAT with `read:packages` in the SDK clone's `local.properties`:
   ```
@@ -56,16 +56,16 @@ needs one additional Media3 module, which the installer adds to the local SDK cl
 >
 > Re-running the installer is safe (the patch no-ops if already present).
 
-Emulator (default; `lighttool.toml` ships with `serverPackage = "com.thelightphone.sdk.emulator"`):
+Emulator — temporarily set `serverPackage = "com.thelightphone.sdk.emulator"` in `lighttool.toml`, then:
 
 ```sh
 ./install-into-sdk.sh ~/path/to/light-sdk
-cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
+cd ~/path/to/light-sdk && ./gradlew :tool:installDebug -DlightSdk.allowAltServerPackage=true
 # open "LightFM" in the LightOS emulator (Settings → Allowed Tools → "Built with SDK")
 adb logcat | grep -iE "LightFM|ExoPlayer|Media"
 ```
 
-Real Light Phone III — set `serverPackage = "com.lightos"` in `tool/lighttool.toml` first, then:
+Real Light Phone III — `lighttool.toml` ships with `serverPackage = "com.lightos"`:
 
 ```sh
 adb devices        # confirm the LP3 is attached
@@ -95,8 +95,8 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   tunes the dial* (persisted, on by default) — turn it off and the dimmer wheel's turns fall back to
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
-- **Tap the title (location)** → embedded-keyboard search with **city or US ZIP autocomplete**;
-  pick a result to retune that market.
+- **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
+  tap a match or press search to retune that market.
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
@@ -178,7 +178,5 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 - Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`.
   The player exposes no error/buffering flow, so a ~7s watchdog treats "still not playing"
   as a dead stream and auto-skips.
-- The location editor uses a local `MutableStateFlow(defaultKeyboardOptions())`, NOT
-  `rememberKeyboardOptions()` — the latter calls the LP3 keyboard service whose response predates
-  the SDK (missing `swipeEnabled`) and hard-crashes on deserialize at startup. Confirmed on a real
-  LP3 (TLP301).
+- Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
+  suggestions update as you type; SEARCH / wheel-return pick the top match.

@@ -15,12 +15,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import com.thelightphone.lp3Keyboard.ui.LayoutOptions
+import com.thelightphone.lp3Keyboard.ui.viewmodel.EnQwertyLp3KeyboardViewModel
+import com.thelightphone.lp3Keyboard.ui.viewmodel.TextFieldKeyboardCallback
 import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.SimpleLightScreen
+import com.thelightphone.sdk.rememberKeyboardOptions
 import com.thelightphone.sdk.ui.LightBarButton
+import com.thelightphone.sdk.ui.LightBottomBar
 import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
@@ -36,30 +44,86 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-// Type a city or US ZIP on the docked keyboard; matching locations autocomplete below. Returns the
-// chosen location as a StationQuery (or null on back).
+// Embedded LP3 keyboard + live geocode (same layout as pre-editText). SEARCH picks first match.
 class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<StationQuery?>(sealedActivity) {
 
     @Composable
     override fun Content() {
         val state = rememberTextFieldState()
+        val keyboardOptions = rememberKeyboardOptions()
         val themeColors by LightThemeController.colors.collectAsState()
+        val scope = rememberCoroutineScope()
         val http = remember { HttpClient(OkHttp) { install(ContentNegotiation) { json(LightFmJson) } } }
         val geocoder = remember { Geocoder(http) }
         DisposableEffect(Unit) { onDispose { http.close() } }
 
-        val q = state.text.toString().trim()
         var results by remember { mutableStateOf<List<GeoChoice>>(emptyList()) }
-        LaunchedEffect(q) {
-            if (q.length < 2) { results = emptyList(); return@LaunchedEffect }
-            delay(300) // debounce keystrokes
-            results = geocoder.search(q)
+        var searching by remember { mutableStateOf(false) }
+
+        val q = state.text.toString().trim()
+
+        LaunchedEffect(state) {
+            snapshotFlow { state.text.toString().trim() }
+                .distinctUntilChanged()
+                .debounce(300)
+                .collect { typed ->
+                    if (typed.length < 2) {
+                        results = emptyList()
+                        searching = false
+                        return@collect
+                    }
+                    searching = true
+                    results = withContext(Dispatchers.IO) {
+                        runCatching { geocoder.search(typed) }.getOrDefault(emptyList())
+                    }
+                    searching = false
+                }
         }
 
-        val keyboard = rememberEmbeddedKeyboard(state, singleLine = true) {
-            results.firstOrNull()?.let { goBack(it.toQuery()) }
+        val currentResults by rememberUpdatedState(results)
+        val currentSearching by rememberUpdatedState(searching)
+        val applyChoice = remember {
+            { choice: GeoChoice -> goBack(choice.toQuery()) }
+        }
+        val onSearchAction: () -> Unit = {
+            scope.launch {
+                val typed = state.text.toString().trim()
+                if (typed.length < 2) return@launch
+                var matches = currentResults
+                if (matches.isEmpty() && !currentSearching) {
+                    searching = true
+                    matches = withContext(Dispatchers.IO) {
+                        runCatching { geocoder.search(typed) }.getOrDefault(emptyList())
+                    }
+                    results = matches
+                    searching = false
+                }
+                matches.firstOrNull()?.let(applyChoice)
+            }
+        }
+        val currentOnSearch by rememberUpdatedState(onSearchAction)
+
+        val keyboardCallback = remember(state) {
+            TextFieldKeyboardCallback(
+                state = state,
+                singleLine = true,
+                onReturn = { currentOnSearch() },
+                onHaptic = {},
+                onCapsModeChange = null,
+            )
+        }
+        val keyboardVm = remember(keyboardCallback, keyboardOptions) {
+            EnQwertyLp3KeyboardViewModel<Unit>(
+                keyboardCallback,
+                keyboardOptionsFlow = keyboardOptions,
+                optionsForLayout = { LayoutOptions(!it.isRootLayout) },
+            )
         }
 
         LightTheme(colors = themeColors) {
@@ -83,30 +147,50 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(start = 1f.gridUnitsAsDp()),
+                        .padding(horizontal = 1f.gridUnitsAsDp()),
                 ) {
-                    for (r in results) {
-                        LightText(
-                            text = r.label,
-                            variant = LightTextVariant.Copy,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .lightClickable { goBack(r.toQuery()) }
-                                .padding(vertical = 0.5f.gridUnitsAsDp()),
+                    when {
+                        q.length >= 2 && searching -> LightText(
+                            "Searching…",
+                            variant = LightTextVariant.Detail,
+                            lighten = true,
+                            modifier = Modifier.padding(vertical = 0.5f.gridUnitsAsDp()),
                         )
-                    }
-                    if (q.length >= 2 && results.isEmpty()) {
-                        LightText(
+                        q.length >= 2 && results.isEmpty() -> LightText(
                             "No matches.",
                             variant = LightTextVariant.Detail,
                             lighten = true,
                             modifier = Modifier.padding(vertical = 0.5f.gridUnitsAsDp()),
                         )
+                        else -> for (r in results) {
+                            LightText(
+                                text = r.label,
+                                variant = LightTextVariant.Copy,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .lightClickable { goBack(r.toQuery()) }
+                                    .padding(vertical = 0.5f.gridUnitsAsDp()),
+                            )
+                        }
                     }
                 }
-                LightEmbeddedLp3Keyboard(viewModel = keyboard)
+                LightEmbeddedLp3Keyboard(
+                    viewModel = keyboardVm,
+                    additionalBottomHeight = 5f.gridUnitsAsDp(),
+                    bottomBar = {
+                        LightBottomBar(
+                            items = listOf(
+                                LightBarButton.LightIcon(
+                                    icon = LightIcons.SEARCH,
+                                    onClick = { currentOnSearch() },
+                                    contentDescription = "Search",
+                                ),
+                            ),
+                        )
+                    },
+                )
             }
         }
     }

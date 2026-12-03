@@ -1,14 +1,15 @@
 [tool]
 id = "com.lightfm.radio"
 label = "LightFM"
-versionCode = 3
-versionName = "1.0.5"
+versionCode = 5
+versionName = "1.0.7"
 orientation = "portrait"
 permissions = ["android.permission.INTERNET"]
 # detached-audio = keep streaming with the screen off / tool backgrounded. The SDK injects the
 # foreground MediaSessionService + FOREGROUND_SERVICE(_MEDIA_PLAYBACK); those must NOT be under permissions.
 capabilities = ["detached-audio"]
 
-# Real Light Phone III. For the LightOS emulator instead, switch to:
+# Real Light Phone III (required for library builds). Emulator dev only:
 #   serverPackage = "com.thelightphone.sdk.emulator"
+#   ./gradlew :tool:installDebug -DlightSdk.allowAltServerPackage=true
 serverPackage = "com.lightos"
