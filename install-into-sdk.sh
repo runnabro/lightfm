@@ -23,7 +23,8 @@ if [[ ! -d "$source_pkg" || ! -f "$tool_source/lighttool.toml" || ! -d "$source_
 fi
 
 echo "Installing LightFM → $sdk/tool"
-echo "Only the com/lightfm/radio Kotlin package is replaced; other SDK sources and assets are preserved."
+echo "Replaces com/lightfm/radio and removes the stock com/thelightphone/sample screens (duplicate @InitialScreen)."
+rm -rf "$sdk/tool/src/main/kotlin/com/thelightphone/sample"
 rm -rf "$sdk/tool/src/main/kotlin/$pkg"
 mkdir -p "$sdk/tool/src/main/kotlin/$pkg"
 cp "$source_pkg"/*.kt "$sdk/tool/src/main/kotlin/$pkg/"
