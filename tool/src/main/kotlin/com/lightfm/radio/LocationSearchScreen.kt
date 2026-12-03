@@ -47,6 +47,8 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,30 +66,46 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
         DisposableEffect(Unit) { onDispose { http.close() } }
 
         var results by remember { mutableStateOf<List<GeoChoice>>(emptyList()) }
+        var resultsForQuery by remember { mutableStateOf<String?>(null) }
         var searching by remember { mutableStateOf(false) }
 
         val q = state.text.toString().trim()
+        val visibleResults = if (resultsForQuery == q) results else emptyList()
+
+        suspend fun lookup(query: String): List<GeoChoice> = withContext(Dispatchers.IO) {
+            runCatching { geocoder.search(query) }.getOrDefault(emptyList())
+        }
 
         LaunchedEffect(state) {
             snapshotFlow { state.text.toString().trim() }
                 .distinctUntilChanged()
-                .debounce(300)
-                .collect { typed ->
+                .onEach { typed ->
                     if (typed.length < 2) {
                         results = emptyList()
+                        resultsForQuery = null
+                        searching = false
+                    } else {
+                        searching = true
+                    }
+                }
+                .debounce(300)
+                .mapLatest { typed ->
+                    if (typed.length < 2) return@mapLatest null
+                    typed to lookup(typed)
+                }
+                .collect { payload ->
+                    if (payload == null) {
                         searching = false
                         return@collect
                     }
-                    searching = true
-                    results = withContext(Dispatchers.IO) {
-                        runCatching { geocoder.search(typed) }.getOrDefault(emptyList())
-                    }
+                    val (typed, found) = payload
+                    if (state.text.toString().trim() != typed) return@collect
+                    resultsForQuery = typed
+                    results = found
                     searching = false
                 }
         }
 
-        val currentResults by rememberUpdatedState(results)
-        val currentSearching by rememberUpdatedState(searching)
         val applyChoice = remember {
             { choice: GeoChoice -> goBack(choice.toQuery()) }
         }
@@ -95,15 +113,22 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
             scope.launch {
                 val typed = state.text.toString().trim()
                 if (typed.length < 2) return@launch
-                var matches = currentResults
-                if (matches.isEmpty() && !currentSearching) {
-                    searching = true
-                    matches = withContext(Dispatchers.IO) {
-                        runCatching { geocoder.search(typed) }.getOrDefault(emptyList())
+                val matches = when {
+                    resultsForQuery == typed && visibleResults.isNotEmpty() -> visibleResults
+                    else -> {
+                        searching = true
+                        val found = lookup(typed)
+                        if (state.text.toString().trim() != typed) {
+                            searching = false
+                            return@launch
+                        }
+                        resultsForQuery = typed
+                        results = found
+                        searching = false
+                        found
                     }
-                    results = matches
-                    searching = false
                 }
+                if (state.text.toString().trim() != typed) return@launch
                 matches.firstOrNull()?.let(applyChoice)
             }
         }
@@ -156,13 +181,13 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
                             lighten = true,
                             modifier = Modifier.padding(vertical = 0.5f.gridUnitsAsDp()),
                         )
-                        q.length >= 2 && results.isEmpty() -> LightText(
+                        q.length >= 2 && visibleResults.isEmpty() -> LightText(
                             "No matches.",
                             variant = LightTextVariant.Detail,
                             lighten = true,
                             modifier = Modifier.padding(vertical = 0.5f.gridUnitsAsDp()),
                         )
-                        else -> for (r in results) {
+                        else -> for (r in visibleResults) {
                             LightText(
                                 text = r.label,
                                 variant = LightTextVariant.Copy,
