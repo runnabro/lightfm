@@ -115,8 +115,8 @@ class LocationSearchScreen(sealedActivity: SealedLightActivity) : SimpleLightScr
             goBack(choice.toQuery())
         }
 
-        val onSearchAction: () -> Unit = searchAction@{
-            if (submitJob?.isActive == true) return@searchAction
+        val onSearchAction: () -> Unit = {
+            submitJob?.cancel()
             submitJob = scope.launch {
                 val typed = state.text.toString().trim()
                 if (typed.length < 2) return@launch
