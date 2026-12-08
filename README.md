@@ -96,7 +96,7 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
 - **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
-  tap a match or press search to retune that market.
+  tap a match or press search to retune that market (UK: choose the right city, e.g. **London, England, United Kingdom**).
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
@@ -144,6 +144,29 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   places), then `…/page/{id}/channels` for each; keep `page.title`s with an FM freq + an FCC call sign
   not already covered; resolve each `…/listen/{cid}/channel.mp3` (follow the 302) to the direct HTTPS
   stream. Needs a browser `User-Agent` + `Referer: https://radio.garden/`. ~2.1k + ~1.5k requests → ~1.2k.
+
+### United Kingdom (GB)
+
+LightFM treats **GB** as a second full market alongside the US:
+
+1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.tsv`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
+2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo `listenapi.planetradio.co.uk`) and **`global_uk_streams.txt`** (Global Player `bff-web-guacamole.musicradio.com` + stable `media-ssl.musicradio.com` mounts). Keys are **brand names** (`HEART`, `CLASSICFM`, `GREATESTHITSRADIO`), not call signs.
+3. **Radio Browser** (`countrycode=GB`) fills BBC locals, community stations, and gaps. City search now passes **`country_code`** from the Light Phone geocoder (`GB`, not only `US`).
+
+Regenerate UK bundles:
+
+```sh
+python3 scripts/regenerate_uk_assets.py   # downloads Ofcom CSV when omitted
+# or: python3 scripts/regenerate_uk_assets.py --ofcom /path/to/txparamsvhf.csv
+```
+
+**UK assumptions (explicit):**
+
+- The UI dial stays **88.1–107.9 MHz** (same receiver metaphor as the US app); UK allocations (87.5–108) are mapped into that band by frequency.
+- One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
+- **BBC** stations are not bundled as official streams (rights + URL policy); they appear when Radio Browser has a playable HTTPS/HLS URL — many locales still show the **name** on the dial with **static** if no stream matches.
+- **ZIP/postcode** search remains US-only; UK users should pick a **city** (e.g. London, England, United Kingdom) from autocomplete.
+- Other countries use **Radio Browser only** (no bundled license table): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance.
 
 ## Notes / gotchas
 

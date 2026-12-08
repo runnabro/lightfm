@@ -68,6 +68,7 @@ data class LocatedStations(
     val stations: List<Station>,
     val lat: Double? = null,
     val lon: Double? = null,
+    val countryCode: String? = null,
 )
 
 sealed interface HomeMode {

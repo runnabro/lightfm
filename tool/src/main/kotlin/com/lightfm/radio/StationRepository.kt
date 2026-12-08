@@ -34,7 +34,10 @@ class StationRepository(
             if (q.state != null) runCatching { client.stations(q.countryCode, null, q.lat, q.lon) }.getOrNull().orEmpty()
             else emptyList()
         }
-        return LocatedStations(q.label, stations, q.lat, q.lon).also { if (stations.isNotEmpty()) cache(it) }
+        return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode).also {
+            // UK dial is Ofcom-backed; cache the location even when Radio Browser returns nothing.
+            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true)) cache(it)
+        }
     }
 
     suspend fun cached(): LocatedStations? {
@@ -42,7 +45,13 @@ class StationRepository(
         val json = prefs[K_STATIONS] ?: return null
         val label = prefs[K_LABEL] ?: return null
         val stations = runCatching { LightFmJson.decodeFromString<List<Station>>(json) }.getOrNull() ?: return null
-        return LocatedStations(label, stations, prefs[K_LAT]?.toDoubleOrNull(), prefs[K_LON]?.toDoubleOrNull())
+        return LocatedStations(
+            label,
+            stations,
+            prefs[K_LAT]?.toDoubleOrNull(),
+            prefs[K_LON]?.toDoubleOrNull(),
+            prefs[K_COUNTRY],
+        )
     }
 
     private suspend fun cache(located: LocatedStations) {
@@ -52,6 +61,7 @@ class StationRepository(
                 it[K_LABEL] = located.label
                 located.lat?.let { v -> it[K_LAT] = v.toString() }
                 located.lon?.let { v -> it[K_LON] = v.toString() }
+                located.countryCode?.let { v -> it[K_COUNTRY] = v }
             }
         }
     }
@@ -103,6 +113,7 @@ class StationRepository(
         private val K_LABEL = stringPreferencesKey("lightfm_location_label")
         private val K_LAT = stringPreferencesKey("lightfm_lat")
         private val K_LON = stringPreferencesKey("lightfm_lon")
+        private val K_COUNTRY = stringPreferencesKey("lightfm_country")
         private val K_PRESETS = stringPreferencesKey("lightfm_presets")
         private val K_USER_QUERY = stringPreferencesKey("lightfm_user_query")
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")
