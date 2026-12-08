@@ -26,18 +26,34 @@ class StationRepository(
 
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
     suspend fun fetch(q: StationQuery): LocatedStations {
+        val prior = if (q.countryCode.equals("GB", ignoreCase = true)) cached() else null
         val byState = runCatching { client.stations(q.countryCode, q.state, q.lat, q.lon) }
             .onFailure { android.util.Log.w("LightFM", "station fetch failed", it) }
             .getOrNull().orEmpty()
         // Non-US regions rarely match RB's state naming — drop the state filter if it came back empty.
-        val stations = byState.ifEmpty {
+        val fetched = byState.ifEmpty {
             if (q.state != null) runCatching { client.stations(q.countryCode, null, q.lat, q.lon) }.getOrNull().orEmpty()
             else emptyList()
         }
+        val stations = when {
+            fetched.isNotEmpty() -> fetched
+            prior != null && samePlace(q, prior) && prior.stations.isNotEmpty() -> prior.stations
+            else -> fetched
+        }
         return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode).also {
-            // UK dial is Ofcom-backed; cache the location even when Radio Browser returns nothing.
             if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true)) cache(it)
         }
+    }
+
+    private fun samePlace(q: StationQuery, cached: LocatedStations): Boolean {
+        val lat = q.lat
+        val lon = q.lon
+        val cLat = cached.lat
+        val cLon = cached.lon
+        if (lat != null && lon != null && cLat != null && cLon != null) {
+            return haversineKm(lat, lon, cLat, cLon) < 5.0
+        }
+        return q.label == cached.label
     }
 
     suspend fun cached(): LocatedStations? {

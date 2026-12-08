@@ -83,7 +83,8 @@ class HomeViewModel(
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
-    private var streamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var usStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
 
     init {
         viewModelScope.launch {
@@ -111,29 +112,38 @@ class HomeViewModel(
         withContext(Dispatchers.Default) {
             fccStations = FccStations.parse(fccCsv)
             ofcomStations = OfcomStations.parse(ofcomTsv)
-            // Merge stream catalogs; later sources win. UK bundles sit with US commercial catalogs.
-            streamOverrides = StreamOverrides.parse(radioGardenTsv) +
+            // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
+            usStreamOverrides = StreamOverrides.parse(radioGardenTsv) +
                 StreamOverrides.parse(tritonTsv) +
                 StreamOverrides.parse(nprTsv) +
                 StreamOverrides.parse(audacyTsv) +
                 StreamOverrides.parse(overridesTsv) +
-                StreamOverrides.parse(bauerUkTsv) +
-                StreamOverrides.parse(globalUkTsv) +
                 StreamOverrides.parse(manualTsv)
+            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
         }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
         // network). Fall back to the last good cache on empty, not just on a null location.
         val saved = withContext(Dispatchers.IO) { repo.savedQuery() }
         val fresh = withContext(Dispatchers.IO) { if (saved != null) repo.fetch(saved) else repo.locateAndFetch() }
-        val located = fresh?.takeIf { it.stations.isNotEmpty() }
-            ?: withContext(Dispatchers.IO) { repo.cached() }?.takeIf { it.stations.isNotEmpty() }
+        val located = fresh?.takeIf(::locatedUsableForDial)
+            ?: withContext(Dispatchers.IO) { repo.cached() }?.takeIf(::locatedUsableForDial)
             ?: fresh
         when {
             located == null -> _ui.update { it.copy(mode = HomeMode.Empty("Couldn't detect your location.\n\nTap the title to set it.")) }
             // The dial is built from bundled FCC + stream data using the location's lat/lon, so it
             // works fully offline (Radio Browser is only a bonus layer) — let showTuned decide.
             else -> showTuned(located)
+        }
+    }
+
+    /** Ofcom/FCC dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
+    private fun locatedUsableForDial(located: LocatedStations): Boolean {
+        if (located.stations.isNotEmpty()) return true
+        if (located.lat == null || located.lon == null) return false
+        return when (located.countryCode?.uppercase()) {
+            "GB", "US", null -> true
+            else -> false
         }
     }
 
@@ -172,7 +182,7 @@ class HomeViewModel(
         val lon = located.lon
         if (lat != null && lon != null && fccStations.isNotEmpty()) {
             for ((ch, f) in FccStations.near(fccStations, lat, lon, FCC_RADIUS_KM)) {
-                val ov = streamOverrides[StreamOverrides.streamKey(f.callSign)]
+                val ov = usStreamOverrides[StreamOverrides.streamKey(f.callSign)]
                 val m = if (ov == null) matchers.matchByToken(f.callSign) ?: matchers.matchByFreq(ch) else null
                 dial[ch] = stationForLicensee(f.callSign, f.frequency, ov, m, f.callSign)
             }
@@ -243,7 +253,8 @@ class HomeViewModel(
         return RbMatchers(
             matchByToken = { raw ->
                 val c = StreamOverrides.streamKey(raw)
-                rbTokens.firstOrNull { c in it.second || it.second.any { t -> t.length >= 4 && c.contains(t) } }?.first
+                rb.firstOrNull { StreamOverrides.streamKey(it.name) == c }
+                    ?: rbTokens.firstOrNull { isLikelyUsCallSign(c) && c in it.second }?.first
             },
             matchByFreq = { ch -> rb.firstOrNull { it.frequency?.let(::channelForFrequency) == ch } },
         )
@@ -270,10 +281,22 @@ class HomeViewModel(
         callSign = callSign,
     )
 
+    private fun isLikelyUsCallSign(key: String): Boolean =
+        key.length in 3..7 && (key.startsWith("K") || key.startsWith("W")) && key.all { it.isLetterOrDigit() }
+
     /** Map Ofcom `Station` strings (and regional variants) onto bundled UK stream keys. */
     private fun ukStreamOverride(stationName: String): StreamOverride? {
         val key = StreamOverrides.streamKey(stationName)
-        streamOverrides[key]?.let { return it }
+        ukStreamOverrides[key]?.let { return it }
+        val alias = when {
+            key.contains("CAPITALXTRA") -> "CAPITALXTRAUK"
+            key == "MAGIC" -> "MAGICRADIO"
+            key.startsWith("MORAYFIRTH") -> "MFR"
+            key.contains("GREATESTHITS") -> "GREATESTHITSRADIO"
+            key.contains("HITSRADIO") || key == "HITS" -> "HITSRADIO"
+            else -> null
+        }
+        alias?.let { ukStreamOverrides[it] }?.let { return it }
         val prefixes = listOf(
             "GREATESTHITSRADIO",
             "ABSOLUTERADIO",
@@ -288,7 +311,8 @@ class HomeViewModel(
             "TALKSPORT",
         )
         for (prefix in prefixes) {
-            if (key.startsWith(prefix)) streamOverrides[prefix]?.let { return it }
+            if (prefix == "CAPITAL" && key.contains("CAPITALXTRA")) continue
+            if (key.startsWith(prefix)) ukStreamOverrides[prefix]?.let { return it }
         }
         if (key.startsWith("BBC")) return null
         return null

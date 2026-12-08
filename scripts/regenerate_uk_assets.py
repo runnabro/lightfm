@@ -138,8 +138,22 @@ def write_bauer_streams(dest: Path) -> int:
     return len(lines)
 
 
+def load_stream_tsv(path: Path) -> dict[str, tuple[str, str]]:
+    rows: dict[str, tuple[str, str]] = {}
+    if not path.exists():
+        return rows
+    for line in path.read_text(encoding="utf-8").splitlines():
+        parts = line.split("\t")
+        if len(parts) < 2 or not parts[1].startswith("https://"):
+            continue
+        rows[parts[0]] = (parts[1], parts[2] if len(parts) > 2 else parts[0])
+    return rows
+
+
 def write_global_streams(dest: Path) -> int:
-    lines: list[str] = []
+    existing = load_stream_tsv(dest)
+    merged = dict(existing)
+    refreshed = 0
     for key, playable_id, label in GLOBAL_PLAYABLES:
         try:
             data = fetch_json(f"https://bff-web-guacamole.musicradio.com/playables/{playable_id}")
@@ -148,17 +162,24 @@ def write_global_streams(dest: Path) -> int:
             print(f"warn: global {label} ({playable_id}): {e}", file=sys.stderr)
             url = None
         if url:
-            lines.append(f"{key}\t{url}\t{label}\n")
-    # Stable national mounts (fallback when BFF returns HLS-only)
-    extras = [
-        ("TALKSPORT", "https://radio.talksport.com/stream", "talkSPORT"),
-    ]
-    seen_keys = {l.split("\t", 1)[0] for l in lines}
-    for key, url, label in extras:
-        if key not in seen_keys:
-            lines.append(f"{key}\t{url}\t{label}\n")
-    dest.write_text("".join(lines), encoding="utf-8")
-    return len(lines)
+            merged[key] = (url, label)
+            refreshed += 1
+    merged.setdefault(
+        "TALKSPORT",
+        ("https://radio.talksport.com/stream", "talkSPORT"),
+    )
+    min_rows = max(8, len(GLOBAL_PLAYABLES) // 2)
+    if refreshed < min_rows and existing:
+        print(
+            f"error: only {refreshed} Global rows refreshed (need {min_rows}); keeping existing bundle",
+            file=sys.stderr,
+        )
+        return len(existing)
+    dest.write_text(
+        "".join(f"{k}\t{u}\t{n}\n" for k, (u, n) in sorted(merged.items())),
+        encoding="utf-8",
+    )
+    return len(merged)
 
 
 def main() -> None:
