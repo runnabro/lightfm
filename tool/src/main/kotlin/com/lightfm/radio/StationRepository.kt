@@ -26,7 +26,7 @@ class StationRepository(
 
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
     suspend fun fetch(q: StationQuery): LocatedStations {
-        val prior = if (q.countryCode.equals("GB", ignoreCase = true)) cached() else null
+        val prior = cached()
         val byState = runCatching { client.stations(q.countryCode, q.state, q.lat, q.lon) }
             .onFailure { android.util.Log.w("LightFM", "station fetch failed", it) }
             .getOrNull().orEmpty()
@@ -41,7 +41,9 @@ class StationRepository(
             else -> fetched
         }
         return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode).also {
-            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true)) cache(it)
+            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) || q.countryCode.equals("US", ignoreCase = true)) {
+                cache(it)
+            }
         }
     }
 
@@ -77,7 +79,7 @@ class StationRepository(
                 it[K_LABEL] = located.label
                 located.lat?.let { v -> it[K_LAT] = v.toString() }
                 located.lon?.let { v -> it[K_LON] = v.toString() }
-                located.countryCode?.let { v -> it[K_COUNTRY] = v }
+                located.countryCode?.let { v -> it[K_COUNTRY] = v } ?: it.remove(K_COUNTRY)
             }
         }
     }

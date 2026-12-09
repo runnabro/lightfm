@@ -5,6 +5,9 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 sdk="${1:-$here/.context/light-sdk}"
+if [[ $# -gt 0 ]]; then
+  shift
+fi
 
 if [[ ! -d "$sdk/tool" ]]; then
   echo "Cloning light-sdk into $sdk…" >&2
@@ -22,9 +25,9 @@ if [[ ! -f "$sdk/local.properties" ]]; then
   sdk_dir="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
   {
     echo "sdk.dir=$sdk_dir"
-    if [[ -n "${gpr.user:-}" && -n "${gpr.key:-}" ]]; then
-      echo "gpr.user=${gpr.user}"
-      echo "gpr.key=${gpr.key}"
+    if [[ -n "${GPR_USER:-}" && -n "${GPR_KEY:-}" ]]; then
+      echo "gpr.user=${GPR_USER}"
+      echo "gpr.key=${GPR_KEY}"
     elif command -v gh >/dev/null 2>&1; then
       echo "gpr.user=$(gh api user -q .login 2>/dev/null || echo "")"
       echo "gpr.key=$(gh auth token 2>/dev/null || echo "")"
