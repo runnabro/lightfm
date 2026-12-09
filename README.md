@@ -152,7 +152,7 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 
 LightFM treats **GB** as a second full market alongside the US:
 
-1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.tsv`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
+1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.txt`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
 2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo `listenapi.planetradio.co.uk`) and **`global_uk_streams.txt`** (Global Player `bff-web-guacamole.musicradio.com` + stable `media-ssl.musicradio.com` mounts). Keys are **brand names** (`HEART`, `CLASSICFM`, `GREATESTHITSRADIO`), not call signs.
 3. **Radio Browser** (`countrycode=GB`) fills BBC locals, community stations, and gaps. City search now passes **`country_code`** from the Light Phone geocoder (`GB`, not only `US`).
 

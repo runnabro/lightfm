@@ -46,7 +46,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             lightContext.dataStore,
             DefaultLightAudio(sealedActivity),
             runCatching { lightContext.readAsset("fcc_fm.csv") }.getOrNull(),
-            runCatching { lightContext.readAsset("ofcom_fm.tsv") }.getOrNull(),
+            runCatching { lightContext.readAsset("ofcom_fm.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("iheart_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("npr_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("audacy_streams.txt") }.getOrNull(),

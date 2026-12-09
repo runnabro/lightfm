@@ -5,7 +5,7 @@ Offline regeneration for UK dial + stream bundles (see README).
   python3 scripts/regenerate_uk_assets.py [--ofcom path/to/txparamsvhf.csv]
 
 Writes:
-  tool/src/main/assets/ofcom_fm.tsv
+  tool/src/main/assets/ofcom_fm.txt
   tool/src/main/assets/bauer_uk_streams.txt
   tool/src/main/assets/global_uk_streams.txt
 """
@@ -197,8 +197,8 @@ def main() -> None:
             ofcom_path.write_bytes(r.read())
 
     rows = load_ofcom_rows(ofcom_path)
-    n_ofcom = write_ofcom_tsv(rows, ASSETS / "ofcom_fm.tsv")
-    print(f"ofcom_fm.tsv: {n_ofcom} transmitters")
+    n_ofcom = write_ofcom_tsv(rows, ASSETS / "ofcom_fm.txt")
+    print(f"ofcom_fm.txt: {n_ofcom} transmitters")
 
     try:
         n_bauer = write_bauer_streams(ASSETS / "bauer_uk_streams.txt")

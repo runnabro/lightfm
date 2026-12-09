@@ -5,7 +5,7 @@ data class OfcomStation(val name: String, val frequency: Double, val lat: Double
 
 object OfcomStations {
 
-    /** Parse bundled `ofcom_fm.tsv` (station, freq, lat, lon — tab-separated). */
+    /** Parse bundled `ofcom_fm.txt` (station, freq, lat, lon — tab-separated). */
     fun parse(bytes: ByteArray?): List<OfcomStation> {
         if (bytes == null) return emptyList()
         return String(bytes, Charsets.UTF_8).lineSequence().mapNotNull { line ->
