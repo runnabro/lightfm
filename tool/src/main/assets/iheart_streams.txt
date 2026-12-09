@@ -1775,7 +1775,7 @@ WBWN	https://playerservices.streamtheworld.com/api/livestream-redirect/WBWNFMAAC
 WBWZ	https://stream.revma.ihrhls.com/zc1493	Z93.3
 WBYR	https://playerservices.streamtheworld.com/api/livestream-redirect/WBYRFMAAC.aac	98.9 The Bear
 WBYT	https://playerservices.streamtheworld.com/api/livestream-redirect/WBYTFMAAC.aac	B100
-WBZ	https://stream.revma.ihrhls.com/zc7729	WBZ NewsRadio 1030
+WBZAM	https://stream.revma.ihrhls.com/zc7729	WBZ NewsRadio 1030
 WBZA	https://live.amperwave.net/direct/audacy-wbzafmaac-imc	98.9 The Buzz
 WBZE	https://playerservices.streamtheworld.com/api/livestream-redirect/WBZEFMAAC.aac	Star 98.9
 WBZF	https://playerservices.streamtheworld.com/api/livestream-redirect/WBZFFMAAC.aac	Glory 98.5 & 540

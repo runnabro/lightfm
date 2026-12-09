@@ -120,8 +120,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    KALX, KPFA, KDFC. Built offline from radio.garden's place/channel API (`radio.garden/api/ara/…`),
    keeping titles with an FM freq + FCC call sign and resolving each `listen/{id}` 302 to the station's
    **own** direct HTTPS stream (streamguys/berkeley.edu/…). Lowest precedence.
-   The five stream layers are merged into one call-sign→stream map (precedence radio.garden < Triton <
-   NPR < Audacy < iHeart), checked before Radio Browser.
+   When several layers list the same call sign (common when AM and FM share letters, or iHeart and
+   Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
+   stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
+   still override everything.
 2d. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
