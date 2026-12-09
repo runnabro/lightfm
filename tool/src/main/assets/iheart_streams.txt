@@ -2087,7 +2087,7 @@ WINC	https://ice66.securenetsystems.net/WINC	105.5 WINC-FM
 WIND	https://playerservices.streamtheworld.com/api/livestream-redirect/WINDAMAAC.aac	AM 560 The Answer
 WING	https://live.amperwave.net/direct/alphacorporate-wingamaac-ibc4	AM 1410 WING
 WINR	https://stream.revma.ihrhls.com/zc4206	US 96.9
-WINS	https://live.amperwave.net/direct/audacy-winsamaac-imc	1010 WINS
+WINS	https://live.amperwave.net/direct/audacy-winsamaac-imc	1010 WINS 92.3
 WINZ	https://stream.revma.ihrhls.com/zc565	Fox Sports 940
 WIOD	https://stream.revma.ihrhls.com/zc569	NewsRadio 610 WIOD
 WIOG	https://playerservices.streamtheworld.com/api/livestream-redirect/WIOGFMAAC.aac	102.5 WIOG

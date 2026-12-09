@@ -16,16 +16,23 @@ class UsStreamCatalog private constructor(
     fun overrideFor(callSign: String, frequencyMHz: Double): StreamOverride? {
         val key = StreamOverrides.streamKey(callSign)
         manual[key]?.let { return it }
-        val candidates = LinkedHashMap<String, StreamOverride>()
-        for (layer in layers) {
-            layer[key]?.let { candidates.putIfAbsent(it.url, it) }
+        val candidates = ArrayList<Pair<Int, StreamOverride>>()
+        for ((layerIndex, layer) in layers.withIndex()) {
+            val ov = layer[key] ?: continue
+            if (candidates.none { it.second.url == ov.url }) {
+                candidates.add(layerIndex to ov)
+            }
         }
         return when (candidates.size) {
             0 -> null
-            1 -> candidates.values.first()
-            else -> candidates.values.maxByOrNull { UsFmStreamRules.fmOverrideScore(frequencyMHz, it) }
+            1 -> candidates[0].second
+            else -> candidates.maxWithOrNull(layerPrecedenceComparator(frequencyMHz))?.second
         }
     }
+
+    private fun layerPrecedenceComparator(frequencyMHz: Double): Comparator<Pair<Int, StreamOverride>> =
+        compareBy<Pair<Int, StreamOverride>> { UsFmStreamRules.fmOverrideScore(frequencyMHz, it.second) }
+            .thenBy { it.first }
 
     companion object {
         fun from(
@@ -53,25 +60,46 @@ internal object UsFmStreamRules {
     private val AM_FREQ_IN_NAME = Regex("""\b([5-9]\d{2}|1[0-9]{3})\b""")
     private val FM_FREQ_IN_NAME = Regex("""(?<!\d)(8[7-9]|9\d|10[0-7])\.(\d)(?!\d)""")
 
-    fun fmFrequenciesInTitle(brandName: String): List<Double> =
-        FM_FREQ_IN_NAME.findAll(brandName.uppercase()).map { m ->
+    fun fmFrequenciesInTitle(brandName: String): List<Double> {
+        val parsed = FM_FREQ_IN_NAME.findAll(brandName.uppercase()).map { m ->
             m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
-        }.toList()
+        }.toMutableList()
+        for (m in AM_FREQ_IN_NAME.findAll(brandName.uppercase())) {
+            val digits = m.groupValues[1].toIntOrNull() ?: continue
+            compactFmMhzFromDigits(digits)?.let { parsed.add(it) }
+        }
+        return parsed.distinct()
+    }
+
+    private fun compactFmMhzFromDigits(digits: Int): Double? {
+        if (digits !in 875..1080) return null
+        val mhz = digits / 10.0
+        return mhz.takeIf { it in 87.5..108.0 }
+    }
+
+    /** US AM dial: 540–1700 kHz in 10 kHz steps (excludes compact FM branding like 949 → 94.9). */
+    private fun isUsAmKhz(khz: Int): Boolean = khz in 540..1700 && khz % 10 == 0
+
+    fun titleFmMatchesDial(brandName: String, fmFrequencyMHz: Double): Boolean {
+        val fmLabel = String.format(Locale.US, "%.1f", fmFrequencyMHz)
+        if (brandName.contains(fmLabel, ignoreCase = true)) return true
+        return fmFrequenciesInTitle(brandName).any { abs(it - fmFrequencyMHz) < 0.15 }
+    }
 
     fun amBrandingWrongForFm(brandName: String, fmFrequencyMHz: Double): Boolean {
         if (fmFrequencyMHz !in 87.5..108.0) return false
+        if (titleFmMatchesDial(brandName, fmFrequencyMHz)) return false
         val n = brandName.uppercase()
         if (Regex("""\bAM\b""").containsMatchIn(n)) return true
-        for (m in AM_FREQ_IN_NAME.findAll(n)) {
-            val f = m.groupValues[1].toIntOrNull() ?: continue
-            if (f in 530..1700) return true
-        }
         val fmInTitle = fmFrequenciesInTitle(brandName)
         if (fmInTitle.isNotEmpty()) {
             return fmInTitle.none { abs(it - fmFrequencyMHz) < 0.15 }
         }
-        val fmLabel = String.format(Locale.US, "%.1f", fmFrequencyMHz)
-        if (n.contains("NEWSRADIO") && !n.contains("FM") && !n.contains(fmLabel)) return true
+        for (m in AM_FREQ_IN_NAME.findAll(n)) {
+            val khz = m.groupValues[1].toIntOrNull() ?: continue
+            if (isUsAmKhz(khz)) return true
+        }
+        if (n.contains("NEWSRADIO") && !n.contains("FM")) return true
         return false
     }
 
@@ -80,14 +108,14 @@ internal object UsFmStreamRules {
         val name = override.name
         val url = override.url.uppercase()
         if (amBrandingWrongForFm(name, frequencyMHz)) score -= 100
+        if (titleFmMatchesDial(name, frequencyMHz)) score += 40
         if (url.contains("FMAAC") || url.contains("FMMP3") || url.contains("FMM")) score += 22
         if (url.contains("/DIRECT/") && !url.contains(".M3U")) score += 18
         if (url.contains("LIVESTREAM-REDIRECT") && url.endsWith(".MP3")) score += 12
         if (url.contains(".M3U") && !url.contains("/DIRECT/")) score -= 25
         val freqLabel = String.format(Locale.US, "%.1f", frequencyMHz)
         if (name.contains(freqLabel, ignoreCase = true)) score += 35
-        FM_FREQ_IN_NAME.findAll(name.uppercase()).forEach { m ->
-            val parsed = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
+        fmFrequenciesInTitle(name).forEach { parsed ->
             if (abs(parsed - frequencyMHz) < 0.15) score += 25
         }
         return score
