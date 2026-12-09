@@ -21,6 +21,7 @@ class Geocoder(private val http: HttpClient) {
         val latitude: Double,
         val longitude: Double,
         val country: String? = null,
+        @SerialName("country_code") val countryCode: String? = null,
         val admin1: String? = null,
     )
 
@@ -47,9 +48,12 @@ class Geocoder(private val http: HttpClient) {
             parameter("name", q)
             parameter("count", "8")
         }.body<CityResp>().results.map {
+            val cc = it.countryCode?.trim()?.uppercase()?.takeIf { c -> c.length == 2 }
+                ?: if (it.country?.contains("United States", true) == true) "US" else null
             GeoChoice(
-                label = listOfNotNull(it.name, it.admin1).joinToString(", "),
-                countryCode = if (it.country?.contains("United States", true) == true) "US" else null,
+                label = listOfNotNull(it.name, it.admin1, it.country?.takeIf { _ -> cc != "US" })
+                    .joinToString(", "),
+                countryCode = cc,
                 state = it.admin1?.takeIf { s -> s.isNotBlank() },
                 lat = it.latitude,
                 lon = it.longitude,

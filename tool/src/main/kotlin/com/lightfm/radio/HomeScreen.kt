@@ -46,12 +46,16 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             lightContext.dataStore,
             DefaultLightAudio(sealedActivity),
             runCatching { lightContext.readAsset("fcc_fm.csv") }.getOrNull(),
+            runCatching { lightContext.readAsset("ofcom_fm.tsv") }.getOrNull(),
             runCatching { lightContext.readAsset("iheart_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("npr_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("audacy_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("triton_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("radiogarden_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("manual_streams.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("bauer_uk_streams.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("bbc_uk_streams.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("global_uk_streams.txt") }.getOrNull(),
         )
 
     private fun openLocationSearch() =
@@ -67,7 +71,11 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                 Column(Modifier.fillMaxSize()) {
                     when (state.mode) {
                         is HomeMode.Tuned -> RadioHeader(
-                            line1 = channelLabel(state.displayChannel),
+                            line1 = tunedFrequencyLabel(
+                                state.dialGrid,
+                                state.displayChannel,
+                                state.stationByChannel[state.displayChannel],
+                            ),
                             line2 = headerSubtitle(state),
                             onTitle = { openLocationSearch() },
                             onOverflow = { viewModel.openSheet() },

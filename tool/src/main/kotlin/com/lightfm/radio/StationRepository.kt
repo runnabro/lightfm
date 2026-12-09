@@ -26,15 +26,36 @@ class StationRepository(
 
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
     suspend fun fetch(q: StationQuery): LocatedStations {
+        val prior = cached()
         val byState = runCatching { client.stations(q.countryCode, q.state, q.lat, q.lon) }
             .onFailure { android.util.Log.w("LightFM", "station fetch failed", it) }
             .getOrNull().orEmpty()
         // Non-US regions rarely match RB's state naming — drop the state filter if it came back empty.
-        val stations = byState.ifEmpty {
+        val fetched = byState.ifEmpty {
             if (q.state != null) runCatching { client.stations(q.countryCode, null, q.lat, q.lon) }.getOrNull().orEmpty()
             else emptyList()
         }
-        return LocatedStations(q.label, stations, q.lat, q.lon).also { if (stations.isNotEmpty()) cache(it) }
+        val stations = when {
+            fetched.isNotEmpty() -> fetched
+            prior != null && samePlace(q, prior) && prior.stations.isNotEmpty() -> prior.stations
+            else -> fetched
+        }
+        return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode).also {
+            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) || q.countryCode.equals("US", ignoreCase = true)) {
+                cache(it)
+            }
+        }
+    }
+
+    private fun samePlace(q: StationQuery, cached: LocatedStations): Boolean {
+        val lat = q.lat
+        val lon = q.lon
+        val cLat = cached.lat
+        val cLon = cached.lon
+        if (lat != null && lon != null && cLat != null && cLon != null) {
+            return haversineKm(lat, lon, cLat, cLon) < 5.0
+        }
+        return q.label == cached.label
     }
 
     suspend fun cached(): LocatedStations? {
@@ -42,7 +63,13 @@ class StationRepository(
         val json = prefs[K_STATIONS] ?: return null
         val label = prefs[K_LABEL] ?: return null
         val stations = runCatching { LightFmJson.decodeFromString<List<Station>>(json) }.getOrNull() ?: return null
-        return LocatedStations(label, stations, prefs[K_LAT]?.toDoubleOrNull(), prefs[K_LON]?.toDoubleOrNull())
+        return LocatedStations(
+            label,
+            stations,
+            prefs[K_LAT]?.toDoubleOrNull(),
+            prefs[K_LON]?.toDoubleOrNull(),
+            prefs[K_COUNTRY],
+        )
     }
 
     private suspend fun cache(located: LocatedStations) {
@@ -52,6 +79,7 @@ class StationRepository(
                 it[K_LABEL] = located.label
                 located.lat?.let { v -> it[K_LAT] = v.toString() }
                 located.lon?.let { v -> it[K_LON] = v.toString() }
+                located.countryCode?.let { v -> it[K_COUNTRY] = v } ?: it.remove(K_COUNTRY)
             }
         }
     }
@@ -103,6 +131,7 @@ class StationRepository(
         private val K_LABEL = stringPreferencesKey("lightfm_location_label")
         private val K_LAT = stringPreferencesKey("lightfm_lat")
         private val K_LON = stringPreferencesKey("lightfm_lon")
+        private val K_COUNTRY = stringPreferencesKey("lightfm_country")
         private val K_PRESETS = stringPreferencesKey("lightfm_presets")
         private val K_USER_QUERY = stringPreferencesKey("lightfm_user_query")
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")

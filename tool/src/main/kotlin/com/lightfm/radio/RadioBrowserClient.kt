@@ -6,6 +6,7 @@ import io.ktor.client.request.get
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URLEncoder
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.min
@@ -28,9 +29,9 @@ private data class StationDto(
     @SerialName("geo_long") val geoLon: Double? = null,
 ) {
     fun toStationOrNull(): Station? {
-        val url = urlResolved.trim()
+        val url = normalizeStreamUrl(urlResolved) ?: return null
         val title = name.trim()
-        if (stationuuid.isBlank() || title.isBlank() || !url.startsWith("https://")) return null
+        if (stationuuid.isBlank() || title.isBlank()) return null
         return Station(stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon, parseFrequency(title))
     }
 }
@@ -42,7 +43,33 @@ private val FREQ_RE = Regex("""(?<!\d)(8[7-9]|9\d|10[0-7])\.(\d)(?!\d)""")
 private fun parseFrequency(name: String): Double? {
     val m = FREQ_RE.find(name) ?: return null
     val f = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
-    return if (f in 87.5..107.9) f else null
+    return if (f in 87.5..108.0) f else null
+}
+
+/** BBC/Akamai HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
+private val HTTP_UPGRADE_SUFFIXES = listOf(
+    "bbci.co.uk",
+    "bbcmedia.co.uk",
+    "akamaized.net",
+)
+
+internal fun normalizeStreamUrl(raw: String): String? {
+    val u = raw.trim()
+    if (u.startsWith("https://")) {
+        // BBC master playlists on HTTPS often point at http:// variants — use Akamai leaf URLs when possible.
+        if (u.contains("bbci.co.uk") && u.contains("/cf/bbc_radio_") && u.endsWith(".m3u8")) {
+            return null
+        }
+        return u
+    }
+    if (!u.startsWith("http://")) return null
+    val host = u.substringAfter("://").substringBefore('/').substringBefore(':')
+    if (HTTP_UPGRADE_SUFFIXES.none { host == it || host.endsWith(".$it") }) return null
+    // Prefer Akamai HTTPS leaf playlists (stay on https through segments).
+    if (host.contains("akamaized.net") && u.contains("isml/") && !u.contains("audio=") && !u.contains("audio%3d")) {
+        return null
+    }
+    return "https://${u.removePrefix("http://")}"
 }
 
 /**
@@ -78,19 +105,63 @@ class RadioBrowserClient(private val http: HttpClient) {
         userLon: Double? = null,
         limit: Int = POOL_LIMIT,
     ): List<Station> {
+        if (countryCode.equals("GB", ignoreCase = true)) {
+            return stationsGb(state, userLat, userLon)
+        }
+        val pool = searchPool(countryCode, state, limit, httpsOnly = true)
+            .mapNotNull { it.toStationOrNull() }
+        return localFirst(pool, userLat, userLon).take(DIAL_CAP)
+    }
+
+    /** GB pool: include HTTP BBC HLS (upgraded to HTTPS) and explicit national service lookups. */
+    private suspend fun stationsGb(state: String?, userLat: Double?, userLon: Double?): List<Station> {
+        val merged = LinkedHashMap<String, StationDto>()
+        fun absorb(batch: List<StationDto>) {
+            for (s in batch) {
+                if (s.stationuuid.isNotBlank()) merged.putIfAbsent(s.stationuuid, s)
+            }
+        }
+        suspend fun safeAbsorb(fetch: suspend () -> List<StationDto>) {
+            try {
+                absorb(fetch())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        safeAbsorb { searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false) }
+        if (state != null) safeAbsorb { searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false) }
+        for (query in BBC_NATIONAL_QUERIES) {
+            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
+        }
+        val pool = merged.values.mapNotNull { it.toStationOrNull() }
+        return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
+    }
+
+    private suspend fun searchPool(
+        countryCode: String?,
+        state: String?,
+        limit: Int,
+        httpsOnly: Boolean,
+    ): List<StationDto> {
         val params = buildList {
             if (!countryCode.isNullOrBlank()) add("countrycode=$countryCode")
             if (!state.isNullOrBlank()) add("state=${enc(state)}")
             add("hidebroken=true")
-            add("is_https=true")
+            if (httpsOnly) add("is_https=true")
             add("order=votes")
             add("reverse=true")
             add("limit=$limit")
         }.joinToString("&")
-        val pool = http.get("${mirror()}/json/stations/search?$params")
-            .body<List<StationDto>>()
-            .mapNotNull { it.toStationOrNull() }
-        return localFirst(pool, userLat, userLon).take(DIAL_CAP)
+        return http.get("${mirror()}/json/stations/search?$params").body()
+    }
+
+    private suspend fun searchByNameRaw(name: String, limit: Int, httpsOnly: Boolean): List<StationDto> {
+        val https = if (httpsOnly) "&is_https=true" else ""
+        return http.get(
+            "${mirror()}/json/stations/search?name=${enc(name)}&hidebroken=true$https" +
+                "&order=votes&reverse=true&limit=$limit",
+        ).body()
     }
 
     // Stations with coordinates sorted nearest-first; the rest keep their popularity order after.
@@ -110,10 +181,7 @@ class RadioBrowserClient(private val http: HttpClient) {
 
     /** Free-text station name search — the typed-location fallback path. */
     suspend fun searchByName(name: String, limit: Int = DIAL_CAP): List<Station> =
-        http.get(
-            "${mirror()}/json/stations/search?name=${enc(name)}" +
-                "&hidebroken=true&is_https=true&order=votes&reverse=true&limit=$limit",
-        ).body<List<StationDto>>().mapNotNull { it.toStationOrNull() }
+        searchByNameRaw(name, limit, httpsOnly = true).mapNotNull { it.toStationOrNull() }
 
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
@@ -121,6 +189,18 @@ class RadioBrowserClient(private val http: HttpClient) {
         private const val FALLBACK_MIRROR = "https://de1.api.radio-browser.info"
         private const val POOL_LIMIT = 400   // fetch a wide pool, then reorder locally
         private const val DIAL_CAP = 120     // stations shown on the dial
+        private const val GB_POOL_LIMIT = 500
+        private const val GB_DIAL_CAP = 220
         private const val EARTH_RADIUS_KM = 6371.0
+
+        private val BBC_NATIONAL_QUERIES = listOf(
+            "BBC Radio 1",
+            "BBC Radio 2",
+            "BBC Radio 3",
+            "BBC Radio 4",
+            "BBC Radio 5 live",
+            "BBC Radio 6 Music",
+            "BBC World Service",
+        )
     }
 }
