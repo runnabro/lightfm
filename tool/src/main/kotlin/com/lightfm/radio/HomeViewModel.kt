@@ -204,7 +204,7 @@ class HomeViewModel(
         val lon = located.lon
         if (lat != null && lon != null && ofcomStations.isNotEmpty()) {
             for ((ch, t) in OfcomStations.near(ofcomStations, lat, lon, FCC_RADIUS_KM, grid)) {
-                val ov = ukStreamOverride(t.name)
+                val ov = ukStreamOverride(t.name, t.frequency)
                 val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
                 dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
             }
@@ -264,8 +264,7 @@ class HomeViewModel(
         return rbOnChannel(ch, rb, grid, name)
             .filter { it.hasStream }
             .maxByOrNull { rbNameAffinity(name, it.name) }
-            ?.takeIf { rbNameAffinity(name, it.name) > 0 || name.startsWith("BBC", ignoreCase = true).not() }
-            ?: rbOnChannel(ch, rb, grid, name).firstOrNull { it.hasStream }
+            ?.takeIf { rbNameAffinity(name, it.name) > 0 }
     }
 
     private fun rbNameTokens(rb: List<Station>) = rb.map { s ->
@@ -332,7 +331,7 @@ class HomeViewModel(
                 continue
             }
             val existing = dial[ch]!!
-            if (!existing.hasStream && s.hasStream) {
+            if (!existing.hasStream && s.hasStream && rbNameAffinity(existing.name, s.name) > 0) {
                 dial[ch] = mergeRbStream(existing, s)
             }
         }
@@ -372,13 +371,13 @@ class HomeViewModel(
         key.length in 3..7 && (key.startsWith("K") || key.startsWith("W")) && key.all { it.isLetterOrDigit() }
 
     /** Map Ofcom `Station` strings (and regional variants) onto bundled UK stream keys. */
-    private fun ukStreamOverride(stationName: String): StreamOverride? {
+    private fun ukStreamOverride(stationName: String, frequency: Double): StreamOverride? {
         val key = StreamOverrides.matchKey(stationName)
         bbcBundleKey(key)?.let { bbcStreamOverrides[it] }?.let { return it }
         ukStreamOverrides[key]?.let { return it }
         val alias = when {
             key.contains("CAPITALXTRA") -> "CAPITALXTRAUK"
-            key.contains("COOLFMDOWNTOWN") -> if (key.contains("DOWNTOWN")) "DOWNTOWNRADIO" else "COOLFM"
+            key.contains("COOLFMDOWNTOWN") -> if (frequency <= 97.6) "COOLFM" else "DOWNTOWNRADIO"
             key == "MAGIC" -> "MAGICRADIO"
             key.startsWith("MORAYFIRTH") -> "MFR"
             key.contains("GREATESTHITS") -> "GREATESTHITSRADIO"
@@ -564,11 +563,21 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
-        val channel = preset.station.frequency?.let(_ui.value.dialGrid::channelForFrequency) ?: return
-        _ui.update {
-            it.copy(stationByChannel = it.stationByChannel + (channel to preset.station), currentChannel = channel, activePresetSlot = slot)
+        val channel = preset.station.frequency?.let(_ui.value.dialGrid::channelForFrequency)
+        if (channel != null) {
+            _ui.update {
+                it.copy(
+                    activePresetSlot = slot,
+                    currentChannel = channel,
+                    stationByChannel = it.stationByChannel + (channel to preset.station),
+                )
+            }
+            _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
+        } else if (!preset.station.hasStream) {
+            return
+        } else {
+            _ui.update { it.copy(activePresetSlot = slot) }
         }
-        _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
         playStation(preset.station)
     }
 

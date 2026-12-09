@@ -6,6 +6,7 @@ import io.ktor.client.request.get
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URLEncoder
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.min
@@ -120,10 +121,18 @@ class RadioBrowserClient(private val http: HttpClient) {
                 if (s.stationuuid.isNotBlank()) merged.putIfAbsent(s.stationuuid, s)
             }
         }
-        absorb(searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false))
-        if (state != null) absorb(searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false))
+        suspend fun safeAbsorb(fetch: suspend () -> List<StationDto>) {
+            try {
+                absorb(fetch())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        safeAbsorb { searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false) }
+        if (state != null) safeAbsorb { searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false) }
         for (query in BBC_NATIONAL_QUERIES) {
-            absorb(searchByNameRaw(query, limit = 20, httpsOnly = false))
+            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
         }
         val pool = merged.values.mapNotNull { it.toStationOrNull() }
         return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
