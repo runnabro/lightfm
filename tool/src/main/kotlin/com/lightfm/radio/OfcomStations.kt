@@ -19,11 +19,17 @@ object OfcomStations {
     }
 
     /** Nearest Ofcom transmitter per FM channel within [radiusKm] of (lat, lon). */
-    fun near(all: List<OfcomStation>, lat: Double, lon: Double, radiusKm: Double): Map<Int, OfcomStation> {
+    fun near(
+        all: List<OfcomStation>,
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        grid: DialGrid = DialGrid.UK,
+    ): Map<Int, OfcomStation> {
         val map = LinkedHashMap<Int, OfcomStation>()
         all.asSequence()
             .mapNotNull { s ->
-                channelForFrequency(s.frequency)?.let { ch ->
+                grid.channelForFrequency(s.frequency)?.let { ch ->
                     Triple(ch, s, haversineKm(lat, lon, s.lat, s.lon))
                 }
             }

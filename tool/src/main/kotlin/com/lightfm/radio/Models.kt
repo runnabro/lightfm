@@ -80,6 +80,7 @@ sealed interface HomeMode {
 data class HomeUiState(
     val mode: HomeMode = HomeMode.Loading,
     val label: String = "",
+    val dialGrid: DialGrid = DialGrid.US,
     val stationByChannel: Map<Int, Station> = emptyMap(),
     val currentChannel: Int = 0,
     val displayChannel: Int = 0, // live centered channel (drives the header; leads currentChannel while scrolling)
@@ -100,17 +101,3 @@ data class HomeUiState(
 }
 
 const val PRESET_COUNT = 6 // minimum memory slots; grows past this via the + button
-
-// US FM band: 88.1 → 107.9 MHz in 0.2 steps = 100 channels.
-const val FM_MIN_FREQ = 88.1
-const val FM_STEP = 0.2
-const val FM_CHANNEL_COUNT = 100
-
-fun channelFrequency(channel: Int): Double = FM_MIN_FREQ + channel * FM_STEP
-fun channelLabel(channel: Int): String = "%.1f".format(channelFrequency(channel))
-
-/** Nearest dial channel for a real frequency, or null if outside the band. */
-fun channelForFrequency(freq: Double): Int? {
-    val c = Math.round((freq - FM_MIN_FREQ) / FM_STEP).toInt()
-    return if (c in 0 until FM_CHANNEL_COUNT) c else null
-}

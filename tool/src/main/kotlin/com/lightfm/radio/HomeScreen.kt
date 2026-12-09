@@ -54,6 +54,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             runCatching { lightContext.readAsset("radiogarden_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("manual_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("bauer_uk_streams.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("bbc_uk_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("global_uk_streams.txt") }.getOrNull(),
         )
 
@@ -70,7 +71,11 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                 Column(Modifier.fillMaxSize()) {
                     when (state.mode) {
                         is HomeMode.Tuned -> RadioHeader(
-                            line1 = channelLabel(state.displayChannel),
+                            line1 = tunedFrequencyLabel(
+                                state.dialGrid,
+                                state.displayChannel,
+                                state.stationByChannel[state.displayChannel],
+                            ),
                             line2 = headerSubtitle(state),
                             onTitle = { openLocationSearch() },
                             onOverflow = { viewModel.openSheet() },

@@ -14,6 +14,14 @@ object StreamOverrides {
     fun streamKey(raw: String): String =
         raw.uppercase().replace(Regex("[^A-Z0-9]"), "")
 
+    /** Like [streamKey] but strips Ofcom-style suffixes before matching Radio Browser titles. */
+    fun matchKey(raw: String): String {
+        var s = raw.trim()
+        s = s.replace(Regex("""\s*\(FM\)\s*$""", RegexOption.IGNORE_CASE), "")
+        s = s.replace(Regex("""\s*\(AM\)\s*$""", RegexOption.IGNORE_CASE), "")
+        return streamKey(s)
+    }
+
     fun parse(bytes: ByteArray?): Map<String, StreamOverride> {
         if (bytes == null) return emptyMap()
         val map = HashMap<String, StreamOverride>()

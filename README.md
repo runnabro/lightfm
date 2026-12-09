@@ -162,9 +162,9 @@ python3 scripts/regenerate_uk_assets.py   # downloads Ofcom CSV when omitted
 
 **UK assumptions (explicit):**
 
-- The UI dial stays **88.1–107.9 MHz** (same receiver metaphor as the US app); UK allocations (87.5–108) are mapped into that band by frequency.
+- The UI dial is **88.1–107.9 MHz / 0.2 MHz** in the US and other markets. In **GB** it switches to **87.5–108.0 MHz / 0.1 MHz** so Ofcom allocations land on distinct channels; the header shows each station’s **licensed MHz** when known.
 - One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
-- **BBC** stations are not bundled as official streams (rights + URL policy); they appear when Radio Browser has a playable HTTPS/HLS URL — many locales still show the **name** on the dial with **static** if no stream matches.
+- **BBC** nationals use bundled `bbc_uk_streams.txt` (public HLS/Akamai simulcast URLs); regional BBC and gaps still use Radio Browser.
 - **ZIP/postcode** search remains US-only; UK users should pick a **city** (e.g. London, England, United Kingdom) from autocomplete.
 - Other countries use **Radio Browser only** (no bundled license table): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance.
 

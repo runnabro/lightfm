@@ -26,10 +26,20 @@ object FccStations {
     }
 
     /** Nearest FCC station per FM channel within [radiusKm] of (lat,lon). */
-    fun near(all: List<FccStation>, lat: Double, lon: Double, radiusKm: Double): Map<Int, FccStation> {
+    fun near(
+        all: List<FccStation>,
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        grid: DialGrid = DialGrid.US,
+    ): Map<Int, FccStation> {
         val map = LinkedHashMap<Int, FccStation>()
         all.asSequence()
-            .mapNotNull { s -> channelForFrequency(s.frequency)?.let { ch -> Triple(ch, s, haversineKm(lat, lon, s.lat, s.lon)) } }
+            .mapNotNull { s ->
+                grid.channelForFrequency(s.frequency)?.let { ch ->
+                    Triple(ch, s, haversineKm(lat, lon, s.lat, s.lon))
+                }
+            }
             .filter { it.third <= radiusKm }
             .sortedBy { it.third }
             .forEach { (ch, s, _) -> map.putIfAbsent(ch, s) }
