@@ -54,7 +54,7 @@ class HomeViewModel(
     audio: LightAudio,
     private val fccCsv: ByteArray?,
     private val ofcomTsv: ByteArray?,
-    private val overridesTsv: ByteArray?,
+    private val iheartTsv: ByteArray?,
     private val nprTsv: ByteArray?,
     private val audacyTsv: ByteArray?,
     private val tritonTsv: ByteArray?,
@@ -92,7 +92,7 @@ class HomeViewModel(
     private var wheelPendingAtMs = 0L
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
-    private var usStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
     private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
     private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
 
@@ -123,12 +123,14 @@ class HomeViewModel(
             fccStations = FccStations.parse(fccCsv)
             ofcomStations = OfcomStations.parse(ofcomTsv)
             // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
-            usStreamOverrides = StreamOverrides.parse(radioGardenTsv) +
-                StreamOverrides.parse(tritonTsv) +
-                StreamOverrides.parse(nprTsv) +
-                StreamOverrides.parse(audacyTsv) +
-                StreamOverrides.parse(overridesTsv) +
-                StreamOverrides.parse(manualTsv)
+            usStreamCatalog = UsStreamCatalog.from(
+                radioGardenTsv,
+                tritonTsv,
+                nprTsv,
+                audacyTsv,
+                iheartTsv,
+                manualTsv,
+            )
             bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
             ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
         }
@@ -190,17 +192,22 @@ class HomeViewModel(
     private fun buildDialUs(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
-        val matchers = rbMatchers(rb, grid)
+        val rbTokens = rbNameTokens(rb)
         val lat = located.lat
         val lon = located.lon
         if (lat != null && lon != null && fccStations.isNotEmpty()) {
             for ((ch, f) in FccStations.near(fccStations, lat, lon, FCC_RADIUS_KM, grid)) {
-                val ov = usStreamOverrides[StreamOverrides.streamKey(f.callSign)]
-                val m = if (ov == null) matchers.matchByToken(f.callSign) ?: matchers.matchByFreq(ch) else null
+                val ov = usStreamCatalog.overrideFor(f.callSign, f.frequency)
+                val m = if (ov == null) {
+                    matchRbByName(f.callSign, rb, rbTokens, f.frequency)
+                        ?: matchRbByFreqForFcc(f.callSign, ch, rb, grid)
+                } else {
+                    null
+                }
                 dial[ch] = stationForLicensee(f.callSign, f.frequency, ov, m, f.callSign)
             }
         }
-        fillRbByFrequency(dial, rb, grid)
+        fillRbByFrequency(dial, rb, grid, usFmLicenseeGuard = true)
         return dial
     }
 
@@ -262,13 +269,14 @@ class HomeViewModel(
             s to (s.name + " " + (s.tags ?: "")).uppercase().split(Regex("[^A-Z0-9]+")).toHashSet()
         }
         return RbMatchers(
-            matchByToken = { raw -> matchRbByName(raw, rb, rbTokens) },
+            matchByToken = { raw -> matchRbByName(raw, rb, rbTokens, frequencyMHz = null) },
             matchByFreq = { ch -> rbOnChannel(ch, rb, grid, licenseeName = null).firstOrNull() },
         )
     }
 
     private fun matchRbForLicensee(name: String, ch: Int, rb: List<Station>, grid: DialGrid): Station? {
-        matchRbByName(name, rb, rbNameTokens(rb))?.let { return it }
+        val freq = grid.channelFrequency(ch)
+        matchRbByName(name, rb, rbNameTokens(rb), freq)?.let { return it }
         return rbOnChannel(ch, rb, grid, name)
             .filter { it.hasStream }
             .maxByOrNull { rbNameAffinity(name, it.name) }
@@ -283,11 +291,32 @@ class HomeViewModel(
         raw: String,
         rb: List<Station>,
         rbTokens: List<Pair<Station, HashSet<String>>>,
+        frequencyMHz: Double?,
     ): Station? {
         val c = StreamOverrides.matchKey(raw)
-        rb.firstOrNull { StreamOverrides.matchKey(it.name) == c }?.let { return it }
+        rb.firstOrNull {
+            StreamOverrides.matchKey(it.name) == c && usRbOkForFmDial(c, frequencyMHz, it)
+        }?.let { return it }
         matchBbcNational(raw, rb)?.let { return it }
-        return rbTokens.firstOrNull { isLikelyUsCallSign(c) && c in it.second }?.first
+        return rbTokens.firstOrNull {
+            isLikelyUsCallSign(c) && c in it.second && usRbOkForFmDial(c, frequencyMHz, it.first)
+        }?.first
+    }
+
+    private fun usRbOkForFmDial(callSign: String, frequencyMHz: Double?, station: Station): Boolean {
+        if (frequencyMHz == null || !isLikelyUsCallSign(StreamOverrides.streamKey(callSign))) return true
+        if (UsFmStreamRules.amBrandingWrongForFm(station.name, frequencyMHz)) return false
+        if (UsFmStreamRules.fmFrequenciesInTitle(station.name).isNotEmpty()) return true
+        station.frequency?.let { parsed ->
+            if (abs(parsed - frequencyMHz) > 0.2) return false
+        }
+        return true
+    }
+
+    private fun matchRbByFreqForFcc(callSign: String, ch: Int, rb: List<Station>, grid: DialGrid): Station? {
+        val freq = grid.channelFrequency(ch)
+        return rbOnChannel(ch, rb, grid, callSign)
+            .firstOrNull { usRbOkForFmDial(callSign, freq, it) }
     }
 
     /** Ofcom/RB pairing for BBC nationals and regional services. */
@@ -331,15 +360,24 @@ class HomeViewModel(
         return 0
     }
 
-    private fun fillRbByFrequency(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
+    private fun fillRbByFrequency(
+        dial: MutableMap<Int, Station>,
+        rb: List<Station>,
+        grid: DialGrid,
+        usFmLicenseeGuard: Boolean = false,
+    ) {
         for (s in rb) {
             val ch = s.frequency?.let(grid::channelForFrequency) ?: continue
+            val dialFreq = grid.channelFrequency(ch)
             if (ch !in dial) {
+                if (usFmLicenseeGuard && !usRbOkForFmDial(s.name, dialFreq, s)) continue
                 dial[ch] = s
                 continue
             }
             val existing = dial[ch]!!
+            val licensee = existing.callSign ?: existing.name
             if (!existing.hasStream && s.hasStream && rbNameAffinity(existing.name, s.name) > 0) {
+                if (usFmLicenseeGuard && !usRbOkForFmDial(licensee, dialFreq, s)) continue
                 dial[ch] = mergeRbStream(existing, s)
             }
         }
