@@ -40,7 +40,7 @@ private const val KEY_ROTARY_DOWN = 318    // one detent "down" → previous
 private const val KEY_ROTARY_PRESS = 319   // press the wheel   → play / stop
 
 /** Detents absorbed before the dial moves; avoids accidental nudges on the dimmer wheel. */
-private const val WHEEL_ENGAGE_DETENTS = 3
+private const val WHEEL_ENGAGE_DETENTS = 2
 
 private const val STREAM_WATCHDOG_MS = 12_000L // HLS mounts (BBC) can be slow to buffer; no error flow exists
 private const val STATIC_LOOP = 120           // repeats of the ~6s static asset (~12 min)
@@ -455,9 +455,8 @@ class HomeViewModel(
         } else {
             wheelPendingDetents += delta
             if (abs(wheelPendingDetents) < WHEEL_ENGAGE_DETENTS) return true
-            val steps = wheelPendingDetents
             wheelPendingDetents = 0
-            steps
+            delta // engage on this detent only — don't apply the absorbed detent too
         }
         // Accumulate from the running wheel target (not the lagging center) so a fast spin keeps
         // advancing; the dial chases the latest target continuously. Reset to -1 on settle.

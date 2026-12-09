@@ -91,9 +91,9 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   ringer volume, not LightFM playback.
 - **⋯ (top-right) → options half-sheet:** *Snap to stations* (Light UI toggle, persisted) — a **fling/
   swipe** settles on the nearest station that actually streams, skipping call-sign-only/static channels;
-  the **wheel** always steps channel-by-channel (through the empties) so you can glide to any frequency; a few
-  detents are ignored at the start of a turn so light bumps don't scroll the band, then each detent moves one
-  channel; *Wheel tunes the dial* (persisted, on by default) — turn it off and the dimmer wheel's turns fall back to
+  the **wheel** always steps channel-by-channel (through the empties) so you can glide to any frequency; the first
+  detent of a turn is ignored so light bumps don't scroll, then each further detent moves one channel; *Wheel
+  tunes the dial* (persisted, on by default) — turn it off and the dimmer wheel's turns fall back to
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
 - **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
