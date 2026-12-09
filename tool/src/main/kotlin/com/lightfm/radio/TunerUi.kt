@@ -66,12 +66,15 @@ fun TunerDial(
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val channels = remember { (0 until FM_CHANNEL_COUNT).toList() }
+    val grid = state.dialGrid
+    val channels = remember(grid) { (0..grid.lastChannel).toList() }
     val snap = rememberSnapFlingBehavior(remember(listState) { SnapLayoutInfoProvider(listState, SnapPosition.Center) })
 
     val centered by remember { derivedStateOf { listState.centeredIndex() } }
 
-    LaunchedEffect(state.stationByChannel) { listState.scrollToItem(state.currentChannel) }
+    LaunchedEffect(state.stationByChannel, grid) {
+        listState.scrollToItem(state.currentChannel.coerceIn(0, grid.lastChannel))
+    }
     // Re-center when the dial flips orientation (the LazyRow ↔ LazyColumn swap shares this listState):
     // jump the new list to the channel that was showing so the tuned frequency stays under the needle.
     LaunchedEffect(state.verticalDial) { listState.scrollToItem(state.displayChannel) }
@@ -82,7 +85,7 @@ fun TunerDial(
             val target = when (cmd) {
                 is DialCommand.By -> listState.centeredIndex() + cmd.delta
                 is DialCommand.To -> cmd.index
-            }.coerceIn(0, FM_CHANNEL_COUNT - 1)
+            }.coerceIn(0, grid.lastChannel)
             listState.animateScrollToItem(target)
         }
     }
@@ -100,8 +103,8 @@ fun TunerDial(
         onTapChannel(ch)
         scope.launch { listState.animateScrollToItem(ch) }
     }
-    if (state.verticalDial) VerticalBand(modifier, state, listState, snap, channels, centered, onTap)
-    else HorizontalBand(modifier, state, listState, snap, channels, centered, onTap)
+    if (state.verticalDial) VerticalBand(modifier, state, grid, listState, snap, channels, centered, onTap)
+    else HorizontalBand(modifier, state, grid, listState, snap, channels, centered, onTap)
 }
 
 // Horizontal band: ticks stand up from a bottom rail, frequency labels hang below it, center needle
@@ -110,6 +113,7 @@ fun TunerDial(
 private fun HorizontalBand(
     modifier: Modifier,
     state: HomeUiState,
+    grid: DialGrid,
     listState: LazyListState,
     snap: FlingBehavior,
     channels: List<Int>,
@@ -130,7 +134,7 @@ private fun HorizontalBand(
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(state.stationByChannel[channel], channel == centered)
+                val t = tickStyle(grid, state.stationByChannel[channel], channel == centered)
                 // Bottom-aligned: ticks stand on a common baseline, all frequency labels align.
                 Column(
                     modifier = Modifier.width(itemWidth).fillMaxHeight().lightClickable { onTap(channel) },
@@ -141,7 +145,7 @@ private fun HorizontalBand(
                     Spacer(Modifier.height(gap + railThickness))
                     Box(Modifier.height(labelSlot), contentAlignment = Alignment.Center) {
                         if (t.showLabel(channel)) {
-                            LightText(channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor)
+                            LightText(grid.channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor)
                         }
                     }
                 }
@@ -175,6 +179,7 @@ private fun HorizontalBand(
 private fun VerticalBand(
     modifier: Modifier,
     state: HomeUiState,
+    grid: DialGrid,
     listState: LazyListState,
     snap: FlingBehavior,
     channels: List<Int>,
@@ -198,7 +203,7 @@ private fun VerticalBand(
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(state.stationByChannel[channel], channel == centered)
+                val t = tickStyle(grid, state.stationByChannel[channel], channel == centered)
                 Row(
                     modifier = Modifier.fillMaxWidth().height(itemHeight).lightClickable { onTap(channel) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -206,7 +211,7 @@ private fun VerticalBand(
                 ) {
                     Box(Modifier.width(labelSlot), contentAlignment = Alignment.CenterEnd) {
                         if (t.showLabel(channel)) {
-                            LightText(channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor, maxLines = 1)
+                            LightText(grid.channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.width(gap + railThickness))
@@ -255,15 +260,16 @@ private class TickStyle(
     val thickness: Dp,
     val tickColor: Color,
     val labelColor: Color,
+    private val grid: DialGrid,
     private val hasStation: Boolean,
     private val selected: Boolean,
 ) {
     // Sparse labels, dense ticks: show a number only for stations, the selected channel, or every 2 MHz.
-    fun showLabel(channel: Int): Boolean = hasStation || selected || channel % 10 == 0
+    fun showLabel(channel: Int): Boolean = hasStation || selected || grid.showMajorLabel(channel)
 }
 
 @Composable
-private fun tickStyle(entry: Station?, selected: Boolean): TickStyle {
+private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean): TickStyle {
     val hasStation = entry != null
     val playable = entry?.hasStream == true
     val depth = when {
@@ -276,7 +282,7 @@ private fun tickStyle(entry: Station?, selected: Boolean): TickStyle {
     // ones pop; the selected channel still lifts a bit (via base) so the tuned frequency stays legible.
     val labelColor = if (hasStation && !playable) base.copy(alpha = 0.3f) else base
     val tickColor = base.copy(alpha = if (hasStation && !playable) 0.15f else 0.45f)
-    return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, hasStation, selected)
+    return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, grid, hasStation, selected)
 }
 
 private fun LazyListState.centeredIndex(): Int {

@@ -1,0 +1,16 @@
+CLASSICFM	https://media-ssl.musicradio.com/ClassicFM	Classic FM
+HEARTUK	https://media-ssl.musicradio.com/HeartUK	Heart UK
+HEARTLONDON	https://media-ssl.musicradio.com/HeartLondon	Heart London
+CAPITALUK	https://media-ssl.musicradio.com/CapitalUK	Capital UK
+CAPITALLONDON	https://media-ssl.musicradio.com/Capital	Capital London
+SMOOTHUK	https://media-ssl.musicradio.com/SmoothUK	Smooth UK
+SMOOTHRADIO	https://media-ssl.musicradio.com/SmoothUK	Smooth Radio
+GOLD	https://media-ssl.musicradio.com/Gold	Gold Radio
+RADIOXUK	https://media-ssl.musicradio.com/RadioXUK	Radio X UK
+LBCLONDON	https://media-ssl.musicradio.com/LBCUK	LBC UK
+LBC	https://media-ssl.musicradio.com/LBCUK	LBC
+CAPITALXTRAUK	https://media-ssl.musicradio.com/CapitalXTRANational	Capital XTRA UK
+CAPITAL	https://media-ssl.musicradio.com/CapitalUK	Capital
+HEART	https://media-ssl.musicradio.com/HeartUK	Heart
+RADIOX	https://media-ssl.musicradio.com/RadioXUK	Radio X
+TALKSPORT	https://radio.talksport.com/stream	talkSPORT

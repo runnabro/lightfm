@@ -91,12 +91,13 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   ringer volume, not LightFM playback.
 - **⋯ (top-right) → options half-sheet:** *Snap to stations* (Light UI toggle, persisted) — a **fling/
   swipe** settles on the nearest station that actually streams, skipping call-sign-only/static channels;
-  the **wheel** always steps channel-by-channel (through the empties) so you can glide to any frequency; *Wheel
+  the **wheel** always steps channel-by-channel (through the empties) so you can glide to any frequency; the first
+  detent of a turn is ignored so light bumps don't scroll, then each further detent moves one channel; *Wheel
   tunes the dial* (persisted, on by default) — turn it off and the dimmer wheel's turns fall back to
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
 - **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
-  tap a match or press search to retune that market.
+  tap a match or press search to retune that market (UK: choose the right city, e.g. **London, England, United Kingdom**).
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
@@ -120,8 +121,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    KALX, KPFA, KDFC. Built offline from radio.garden's place/channel API (`radio.garden/api/ara/…`),
    keeping titles with an FM freq + FCC call sign and resolving each `listen/{id}` 302 to the station's
    **own** direct HTTPS stream (streamguys/berkeley.edu/…). Lowest precedence.
-   The five stream layers are merged into one call-sign→stream map (precedence radio.garden < Triton <
-   NPR < Audacy < iHeart), checked before Radio Browser.
+   When several layers list the same call sign (common when AM and FM share letters, or iHeart and
+   Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
+   stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
+   still override everything.
 2d. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
@@ -144,6 +147,29 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   places), then `…/page/{id}/channels` for each; keep `page.title`s with an FM freq + an FCC call sign
   not already covered; resolve each `…/listen/{cid}/channel.mp3` (follow the 302) to the direct HTTPS
   stream. Needs a browser `User-Agent` + `Referer: https://radio.garden/`. ~2.1k + ~1.5k requests → ~1.2k.
+
+### United Kingdom (GB)
+
+LightFM treats **GB** as a second full market alongside the US:
+
+1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.tsv`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
+2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo `listenapi.planetradio.co.uk`) and **`global_uk_streams.txt`** (Global Player `bff-web-guacamole.musicradio.com` + stable `media-ssl.musicradio.com` mounts). Keys are **brand names** (`HEART`, `CLASSICFM`, `GREATESTHITSRADIO`), not call signs.
+3. **Radio Browser** (`countrycode=GB`) fills BBC locals, community stations, and gaps. City search now passes **`country_code`** from the Light Phone geocoder (`GB`, not only `US`).
+
+Regenerate UK bundles:
+
+```sh
+python3 scripts/regenerate_uk_assets.py   # downloads Ofcom CSV when omitted
+# or: python3 scripts/regenerate_uk_assets.py --ofcom /path/to/txparamsvhf.csv
+```
+
+**UK assumptions (explicit):**
+
+- The UI dial is **88.1–107.9 MHz / 0.2 MHz** in the US and other markets. In **GB** it switches to **87.5–108.0 MHz / 0.1 MHz** so Ofcom allocations land on distinct channels; the header shows each station’s **licensed MHz** when known.
+- One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
+- **BBC** nationals use bundled `bbc_uk_streams.txt` (public HLS/Akamai simulcast URLs); regional BBC and gaps still use Radio Browser.
+- **ZIP/postcode** search remains US-only; UK users should pick a **city** (e.g. London, England, United Kingdom) from autocomplete.
+- Other countries use **Radio Browser only** (no bundled license table): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance.
 
 ## Notes / gotchas
 

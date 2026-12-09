@@ -1,5 +1,6 @@
 package com.lightfm.radio
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -39,7 +40,12 @@ private const val KEY_ROTARY_UP = 317      // one detent "up"   → next channel
 private const val KEY_ROTARY_DOWN = 318    // one detent "down" → previous
 private const val KEY_ROTARY_PRESS = 319   // press the wheel   → play / stop
 
-private const val STREAM_WATCHDOG_MS = 7_000L // no error flow exists → infer a dead stream
+/** Detents absorbed before the dial moves; avoids accidental nudges on the dimmer wheel. */
+private const val WHEEL_ENGAGE_DETENTS = 2
+/** Sub-threshold detents reset after this idle gap so stray bumps do not stack across minutes. */
+private const val WHEEL_PENDING_IDLE_MS = 600L
+
+private const val STREAM_WATCHDOG_MS = 12_000L // HLS mounts (BBC) can be slow to buffer; no error flow exists
 private const val STATIC_LOOP = 120           // repeats of the ~6s static asset (~12 min)
 private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the local dial
 
@@ -47,12 +53,16 @@ class HomeViewModel(
     dataStore: DataStore<Preferences>,
     audio: LightAudio,
     private val fccCsv: ByteArray?,
-    private val overridesTsv: ByteArray?,
+    private val ofcomTsv: ByteArray?,
+    private val iheartTsv: ByteArray?,
     private val nprTsv: ByteArray?,
     private val audacyTsv: ByteArray?,
     private val tritonTsv: ByteArray?,
     private val radioGardenTsv: ByteArray?,
     private val manualTsv: ByteArray?,
+    private val bauerUkTsv: ByteArray?,
+    private val bbcUkTsv: ByteArray?,
+    private val globalUkTsv: ByteArray?,
 ) : LightViewModel<Unit>() {
 
     private val http = HttpClient(OkHttp) {
@@ -78,8 +88,13 @@ class HomeViewModel(
     private var sessionCounter = 0
     private var watchdogJob: Job? = null
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
+    private var wheelPendingDetents = 0 // signed detents until [WHEEL_ENGAGE_DETENTS] before first scroll
+    private var wheelPendingAtMs = 0L
     private var fccStations: List<FccStation> = emptyList()
-    private var streamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var ofcomStations: List<OfcomStation> = emptyList()
+    private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
+    private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
 
     init {
         viewModelScope.launch {
@@ -106,23 +121,26 @@ class HomeViewModel(
         }
         withContext(Dispatchers.Default) {
             fccStations = FccStations.parse(fccCsv)
-            // Merge stream catalogs by call sign; later sources win. Order low→high precedence:
-            // radio.garden (local/community long tail) < Triton probe < NPR (public) < Audacy
-            // (commercial) < iHeart (curated) < manual_streams.txt (hand-verified pins, always win).
-            streamOverrides = StreamOverrides.parse(radioGardenTsv) +
-                StreamOverrides.parse(tritonTsv) +
-                StreamOverrides.parse(nprTsv) +
-                StreamOverrides.parse(audacyTsv) +
-                StreamOverrides.parse(overridesTsv) +
-                StreamOverrides.parse(manualTsv)
+            ofcomStations = OfcomStations.parse(ofcomTsv)
+            // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
+            usStreamCatalog = UsStreamCatalog.from(
+                radioGardenTsv,
+                tritonTsv,
+                nprTsv,
+                audacyTsv,
+                iheartTsv,
+                manualTsv,
+            )
+            bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
+            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
         }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
         // network). Fall back to the last good cache on empty, not just on a null location.
         val saved = withContext(Dispatchers.IO) { repo.savedQuery() }
         val fresh = withContext(Dispatchers.IO) { if (saved != null) repo.fetch(saved) else repo.locateAndFetch() }
-        val located = fresh?.takeIf { it.stations.isNotEmpty() }
-            ?: withContext(Dispatchers.IO) { repo.cached() }?.takeIf { it.stations.isNotEmpty() }
+        val located = fresh?.takeIf(::locatedUsableForDial)
+            ?: withContext(Dispatchers.IO) { repo.cached() }?.takeIf(::locatedUsableForDial)
             ?: fresh
         when {
             located == null -> _ui.update { it.copy(mode = HomeMode.Empty("Couldn't detect your location.\n\nTap the title to set it.")) }
@@ -132,16 +150,28 @@ class HomeViewModel(
         }
     }
 
+    /** Ofcom/FCC dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
+    private fun locatedUsableForDial(located: LocatedStations): Boolean {
+        if (located.stations.isNotEmpty()) return true
+        if (located.lat == null || located.lon == null) return false
+        return when (located.countryCode?.uppercase()) {
+            "GB", "US", null -> true
+            else -> false
+        }
+    }
+
     private fun showTuned(located: LocatedStations) {
-        val map = buildDial(located)
+        val grid = DialGrid.forCountry(located.countryCode)
+        val map = buildDial(located, located.countryCode, grid)
         if (map.isEmpty()) {
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
             return
         }
-        val initial = map.keys.firstOrNull() ?: 0
+        val initial = map.keys.minOrNull() ?: 0
         _ui.update {
             it.copy(
                 mode = HomeMode.Tuned(located.label),
+                dialGrid = grid,
                 label = located.label,
                 stationByChannel = map,
                 currentChannel = initial,
@@ -151,46 +181,285 @@ class HomeViewModel(
         }
     }
 
-    // The real FM dial: every licensed FCC station in range at its true frequency (nearest per
-    // channel), with a Radio Browser stream where the call sign matches — else it's a known station
-    // with no stream (plays static). RB-only stations that carry a frequency fill any gaps.
-    private fun buildDial(located: LocatedStations): Map<Int, Station> {
+    private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> =
+        when (countryCode?.uppercase()) {
+            "GB" -> buildDialUk(located, grid)
+            "US", null -> buildDialUs(located, grid)
+            else -> buildDialInternational(located, grid)
+        }
+
+    // US: FCC-backed dial + call-sign stream catalogs + Radio Browser.
+    private fun buildDialUs(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
-        val rbTokens = rb.map { s ->
-            s to (s.name + " " + (s.tags ?: "")).uppercase().split(Regex("[^A-Z0-9]+")).toHashSet()
-        }
-        fun matchRb(call: String): Station? {
-            val c = call.uppercase()
-            return rbTokens.firstOrNull { c in it.second }?.first
-        }
-        // Fallback: many RB stations list a brand ("Wild 94.9") not a call sign, so the token match
-        // misses. Grab the nearest RB station sitting on this exact channel instead (rb is nearest-first).
-        fun matchRbByFreq(ch: Int): Station? =
-            rb.firstOrNull { it.frequency?.let(::channelForFrequency) == ch }
-
+        val rbTokens = rbNameTokens(rb)
         val lat = located.lat
         val lon = located.lon
         if (lat != null && lon != null && fccStations.isNotEmpty()) {
-            for ((ch, f) in FccStations.near(fccStations, lat, lon, FCC_RADIUS_KM)) {
-                // Prefer a known stream (iHeart commercial / NPR public), then a Radio Browser match
-                // by call sign, then any RB station broadcasting on this frequency.
-                val ov = streamOverrides[f.callSign.uppercase()]
-                val m = if (ov == null) matchRb(f.callSign) ?: matchRbByFreq(ch) else null
-                dial[ch] = Station(
-                    uuid = ov?.let { "ov_${f.callSign}" } ?: m?.uuid ?: f.callSign,
-                    name = ov?.name ?: m?.name ?: f.callSign,
-                    url = ov?.url ?: m?.url ?: "",
-                    frequency = f.frequency,
-                    callSign = f.callSign,
-                )
+            for ((ch, f) in FccStations.near(fccStations, lat, lon, FCC_RADIUS_KM, grid)) {
+                val ov = usStreamCatalog.overrideFor(f.callSign, f.frequency)
+                val m = if (ov == null) {
+                    matchRbByName(f.callSign, rb, rbTokens, f.frequency)
+                        ?: matchRbByFreqForFcc(f.callSign, ch, rb, grid)
+                } else {
+                    null
+                }
+                dial[ch] = stationForLicensee(f.callSign, f.frequency, ov, m, f.callSign)
             }
         }
-        for (s in rb) {
-            val ch = s.frequency?.let(::channelForFrequency) ?: continue
-            if (ch !in dial) dial[ch] = s
+        fillRbByFrequency(dial, rb, grid, usFmLicenseeGuard = true)
+        return dial
+    }
+
+    // UK: Ofcom transmitter table + Bauer/Global bundles + Radio Browser (BBC locals, community).
+    private fun buildDialUk(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
+        val dial = LinkedHashMap<Int, Station>()
+        val rb = located.stations
+        val lat = located.lat
+        val lon = located.lon
+        if (lat != null && lon != null && ofcomStations.isNotEmpty()) {
+            for ((ch, t) in OfcomStations.near(ofcomStations, lat, lon, FCC_RADIUS_KM, grid)) {
+                val ov = ukStreamOverride(t.name, t.frequency)
+                val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
+                dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
+            }
+        }
+        fillRbByFrequency(dial, rb, grid)
+        attachRbStreamsToLicensees(dial, rb, grid)
+        if (dial.isEmpty()) return buildDialInternational(located, grid)
+        return dial
+    }
+
+    // Other countries: RB stations on real frequencies when parseable; assign remaining streamable
+    // stations to empty dial slots nearest-first (no local license table bundled).
+    private fun buildDialInternational(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
+        val dial = LinkedHashMap<Int, Station>()
+        val rb = located.stations
+        fillRbByFrequency(dial, rb, grid)
+        val lat = located.lat
+        val lon = located.lon
+        val ranked = rb.asSequence()
+            .filter { it.hasStream }
+            .sortedBy { s ->
+                if (lat != null && lon != null && s.lat != null && s.lon != null) {
+                    haversineKm(lat, lon, s.lat, s.lon)
+                } else Double.MAX_VALUE
+            }
+            .toList()
+        var i = 0
+        for (ch in 0..grid.lastChannel) {
+            if (ch in dial) continue
+            while (i < ranked.size) {
+                val s = ranked[i++]
+                if (s.frequency?.let(grid::channelForFrequency) != null) continue
+                dial[ch] = s.copy(frequency = grid.channelFrequency(ch))
+                break
+            }
         }
         return dial
+    }
+
+    private data class RbMatchers(
+        val matchByToken: (String) -> Station?,
+        val matchByFreq: (Int) -> Station?,
+    )
+
+    private fun rbMatchers(rb: List<Station>, grid: DialGrid): RbMatchers {
+        val rbTokens = rb.map { s ->
+            s to (s.name + " " + (s.tags ?: "")).uppercase().split(Regex("[^A-Z0-9]+")).toHashSet()
+        }
+        return RbMatchers(
+            matchByToken = { raw -> matchRbByName(raw, rb, rbTokens, frequencyMHz = null) },
+            matchByFreq = { ch -> rbOnChannel(ch, rb, grid, licenseeName = null).firstOrNull() },
+        )
+    }
+
+    private fun matchRbForLicensee(name: String, ch: Int, rb: List<Station>, grid: DialGrid): Station? {
+        val freq = grid.channelFrequency(ch)
+        matchRbByName(name, rb, rbNameTokens(rb), freq)?.let { return it }
+        return rbOnChannel(ch, rb, grid, name)
+            .filter { it.hasStream }
+            .maxByOrNull { rbNameAffinity(name, it.name) }
+            ?.takeIf { rbNameAffinity(name, it.name) > 0 }
+    }
+
+    private fun rbNameTokens(rb: List<Station>) = rb.map { s ->
+        s to (s.name + " " + (s.tags ?: "")).uppercase().split(Regex("[^A-Z0-9]+")).toHashSet()
+    }
+
+    private fun matchRbByName(
+        raw: String,
+        rb: List<Station>,
+        rbTokens: List<Pair<Station, HashSet<String>>>,
+        frequencyMHz: Double?,
+    ): Station? {
+        val c = StreamOverrides.matchKey(raw)
+        rb.firstOrNull {
+            StreamOverrides.matchKey(it.name) == c && usRbOkForFmDial(c, frequencyMHz, it)
+        }?.let { return it }
+        matchBbcNational(raw, rb)?.let { return it }
+        return rbTokens.firstOrNull {
+            isLikelyUsCallSign(c) && c in it.second && usRbOkForFmDial(c, frequencyMHz, it.first)
+        }?.first
+    }
+
+    private fun usRbOkForFmDial(callSign: String, frequencyMHz: Double?, station: Station): Boolean {
+        if (frequencyMHz == null || !isLikelyUsCallSign(StreamOverrides.streamKey(callSign))) return true
+        if (UsFmStreamRules.amBrandingWrongForFm(station.name, frequencyMHz)) return false
+        if (UsFmStreamRules.fmFrequenciesInTitle(station.name).isNotEmpty()) return true
+        station.frequency?.let { parsed ->
+            if (abs(parsed - frequencyMHz) > 0.2) return false
+        }
+        return true
+    }
+
+    private fun matchRbByFreqForFcc(callSign: String, ch: Int, rb: List<Station>, grid: DialGrid): Station? {
+        val freq = grid.channelFrequency(ch)
+        return rbOnChannel(ch, rb, grid, callSign)
+            .firstOrNull { usRbOkForFmDial(callSign, freq, it) }
+    }
+
+    /** Ofcom/RB pairing for BBC nationals and regional services. */
+    private fun matchBbcNational(ofcomName: String, rb: List<Station>): Station? {
+        val key = StreamOverrides.matchKey(ofcomName)
+        if (!key.startsWith("BBC")) return null
+        val bbcNum = Regex("""BBCRADIO(\d)""").find(key)?.groupValues?.get(1)
+        if (bbcNum != null) {
+            val want = "BBCRADIO$bbcNum"
+            return rb.firstOrNull { candidate ->
+                val k = StreamOverrides.matchKey(candidate.name)
+                k.contains(want) && !isBbcVariantNoise(k) &&
+                    (bbcNum != "5" || k.contains("5") || k.contains("LIVE"))
+            }
+        }
+        if (key.contains("6MUSIC")) {
+            return rb.firstOrNull { StreamOverrides.matchKey(it.name).contains("6MUSIC") }
+        }
+        if (key.contains("WORLDSERVICE") || key.contains("WORLD")) {
+            return rb.firstOrNull { StreamOverrides.matchKey(it.name).contains("WORLDSERVICE") }
+        }
+        return null
+    }
+
+    private fun isBbcVariantNoise(key: String): Boolean =
+        listOf("DANCE", "ANTHEM", "NEWS", "HD").any { key.contains(it) }
+
+    private fun rbOnChannel(ch: Int, rb: List<Station>, grid: DialGrid, licenseeName: String?): List<Station> =
+        rb.filter { it.frequency?.let(grid::channelForFrequency) == ch }
+
+    private fun rbNameAffinity(licensee: String, candidate: String): Int {
+        val a = StreamOverrides.matchKey(licensee)
+        val b = StreamOverrides.matchKey(candidate)
+        if (a == b) return 100
+        if (a.startsWith("BBC") && b.startsWith("BBC")) {
+            val an = Regex("""\d""").find(a)?.value
+            val bn = Regex("""\d""").find(b)?.value
+            if (an != null && an == bn) return 80
+        }
+        if (a.length >= 6 && (b.contains(a) || a.contains(b))) return 40
+        return 0
+    }
+
+    private fun fillRbByFrequency(
+        dial: MutableMap<Int, Station>,
+        rb: List<Station>,
+        grid: DialGrid,
+        usFmLicenseeGuard: Boolean = false,
+    ) {
+        for (s in rb) {
+            val ch = s.frequency?.let(grid::channelForFrequency) ?: continue
+            val dialFreq = grid.channelFrequency(ch)
+            if (ch !in dial) {
+                if (usFmLicenseeGuard && !usRbOkForFmDial(s.name, dialFreq, s)) continue
+                dial[ch] = s
+                continue
+            }
+            val existing = dial[ch]!!
+            val licensee = existing.callSign ?: existing.name
+            if (!existing.hasStream && s.hasStream && rbNameAffinity(existing.name, s.name) > 0) {
+                if (usFmLicenseeGuard && !usRbOkForFmDial(licensee, dialFreq, s)) continue
+                dial[ch] = mergeRbStream(existing, s)
+            }
+        }
+    }
+
+    private fun attachRbStreamsToLicensees(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
+        for ((ch, existing) in dial.toList()) {
+            if (existing.hasStream) continue
+            if (bbcBundleKey(StreamOverrides.matchKey(existing.name)) != null) continue
+            matchRbForLicensee(existing.name, ch, rb, grid)?.takeIf { it.hasStream }?.let {
+                dial[ch] = mergeRbStream(existing, it)
+            }
+        }
+    }
+
+    private fun mergeRbStream(licensee: Station, rb: Station): Station =
+        licensee.copy(
+            uuid = rb.uuid,
+            url = rb.url,
+        )
+
+    private fun stationForLicensee(
+        displayName: String,
+        frequency: Double,
+        override: StreamOverride?,
+        rb: Station?,
+        callSign: String?,
+    ): Station = Station(
+        uuid = override?.let { "ov_${StreamOverrides.streamKey(displayName)}" } ?: rb?.uuid ?: displayName,
+        name = override?.name ?: rb?.name ?: displayName,
+        url = override?.url ?: rb?.url.orEmpty(),
+        frequency = frequency,
+        callSign = callSign,
+    )
+
+    private fun isLikelyUsCallSign(key: String): Boolean =
+        key.length in 3..7 && (key.startsWith("K") || key.startsWith("W")) && key.all { it.isLetterOrDigit() }
+
+    /** Map Ofcom `Station` strings (and regional variants) onto bundled UK stream keys. */
+    private fun ukStreamOverride(stationName: String, frequency: Double): StreamOverride? {
+        val key = StreamOverrides.matchKey(stationName)
+        bbcBundleKey(key)?.let { bbcStreamOverrides[it] }?.let { return it }
+        ukStreamOverrides[key]?.let { return it }
+        val alias = when {
+            key.contains("CAPITALXTRA") -> "CAPITALXTRAUK"
+            key.contains("COOLFMDOWNTOWN") -> if (frequency <= 97.6) "COOLFM" else "DOWNTOWNRADIO"
+            key == "MAGIC" -> "MAGICRADIO"
+            key.startsWith("MORAYFIRTH") -> "MFR"
+            key.contains("GREATESTHITS") -> "GREATESTHITSRADIO"
+            key.contains("HITSRADIO") || key == "HITS" -> "HITSRADIO"
+            else -> null
+        }
+        alias?.let { ukStreamOverrides[it] }?.let { return it }
+        val prefixes = listOf(
+            "GREATESTHITSRADIO",
+            "ABSOLUTERADIO",
+            "ABSOLUTE",
+            "RADIOX",
+            "CLASSICFM",
+            "SMOOTH",
+            "CAPITAL",
+            "HEART",
+            "GOLD",
+            "LBC",
+            "TALKSPORT",
+        )
+        for (prefix in prefixes) {
+            if (prefix == "CAPITAL" && key.contains("CAPITALXTRA")) continue
+            if (key.startsWith(prefix)) ukStreamOverrides[prefix]?.let { return it }
+        }
+        return null
+    }
+
+    private fun bbcBundleKey(key: String): String? {
+        if (!key.startsWith("BBC")) {
+            return if (key.contains("WORLDSERVICE")) "WORLDSERVICE" else null
+        }
+        Regex("""BBCRADIO(\d)""").find(key)?.let { return "BBCRADIO${it.groupValues[1]}" }
+        if (key.contains("6MUSIC")) return "BBCRADIO6MUSIC"
+        if (key.contains("5LIVE") || key.contains("RADIO5")) return "BBCRADIO5LIVE"
+        if (key.contains("WORLDSERVICE")) return "WORLDSERVICE"
+        return null
     }
 
     // ---- Dimmer wheel (delivered to the ViewModel; return true to consume) ----
@@ -221,12 +490,27 @@ class HomeViewModel(
 
     private fun tuneByWheel(delta: Int): Boolean {
         if (!_ui.value.wheelTunes) return false
+        val grid = _ui.value.dialGrid
+        val scrolling = wheelTarget in 0..grid.lastChannel
+        val movement = if (scrolling) {
+            delta
+        } else {
+            val now = SystemClock.uptimeMillis()
+            if (wheelPendingDetents != 0 && now - wheelPendingAtMs > WHEEL_PENDING_IDLE_MS) {
+                wheelPendingDetents = 0
+            }
+            wheelPendingAtMs = now
+            wheelPendingDetents += delta
+            if (abs(wheelPendingDetents) < WHEEL_ENGAGE_DETENTS) return true
+            wheelPendingDetents = 0
+            delta // engage on this detent only — don't apply the absorbed detent too
+        }
         // Accumulate from the running wheel target (not the lagging center) so a fast spin keeps
         // advancing; the dial chases the latest target continuously. Reset to -1 on settle.
         // The wheel steps channel-by-channel through everything (incl. the empties between stations) —
         // only a fling/swipe snaps to stations (see onSettled), so you can glide to any frequency.
-        val base = wheelTarget.takeIf { it in 0 until FM_CHANNEL_COUNT } ?: _ui.value.displayChannel
-        wheelTarget = (base + delta).coerceIn(0, FM_CHANNEL_COUNT - 1)
+        val base = wheelTarget.takeIf { it in 0..grid.lastChannel } ?: _ui.value.displayChannel
+        wheelTarget = (base + movement).coerceIn(0, grid.lastChannel)
         _dialCommands.tryEmit(DialCommand.To(wheelTarget))
         return true
     }
@@ -242,16 +526,19 @@ class HomeViewModel(
         _ui.value.stationByChannel.filterValues { it.hasStream }.keys.sorted()
 
     private fun nextInKeys(keys: List<Int>, from: Int, dir: Int): Int {
-        if (keys.isEmpty()) return (from + dir).coerceIn(0, FM_CHANNEL_COUNT - 1)
+        val last = _ui.value.dialGrid.lastChannel
+        if (keys.isEmpty()) return (from + dir).coerceIn(0, last)
         return if (dir > 0) keys.firstOrNull { it > from } ?: keys.first()
         else keys.lastOrNull { it < from } ?: keys.last()
     }
 
     /** The dial finished scrolling and landed on [channel]. Retune only now (never mid-scroll). */
     fun onSettled(channel: Int) {
-        if (channel !in 0 until FM_CHANNEL_COUNT) return
+        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         val byWheel = wheelTarget != -1 // wheel tunes precisely; only a fling/swipe snaps to stations
         wheelTarget = -1 // dial came to rest → next wheel spin starts from here
+        wheelPendingDetents = 0
+        wheelPendingAtMs = 0L
 
         if (_ui.value.snapToStations && !byWheel) {
             val snap = playableChannels()
@@ -267,7 +554,7 @@ class HomeViewModel(
 
     /** Live centered channel while scrolling — drives the header readout. */
     fun onCenterChanged(channel: Int) {
-        if (channel !in 0 until FM_CHANNEL_COUNT) return
+        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         // Header always follows the center. While idle (not actively listening), keep the play/save
         // target on it too, so both act on what's shown (they'd otherwise diverge on launch, before
         // any scroll fires onSettled). While playing, the station stays put as you browse.
@@ -279,7 +566,7 @@ class HomeViewModel(
 
     /** Tap a channel on the dial: tune to it and play. */
     fun tuneAndPlay(channel: Int) {
-        if (channel !in 0 until FM_CHANNEL_COUNT) return
+        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
         playChannel(channel)
     }
@@ -330,10 +617,6 @@ class HomeViewModel(
                 _ui.update { it.copy(isPlaying = true, tuning = false, error = null) }
             } else {
                 _ui.update { it.copy(tuning = false, error = "Station unavailable") }
-                val playable = playableChannels()
-                if (playable.size > 1) {
-                    _dialCommands.tryEmit(DialCommand.To(nextInKeys(playable, _ui.value.currentChannel, +1)))
-                }
             }
         }
     }
@@ -342,11 +625,21 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
-        val channel = preset.station.frequency?.let(::channelForFrequency) ?: return
-        _ui.update {
-            it.copy(stationByChannel = it.stationByChannel + (channel to preset.station), currentChannel = channel, activePresetSlot = slot)
+        val channel = preset.station.frequency?.let(_ui.value.dialGrid::channelForFrequency)
+        if (channel != null) {
+            _ui.update {
+                it.copy(
+                    activePresetSlot = slot,
+                    currentChannel = channel,
+                    stationByChannel = it.stationByChannel + (channel to preset.station),
+                )
+            }
+            _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
+        } else if (!preset.station.hasStream) {
+            return
+        } else {
+            _ui.update { it.copy(activePresetSlot = slot) }
         }
-        _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
         playStation(preset.station)
     }
 

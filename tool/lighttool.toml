@@ -1,13 +1,14 @@
 [tool]
 id = "com.lightfm.radio"
 label = "LightFM"
-versionCode = 5
-versionName = "1.0.7"
+versionCode = 6
+versionName = "1.1.0"
 orientation = "portrait"
 permissions = ["android.permission.INTERNET"]
 # detached-audio = keep streaming with the screen off / tool backgrounded. The SDK injects the
 # foreground MediaSessionService + FOREGROUND_SERVICE(_MEDIA_PLAYBACK); those must NOT be under permissions.
-capabilities = ["detached-audio"]
+# cleartext-http: some HLS manifests (incl. legacy RB entries) still redirect to http:// segments.
+capabilities = ["cleartext-http", "detached-audio"]
 
 # Real Light Phone III (required for library builds). Emulator dev only:
 #   serverPackage = "com.thelightphone.sdk.emulator"
