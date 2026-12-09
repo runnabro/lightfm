@@ -39,6 +39,9 @@ private const val KEY_ROTARY_UP = 317      // one detent "up"   → next channel
 private const val KEY_ROTARY_DOWN = 318    // one detent "down" → previous
 private const val KEY_ROTARY_PRESS = 319   // press the wheel   → play / stop
 
+/** Detents absorbed before the dial moves; avoids accidental nudges on the dimmer wheel. */
+private const val WHEEL_ENGAGE_DETENTS = 3
+
 private const val STREAM_WATCHDOG_MS = 12_000L // HLS mounts (BBC) can be slow to buffer; no error flow exists
 private const val STATIC_LOOP = 120           // repeats of the ~6s static asset (~12 min)
 private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the local dial
@@ -82,6 +85,7 @@ class HomeViewModel(
     private var sessionCounter = 0
     private var watchdogJob: Job? = null
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
+    private var wheelPendingDetents = 0 // signed detents until [WHEEL_ENGAGE_DETENTS] before first scroll
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
     private var usStreamOverrides: Map<String, StreamOverride> = emptyMap()
@@ -444,13 +448,23 @@ class HomeViewModel(
 
     private fun tuneByWheel(delta: Int): Boolean {
         if (!_ui.value.wheelTunes) return false
+        val grid = _ui.value.dialGrid
+        val scrolling = wheelTarget in 0..grid.lastChannel
+        val movement = if (scrolling) {
+            delta
+        } else {
+            wheelPendingDetents += delta
+            if (abs(wheelPendingDetents) < WHEEL_ENGAGE_DETENTS) return true
+            val steps = wheelPendingDetents
+            wheelPendingDetents = 0
+            steps
+        }
         // Accumulate from the running wheel target (not the lagging center) so a fast spin keeps
         // advancing; the dial chases the latest target continuously. Reset to -1 on settle.
         // The wheel steps channel-by-channel through everything (incl. the empties between stations) —
         // only a fling/swipe snaps to stations (see onSettled), so you can glide to any frequency.
-        val grid = _ui.value.dialGrid
         val base = wheelTarget.takeIf { it in 0..grid.lastChannel } ?: _ui.value.displayChannel
-        wheelTarget = (base + delta).coerceIn(0, grid.lastChannel)
+        wheelTarget = (base + movement).coerceIn(0, grid.lastChannel)
         _dialCommands.tryEmit(DialCommand.To(wheelTarget))
         return true
     }
@@ -477,6 +491,7 @@ class HomeViewModel(
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         val byWheel = wheelTarget != -1 // wheel tunes precisely; only a fling/swipe snaps to stations
         wheelTarget = -1 // dial came to rest → next wheel spin starts from here
+        wheelPendingDetents = 0
 
         if (_ui.value.snapToStations && !byWheel) {
             val snap = playableChannels()
