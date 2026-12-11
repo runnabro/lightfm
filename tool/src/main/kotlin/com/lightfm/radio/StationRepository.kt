@@ -126,6 +126,12 @@ class StationRepository(
         runCatching { dataStore.edit { it[K_VERTICAL] = enabled } }
     }
 
+    suspend fun hapticFeedback(): Boolean = dataStore.data.first()[K_HAPTICS] ?: true
+
+    suspend fun saveHapticFeedback(enabled: Boolean) {
+        runCatching { dataStore.edit { it[K_HAPTICS] = enabled } }
+    }
+
     companion object {
         private val K_STATIONS = stringPreferencesKey("lightfm_stations")
         private val K_LABEL = stringPreferencesKey("lightfm_location_label")
@@ -137,5 +143,6 @@ class StationRepository(
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")
         private val K_WHEEL = booleanPreferencesKey("lightfm_wheel_tunes")
         private val K_VERTICAL = booleanPreferencesKey("lightfm_vertical_dial")
+        private val K_HAPTICS = booleanPreferencesKey("lightfm_haptic_feedback")
     }
 }

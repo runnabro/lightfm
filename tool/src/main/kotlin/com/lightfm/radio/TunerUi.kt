@@ -2,6 +2,9 @@ package com.lightfm.radio
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -28,26 +31,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** Limits fling speed so scroll offset updates (and haptics) keep up; still feels brisk. */
+private const val MAX_TUNER_FLING_VELOCITY_PX_PER_SEC = 4_500f
+private const val SCROLL_POLL_IDLE_MS = 48L
+private const val SCROLL_POLL_ACTIVE_MS = 16L
+/** Ignore brief isScrollInProgress=false gaps so slow drags don't disarm haptics mid-gesture. */
+private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
  * Retro tuner (top half). A header shows the tuned frequency + station name (flipping live as you
@@ -60,19 +78,35 @@ fun TunerDial(
     state: HomeUiState,
     commands: SharedFlow<DialCommand>,
     modifier: Modifier = Modifier,
-    onSettled: (Int) -> Unit,
+    onDialTouchScrollStarted: () -> Unit = {},
+    onSettled: (Int, Boolean) -> Unit,
     onTapChannel: (Int) -> Unit,
     onCenter: (Int) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val grid = state.dialGrid
+    var scrollFromCommand by remember { mutableStateOf(false) }
+    var awaitUserSettle by remember { mutableStateOf(false) }
+    // Step through every channel index when center jumps (fast fling / wheel animation).
+    var stepCenterChannels by remember { mutableStateOf(false) }
+    var fingerOnBand by remember { mutableStateOf(false) }
+    val fingerOnBandLatest by rememberUpdatedState(fingerOnBand)
     val channels = remember(grid) { (0..grid.lastChannel).toList() }
     val snap = rememberSnapFlingBehavior(remember(listState) { SnapLayoutInfoProvider(listState, SnapPosition.Center) })
+    val stepChannels by rememberUpdatedState(stepCenterChannels)
+    val scrollFromCommandLatest by rememberUpdatedState(scrollFromCommand)
+    val armTouchDialScroll = {
+        awaitUserSettle = true
+        stepCenterChannels = true
+        onDialTouchScrollStarted()
+    }
+    val armTouchDialScrollLatest by rememberUpdatedState(armTouchDialScroll)
 
     val centered by remember { derivedStateOf { listState.centeredIndex() } }
 
     LaunchedEffect(state.stationByChannel, grid) {
+        if (listState.isScrollInProgress) return@LaunchedEffect
         listState.scrollToItem(state.currentChannel.coerceIn(0, grid.lastChannel))
     }
     // Re-center when the dial flips orientation (the LazyRow ↔ LazyColumn swap shares this listState):
@@ -82,6 +116,15 @@ fun TunerDial(
     // fast spin scrolls smoothly forward instead of queuing one full animation per detent.
     LaunchedEffect(listState) {
         commands.collectLatest { cmd ->
+            val userGesture = when (cmd) {
+                is DialCommand.By -> cmd.userGesture
+                is DialCommand.To -> cmd.userGesture
+            }
+            if (userGesture) {
+                awaitUserSettle = true
+                stepCenterChannels = true
+            }
+            scrollFromCommand = true
             val target = when (cmd) {
                 is DialCommand.By -> listState.centeredIndex() + cmd.delta
                 is DialCommand.To -> cmd.index
@@ -89,22 +132,66 @@ fun TunerDial(
             listState.animateScrollToItem(target)
         }
     }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .drop(1)
-            .collect { inProgress -> if (!inProgress) onSettled(listState.centeredIndex()) }
+    LaunchedEffect(listState, fingerOnBand) {
+        var wasActive = false
+        snapshotFlow { listState.isScrollInProgress || fingerOnBand }.collect { active ->
+            if (active) {
+                if (!wasActive) {
+                    if (scrollFromCommand) {
+                        scrollFromCommand = false
+                    } else if (!fingerOnBand) {
+                        armTouchDialScrollLatest()
+                    }
+                }
+                wasActive = true
+            } else if (wasActive) {
+                delay(SCROLL_SETTLE_DEBOUNCE_MS)
+                if (listState.isScrollInProgress || fingerOnBand) return@collect
+                val user = awaitUserSettle
+                awaitUserSettle = false
+                stepCenterChannels = false
+                wasActive = false
+                onSettled(listState.centeredIndex(), user)
+            }
+        }
     }
-    // Report the centered channel up so the header (top bar) flips live as you scroll.
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.centeredIndex() }.distinctUntilChanged().collect(onCenter)
+    val onCenterLatest by rememberUpdatedState(onCenter)
+    LaunchedEffect(listState, grid) {
+        val lastCh = grid.lastChannel
+        var lastReported = listState.scrollCenterChannel(lastCh)
+        while (isActive) {
+            if (!listState.isScrollInProgress && !fingerOnBandLatest) {
+                delay(SCROLL_POLL_IDLE_MS)
+                continue
+            }
+            delay(SCROLL_POLL_ACTIVE_MS)
+            val channel = listState.scrollCenterChannel(lastCh)
+            if (channel == lastReported) continue
+            onCenterLatest(channel)
+            lastReported = channel
+        }
     }
 
     val onTap: (Int) -> Unit = { ch ->
         onTapChannel(ch)
         scope.launch { listState.animateScrollToItem(ch) }
     }
-    if (state.verticalDial) VerticalBand(modifier, state, grid, listState, snap, channels, centered, onTap)
-    else HorizontalBand(modifier, state, grid, listState, snap, channels, centered, onTap)
+    val listPointerModifier = Modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            fingerOnBand = true
+            if (!scrollFromCommandLatest) armTouchDialScrollLatest()
+            waitForUpOrCancellation()
+            fingerOnBand = false
+        }
+    }
+    val bandModifier = modifier.cappedTunerFlingScroll(vertical = state.verticalDial)
+    val listModifier = Modifier.fillMaxSize().then(listPointerModifier)
+    if (state.verticalDial) {
+        VerticalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+    } else {
+        HorizontalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+    }
 }
 
 // Horizontal band: ticks stand up from a bottom rail, frequency labels hang below it, center needle
@@ -112,6 +199,7 @@ fun TunerDial(
 @Composable
 private fun HorizontalBand(
     modifier: Modifier,
+    listModifier: Modifier,
     state: HomeUiState,
     grid: DialGrid,
     listState: LazyListState,
@@ -126,15 +214,16 @@ private fun HorizontalBand(
         val labelSlot = 1.7f.gridUnitsAsDp()
         val railThickness = 1.5.dp // ticks/needle sit on the rail's edge so their alphas don't double up
         val gap = 0.25f.gridUnitsAsDp()
+        val stations = state.stationByChannel
         LazyRow(
-            state = listState,
-            flingBehavior = snap,
             contentPadding = PaddingValues(horizontal = sidePad),
+            flingBehavior = snap,
+            modifier = listModifier,
+            state = listState,
             verticalAlignment = Alignment.Bottom,
-            modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(grid, state.stationByChannel[channel], channel == centered)
+                val t = tickStyle(grid, stations[channel], channel == centered)
                 // Bottom-aligned: ticks stand on a common baseline, all frequency labels align.
                 Column(
                     modifier = Modifier.width(itemWidth).fillMaxHeight().lightClickable { onTap(channel) },
@@ -178,6 +267,7 @@ private fun HorizontalBand(
 @Composable
 private fun VerticalBand(
     modifier: Modifier,
+    listModifier: Modifier,
     state: HomeUiState,
     grid: DialGrid,
     listState: LazyListState,
@@ -195,15 +285,16 @@ private fun VerticalBand(
         // Center the whole scale horizontally (label + rail + longest tick) rather than hugging the edge.
         val groupWidth = labelSlot + gap + railThickness + 1.8f.gridUnitsAsDp()
         val leftInset = ((maxWidth - groupWidth) / 2f).coerceAtLeast(0.dp)
+        val stations = state.stationByChannel
         LazyColumn(
-            state = listState,
+            contentPadding = PaddingValues(start = leftInset, top = sidePad, bottom = sidePad),
             flingBehavior = snap,
-            contentPadding = PaddingValues(top = sidePad, bottom = sidePad, start = leftInset),
             horizontalAlignment = Alignment.Start,
-            modifier = Modifier.fillMaxSize(),
+            modifier = listModifier,
+            state = listState,
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(grid, state.stationByChannel[channel], channel == centered)
+                val t = tickStyle(grid, stations[channel], channel == centered)
                 Row(
                     modifier = Modifier.fillMaxWidth().height(itemHeight).lightClickable { onTap(channel) },
                     verticalAlignment = Alignment.CenterVertically,
@@ -291,4 +382,44 @@ private fun LazyListState.centeredIndex(): Int {
     val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
     return info.visibleItemsInfo.minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }?.index
         ?: firstVisibleItemIndex
+}
+
+/** Uniform-channel estimate from pixel scroll — finer than [centeredIndex] during flings. */
+private fun LazyListState.scrollCenterChannel(lastChannel: Int): Int {
+    val info = layoutInfo
+    val visible = info.visibleItemsInfo
+    if (visible.isEmpty()) return firstVisibleItemIndex.coerceIn(0, lastChannel)
+    val itemSize = visible.first().size
+    if (itemSize <= 0) return centeredIndex().coerceIn(0, lastChannel)
+    val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+    val scrolled = firstVisibleItemIndex * itemSize + firstVisibleItemScrollOffset
+    val ch = (scrolled + viewportCenter - info.beforeContentPadding - itemSize / 2f) / itemSize
+    return ch.roundToInt().coerceIn(0, lastChannel)
+}
+
+@Composable
+private fun Modifier.cappedTunerFlingScroll(vertical: Boolean): Modifier {
+    val connection = remember(vertical) {
+        object : NestedScrollConnection {
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val cap = MAX_TUNER_FLING_VELOCITY_PX_PER_SEC
+                return if (!vertical) {
+                    val excess = when {
+                        available.x > cap -> available.x - cap
+                        available.x < -cap -> available.x + cap
+                        else -> 0f
+                    }
+                    Velocity(excess, 0f)
+                } else {
+                    val excess = when {
+                        available.y > cap -> available.y - cap
+                        available.y < -cap -> available.y + cap
+                        else -> 0f
+                    }
+                    Velocity(0f, excess)
+                }
+            }
+        }
+    }
+    return nestedScroll(connection)
 }
