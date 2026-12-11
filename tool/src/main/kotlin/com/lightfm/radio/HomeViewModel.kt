@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.viewModelScope
+import com.thelightphone.sdk.LightVibrator
 import com.thelightphone.sdk.LightViewModel
 import com.thelightphone.sdk.audio.LightAudio
 import com.thelightphone.sdk.audio.LightAudioItem
@@ -52,6 +53,7 @@ private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the loc
 class HomeViewModel(
     dataStore: DataStore<Preferences>,
     audio: LightAudio,
+    vibrator: LightVibrator,
     private val fccCsv: ByteArray?,
     private val ofcomTsv: ByteArray?,
     private val iheartTsv: ByteArray?,
@@ -90,11 +92,31 @@ class HomeViewModel(
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
     private var wheelPendingDetents = 0 // signed detents until [WHEEL_ENGAGE_DETENTS] before first scroll
     private var wheelPendingAtMs = 0L
+    private var wheelGestureActive = false // hardware wheel drove the in-flight scroll (not touch)
+    private val dialHaptics = DialHaptics(vibrator)
+    private var lastTouchHapticChannel = -1
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
     private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
     private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
     private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
+
+    private var systemHapticsEnabled = false
+
+    fun setSystemHapticsEnabled(enabled: Boolean) {
+        systemHapticsEnabled = enabled
+        syncDialHapticsEnabled()
+    }
+
+    private fun syncDialHapticsEnabled() {
+        dialHaptics.enabled = systemHapticsEnabled && _ui.value.hapticFeedback
+    }
+
+    /** Touch scroll on the tuner band — arms per-channel ticks in [onCenterChanged]. */
+    fun onDialTouchScrollStarted() {
+        wheelGestureActive = false
+        lastTouchHapticChannel = -1
+    }
 
     init {
         viewModelScope.launch {
@@ -114,11 +136,13 @@ class HomeViewModel(
             it.copy(
                 mode = HomeMode.Loading,
                 presets = repo.presets(),
+                hapticFeedback = repo.hapticFeedback(),
                 snapToStations = repo.snapEnabled(),
                 wheelTunes = repo.wheelTunes(),
                 verticalDial = repo.verticalDial(),
             )
         }
+        syncDialHapticsEnabled()
         withContext(Dispatchers.Default) {
             fccStations = FccStations.parse(fccCsv)
             ofcomStations = OfcomStations.parse(ofcomTsv)
@@ -510,14 +534,18 @@ class HomeViewModel(
         // The wheel steps channel-by-channel through everything (incl. the empties between stations) —
         // only a fling/swipe snaps to stations (see onSettled), so you can glide to any frequency.
         val base = wheelTarget.takeIf { it in 0..grid.lastChannel } ?: _ui.value.displayChannel
-        wheelTarget = (base + movement).coerceIn(0, grid.lastChannel)
-        _dialCommands.tryEmit(DialCommand.To(wheelTarget))
+        val next = (base + movement).coerceIn(0, grid.lastChannel)
+        if (next == base) return true // at band edge — consume wheel, no tune / haptic
+        wheelGestureActive = true
+        wheelTarget = next
+        dialHaptics.pulseWheel()
+        _dialCommands.tryEmit(DialCommand.To(wheelTarget, userGesture = true))
         return true
     }
 
     /** Play the tuned channel, or fully stop the stream (so it doesn't keep streaming when idle). */
     fun togglePlayStop() {
-        if (_ui.value.isPlaying || _ui.value.tuning) stopPlayback() else playChannel(_ui.value.currentChannel)
+        if (_ui.value.isPlaying || _ui.value.tuning) stopPlayback() else playChannel(_ui.value.displayChannel)
     }
 
 
@@ -533,18 +561,25 @@ class HomeViewModel(
     }
 
     /** The dial finished scrolling and landed on [channel]. Retune only now (never mid-scroll). */
-    fun onSettled(channel: Int) {
+    fun onSettled(channel: Int, fromUserGesture: Boolean) {
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
-        val byWheel = wheelTarget != -1 // wheel tunes precisely; only a fling/swipe snaps to stations
-        wheelTarget = -1 // dial came to rest → next wheel spin starts from here
-        wheelPendingDetents = 0
-        wheelPendingAtMs = 0L
+        val byWheel = wheelGestureActive
+        if (fromUserGesture) {
+            wheelGestureActive = false
+            wheelTarget = -1 // dial came to rest → next wheel spin starts from here
+            wheelPendingDetents = 0
+            wheelPendingAtMs = 0L
+            lastTouchHapticChannel = -1
+        }
 
-        if (_ui.value.snapToStations && !byWheel) {
+        if (fromUserGesture && _ui.value.snapToStations && !byWheel) {
             val snap = playableChannels()
             if (snap.isNotEmpty() && channel !in snap) {
                 val nearest = snap.minByOrNull { abs(it - channel) }!!
-                if (nearest != channel) { _dialCommands.tryEmit(DialCommand.To(nearest)); return }
+                if (nearest != channel) {
+                    _dialCommands.tryEmit(DialCommand.To(nearest, userGesture = false))
+                    return
+                }
             }
         }
         if (channel == _ui.value.currentChannel) return
@@ -552,17 +587,25 @@ class HomeViewModel(
         if (playIntent) playChannel(channel) // only retune if actively listening
     }
 
-    /** Live centered channel while scrolling — drives the header readout. */
+    /** Live centered channel while scrolling — drives the header readout and touch haptics. */
     fun onCenterChanged(channel: Int) {
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
-        // Header always follows the center. While idle (not actively listening), keep the play/save
-        // target on it too, so both act on what's shown (they'd otherwise diverge on launch, before
-        // any scroll fires onSettled). While playing, the station stays put as you browse.
-        _ui.update {
-            if (playIntent) it.copy(displayChannel = channel)
-            else it.copy(displayChannel = channel, currentChannel = channel)
-        }
+        if (channel == _ui.value.displayChannel) return
+        _ui.update { it.copy(displayChannel = channel) }
+        if (channel == lastTouchHapticChannel) return
+        if (wheelScrollDrivingList()) return
+        lastTouchHapticChannel = channel
+        dialHaptics.pulseTouch()
     }
+
+    /** True only while a wheel detent is still animating the band — not after the wheel has settled. */
+    private fun wheelScrollDrivingList(): Boolean {
+        if (!wheelGestureActive) return false
+        val last = _ui.value.dialGrid.lastChannel
+        return wheelTarget in 0..last
+    }
+
+    private fun stationAtDisplay(): Station? = _ui.value.stationByChannel[_ui.value.displayChannel]
 
     /** Tap a channel on the dial: tune to it and play. */
     fun tuneAndPlay(channel: Int) {
@@ -645,7 +688,7 @@ class HomeViewModel(
 
     /** Save the currently tuned station into a memory slot (only real, streamable stations). */
     fun savePreset(slot: Int) {
-        val station = _ui.value.current?.takeIf { it.hasStream } ?: return
+        val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
         val updated = _ui.value.presets.toMutableList().also { it[slot] = RadioPreset(slot, station) }
         _ui.update { it.copy(presets = updated) }
         viewModelScope.launch { repo.savePresets(updated) }
@@ -653,7 +696,7 @@ class HomeViewModel(
 
     /** Append the tuned station as a new memory slot (the "+" button, once all slots are filled). */
     fun addPreset() {
-        val station = _ui.value.current?.takeIf { it.hasStream } ?: return
+        val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
         val slot = _ui.value.presets.size
         val updated = _ui.value.presets + RadioPreset(slot, station)
         _ui.update { it.copy(presets = updated) }
@@ -691,6 +734,13 @@ class HomeViewModel(
         val enabled = !_ui.value.verticalDial
         _ui.update { it.copy(verticalDial = enabled) }
         viewModelScope.launch { repo.saveVerticalDial(enabled) }
+    }
+
+    fun toggleHapticFeedback() {
+        val enabled = !_ui.value.hapticFeedback
+        _ui.update { it.copy(hapticFeedback = enabled) }
+        syncDialHapticsEnabled()
+        viewModelScope.launch { repo.saveHapticFeedback(enabled) }
     }
 
     // ---- Location (from autocomplete) ----
