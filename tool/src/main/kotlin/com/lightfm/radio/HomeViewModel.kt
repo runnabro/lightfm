@@ -64,7 +64,6 @@ class HomeViewModel(
     private val manualTsv: ByteArray?,
     private val bauerUkTsv: ByteArray?,
     private val bbcUkTsv: ByteArray?,
-    private val communityUkTsv: ByteArray?,
     private val globalUkTsv: ByteArray?,
 ) : LightViewModel<Unit>() {
 
@@ -159,9 +158,7 @@ class HomeViewModel(
                 manualTsv,
             )
             bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
-            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) +
-                StreamOverrides.parse(globalUkTsv) +
-                StreamOverrides.parse(communityUkTsv)
+            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
         }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
@@ -575,11 +572,11 @@ class HomeViewModel(
     fun onSettled(channel: Int, fromUserGesture: Boolean) {
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         val byWheel = wheelGestureActive
+        wheelGestureActive = false
+        wheelTarget = -1 // dial came to rest → next wheel spin starts from here
+        wheelPendingDetents = 0
+        wheelPendingAtMs = 0L
         if (fromUserGesture) {
-            wheelGestureActive = false
-            wheelTarget = -1 // dial came to rest → next wheel spin starts from here
-            wheelPendingDetents = 0
-            wheelPendingAtMs = 0L
             touchScrollHapticsArmed = false
             lastTouchHapticChannel = -1
         }

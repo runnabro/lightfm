@@ -133,10 +133,6 @@ fun TunerDial(
                 listState.animateScrollToItem(target)
             } finally {
                 scrollFromCommand = false
-                if (!userGesture) {
-                    awaitUserSettle = false
-                    stepCenterChannels = false
-                }
             }
         }
     }
