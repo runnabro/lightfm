@@ -132,7 +132,7 @@ fun TunerDial(
             listState.animateScrollToItem(target)
         }
     }
-    LaunchedEffect(listState, fingerOnBand) {
+    LaunchedEffect(listState) {
         var wasActive = false
         snapshotFlow { listState.isScrollInProgress || fingerOnBand }.collect { active ->
             if (active) {
@@ -162,6 +162,11 @@ fun TunerDial(
         while (isActive) {
             if (!listState.isScrollInProgress && !fingerOnBandLatest) {
                 delay(SCROLL_POLL_IDLE_MS)
+                val idleChannel = listState.scrollCenterChannel(lastCh)
+                if (idleChannel != lastReported) {
+                    onCenterLatest(idleChannel)
+                    lastReported = idleChannel
+                }
                 continue
             }
             delay(SCROLL_POLL_ACTIVE_MS)
@@ -226,7 +231,10 @@ private fun HorizontalBand(
                 val t = tickStyle(grid, stations[channel], channel == centered)
                 // Bottom-aligned: ticks stand on a common baseline, all frequency labels align.
                 Column(
-                    modifier = Modifier.width(itemWidth).fillMaxHeight().lightClickable { onTap(channel) },
+                    modifier = Modifier
+                        .width(itemWidth)
+                        .fillMaxHeight()
+                        .lightClickable(hapticsEnabled = state.hapticFeedback) { onTap(channel) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom,
                 ) {
@@ -296,7 +304,10 @@ private fun VerticalBand(
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
                 val t = tickStyle(grid, stations[channel], channel == centered)
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(itemHeight).lightClickable { onTap(channel) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(itemHeight)
+                        .lightClickable(hapticsEnabled = state.hapticFeedback) { onTap(channel) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start,
                 ) {
@@ -393,7 +404,7 @@ private fun LazyListState.scrollCenterChannel(lastChannel: Int): Int {
     if (itemSize <= 0) return centeredIndex().coerceIn(0, lastChannel)
     val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2f
     val scrolled = firstVisibleItemIndex * itemSize + firstVisibleItemScrollOffset
-    val ch = (scrolled + viewportCenter - info.beforeContentPadding - itemSize / 2f) / itemSize
+    val ch = (scrolled + viewportCenter - itemSize / 2f) / itemSize
     return ch.roundToInt().coerceIn(0, lastChannel)
 }
 

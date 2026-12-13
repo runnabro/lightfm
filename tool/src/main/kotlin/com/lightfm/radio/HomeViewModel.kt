@@ -95,6 +95,7 @@ class HomeViewModel(
     private var wheelGestureActive = false // hardware wheel drove the in-flight scroll (not touch)
     private val dialHaptics = DialHaptics(vibrator)
     private var lastTouchHapticChannel = -1
+    private var touchScrollHapticsArmed = false
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
     private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
@@ -115,6 +116,7 @@ class HomeViewModel(
     /** Touch scroll on the tuner band — arms per-channel ticks in [onCenterChanged]. */
     fun onDialTouchScrollStarted() {
         wheelGestureActive = false
+        touchScrollHapticsArmed = true
         lastTouchHapticChannel = -1
     }
 
@@ -569,6 +571,7 @@ class HomeViewModel(
             wheelTarget = -1 // dial came to rest → next wheel spin starts from here
             wheelPendingDetents = 0
             wheelPendingAtMs = 0L
+            touchScrollHapticsArmed = false
             lastTouchHapticChannel = -1
         }
 
@@ -592,8 +595,7 @@ class HomeViewModel(
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
         if (channel == _ui.value.displayChannel) return
         _ui.update { it.copy(displayChannel = channel) }
-        if (channel == lastTouchHapticChannel) return
-        if (wheelScrollDrivingList()) return
+        if (!touchScrollHapticsArmed || wheelScrollDrivingList() || channel == lastTouchHapticChannel) return
         lastTouchHapticChannel = channel
         dialHaptics.pulseTouch()
     }
