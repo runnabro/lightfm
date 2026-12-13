@@ -64,6 +64,7 @@ class HomeViewModel(
     private val manualTsv: ByteArray?,
     private val bauerUkTsv: ByteArray?,
     private val bbcUkTsv: ByteArray?,
+    private val communityUkTsv: ByteArray?,
     private val globalUkTsv: ByteArray?,
 ) : LightViewModel<Unit>() {
 
@@ -158,7 +159,9 @@ class HomeViewModel(
                 manualTsv,
             )
             bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
-            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
+            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) +
+                StreamOverrides.parse(globalUkTsv) +
+                StreamOverrides.parse(communityUkTsv)
         }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
@@ -547,7 +550,13 @@ class HomeViewModel(
 
     /** Play the tuned channel, or fully stop the stream (so it doesn't keep streaming when idle). */
     fun togglePlayStop() {
-        if (_ui.value.isPlaying || _ui.value.tuning) stopPlayback() else playChannel(_ui.value.displayChannel)
+        if (_ui.value.isPlaying || _ui.value.tuning) {
+            stopPlayback()
+        } else {
+            val channel = _ui.value.displayChannel
+            _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
+            playChannel(channel)
+        }
     }
 
 

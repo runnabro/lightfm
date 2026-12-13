@@ -129,7 +129,15 @@ fun TunerDial(
                 is DialCommand.By -> listState.centeredIndex() + cmd.delta
                 is DialCommand.To -> cmd.index
             }.coerceIn(0, grid.lastChannel)
-            listState.animateScrollToItem(target)
+            try {
+                listState.animateScrollToItem(target)
+            } finally {
+                scrollFromCommand = false
+                if (!userGesture) {
+                    awaitUserSettle = false
+                    stepCenterChannels = false
+                }
+            }
         }
     }
     LaunchedEffect(listState) {
