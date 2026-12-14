@@ -153,15 +153,18 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 LightFM treats **GB** as a second full market alongside the US:
 
 1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.txt`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
-2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo `listenapi.planetradio.co.uk`) and **`global_uk_streams.txt`** (Global Player `bff-web-guacamole.musicradio.com` + stable `media-ssl.musicradio.com` mounts). Keys are **brand names** (`HEART`, `CLASSICFM`, `GREATESTHITSRADIO`), not call signs.
+2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo), **`global_uk_streams.txt`** (Global Player), **`bbc_uk_streams.txt`** (BBC nationals), and **`community_uk_streams.{pinned,generated}.txt`** (community / indie — pinned rows are never overwritten by regen; generated is filled from Ofcom + Radio Browser). Keys are **brand names** (`HEART`, `CLASSICFM`, `RESONANCEFM`), not call signs.
 3. **Radio Browser** (`countrycode=GB`) fills BBC locals, community stations, and gaps. City search now passes **`country_code`** from the Light Phone geocoder (`GB`, not only `US`).
 
 Regenerate UK bundles:
 
 ```sh
-python3 scripts/regenerate_uk_assets.py   # downloads Ofcom CSV when omitted
+python3 scripts/regenerate_uk_assets.py   # Ofcom + Bauer + Global + community (RB) + audit
 # or: python3 scripts/regenerate_uk_assets.py --ofcom /path/to/txparamsvhf.csv
+python3 scripts/regenerate_uk_assets.py --community-only   # refresh generated community + audit only
 ```
+
+After community regen, review `scripts/uk_community_coverage.txt` for ambiguous / still-offline services and add fixes to `community_uk_streams.pinned.txt` when needed.
 
 **UK assumptions (explicit):**
 

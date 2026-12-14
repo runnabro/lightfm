@@ -58,6 +58,8 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             runCatching { lightContext.readAsset("manual_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("bauer_uk_streams.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("bbc_uk_streams.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("community_uk_streams.generated.txt") }.getOrNull(),
+            runCatching { lightContext.readAsset("community_uk_streams.pinned.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("global_uk_streams.txt") }.getOrNull(),
         )
 
