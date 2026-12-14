@@ -29,6 +29,7 @@ from uk_stream_match import (
     match_key,
     normalize_key,
     pick_rb_match,
+    rb_search_name,
     unique_ofcom_services,
 )
 
@@ -228,7 +229,7 @@ def bundle_key_sets() -> tuple[set[str], set[str]]:
 
 
 def search_rb_by_name(name: str, limit: int = 15) -> list[dict]:
-    q = urllib.parse.quote(name.strip())
+    q = urllib.parse.quote(rb_search_name(name))
     url = (
         f"{RB_MIRROR}/json/stations/search?name={q}&countrycode=GB"
         f"&hidebroken=true&order=votes&reverse=true&limit={limit}"
@@ -283,24 +284,18 @@ def write_community_streams(
                 empty.append(ofcom_name)
             continue
         if not batch:
-            if key in generated:
-                retained_on_failure.append(ofcom_name)
-            else:
-                empty.append(ofcom_name)
+            generated.pop(key, None)
+            empty.append(ofcom_name)
             continue
         pick = pick_rb_match(ofcom_name, freq, batch)
         if pick is None:
-            if key in generated:
-                retained_on_failure.append(ofcom_name)
-            else:
-                ambiguous.append(ofcom_name)
+            generated.pop(key, None)
+            ambiguous.append(ofcom_name)
             continue
         score, row = pick
         if score < 40:
-            if key in generated:
-                retained_on_failure.append(ofcom_name)
-            else:
-                weak.append(ofcom_name)
+            generated.pop(key, None)
+            weak.append(ofcom_name)
             continue
         url = (row.get("url_resolved") or row.get("url") or "").strip()
         label = (row.get("name") or ofcom_name).strip()

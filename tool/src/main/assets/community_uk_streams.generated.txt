@@ -12,7 +12,6 @@ BEYONDRADIO	https://stream.beyondradio.co.uk/radio/8000/high	Beyond Radio
 BLACKCOUNTRYRADIO	https://listen-blackcountryradio.sharp-stream.com/blackcountryradio.mp3	Black Country Radio
 BLACKDIAMONDFM	https://icecast-s.bdfm.radio/blackdiamondfm?icecast	107.8 Black Diamond FM
 BOLTONFM	https://radio.canstream.co.uk:8083/live.mp3	Bolton FM
-BRIDGEFM	https://listen-nation.sharp-stream.com/tcbridge.mp3	Bridge FM (Wales)
 BRORADIO	https://uksoutha.streaming.broadcast.radio/brorad	Bro Radio
 CAITHNESSFM	https://streamer.radio.co/s2b0b90cfe/listen	Caithness FM
 CAMFM	https://stream.camfm.co.uk/camfm	Cam FM
@@ -92,7 +91,6 @@ THORNBURYRADIO	https://s42.myradiostream.com/29400/listen.mp3?_=135900	Thornbury
 UJIMARADIO	https://radio.canstream.co.uk:8037/live.mp3	Ujima Radio
 UNIVERSITYRADIOYORK	https://audio.ury.org.uk/live-high	University Radio York
 VIXEN101	https://s33.myradiostream.com:15184/;?type=http	Vixen 101
-VOICEFM	https://radio.entertainmenttechnologies.co.uk:8020/chilternvoice.mp3	Chiltern Voice FM
 WESTKENTRADIO	https://ukwesta.streaming.broadcast.radio/wkcr	West Kent Radio
 WINCHESTERRADIO	https://winchest.radioca.st/stream?rp_source=1&=&&___cb=427101946874329	Winchester Radio
 YO1RADIO	https://stream1.themediasite.co.uk:8026/;?_=215164	Yo1 Radio

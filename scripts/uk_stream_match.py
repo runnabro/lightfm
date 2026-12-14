@@ -26,11 +26,20 @@ def normalize_key(name: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", name.upper())
 
 
-def match_key(raw: str) -> str:
+def strip_ofcom_suffix(raw: str) -> str:
     s = raw.strip()
     s = re.sub(r"\s*\(FM\)\s*$", "", s, flags=re.I)
     s = re.sub(r"\s*\(AM\)\s*$", "", s, flags=re.I)
-    return normalize_key(s)
+    return s
+
+
+def match_key(raw: str) -> str:
+    return normalize_key(strip_ofcom_suffix(raw))
+
+
+def rb_search_name(ofcom_name: str) -> str:
+    """Query text for Radio Browser (Ofcom strings often include a trailing (FM))."""
+    return strip_ofcom_suffix(ofcom_name)
 
 
 def parse_frequency_mhz(title: str) -> float | None:
