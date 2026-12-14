@@ -129,6 +129,26 @@ def is_stable_bundle_url(url: str) -> bool:
     return True
 
 
+def ofcom_rb_title_match(ofcom_name: str, rb_title: str, freq_mhz: float) -> bool:
+    """Exact Ofcom↔RB names, plus MHz-prefixed/suffixed decorations (not substring collisions)."""
+    if match_key(rb_title) == match_key(ofcom_name):
+        parsed = parse_frequency_mhz(rb_title)
+        return parsed is None or abs(parsed - freq_mhz) <= 0.15
+    parsed = parse_frequency_mhz(rb_title)
+    if parsed is None or abs(parsed - freq_mhz) > 0.15:
+        return False
+    stripped = re.sub(r"^(?:8[7-9]|9\d|10[0-7])\.\d\s*", "", rb_title.strip(), count=1)
+    if match_key(stripped) == match_key(ofcom_name):
+        return True
+    stripped_tail = re.sub(
+        r"\s*(?:8[7-9]|9\d|10[0-7])\.\d\s*FM\s*$",
+        "",
+        rb_title.strip(),
+        flags=re.I,
+    )
+    return stripped_tail != rb_title.strip() and match_key(stripped_tail) == match_key(ofcom_name)
+
+
 def playable_https_url(url: str) -> bool:
     u = url.strip()
     if not u.startswith("https://"):
@@ -153,10 +173,7 @@ def pick_rb_match(ofcom_name: str, freq_mhz: float, candidates: list[dict]) -> t
         title = (row.get("name") or "").strip()
         if not title:
             continue
-        if match_key(title) != match_key(ofcom_name):
-            continue
-        parsed = parse_frequency_mhz(title)
-        if parsed is not None and abs(parsed - freq_mhz) > 0.15:
+        if not ofcom_rb_title_match(ofcom_name, title, freq_mhz):
             continue
         scored.append((100, row))
 
