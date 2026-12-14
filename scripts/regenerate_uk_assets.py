@@ -254,9 +254,11 @@ def write_community_streams(
 
     audit_need_rb: list[str] = []
     for ofcom_name, freq in sorted(services.items()):
-        if is_covered_by_bundles(ofcom_name, freq, bundle_keys, bbc_keys):
-            continue
         key = match_key(ofcom_name)
+        if is_covered_by_bundles(ofcom_name, freq, bundle_keys, bbc_keys):
+            if key not in pinned:
+                generated.pop(key, None)
+            continue
         if key in pinned:
             continue
         audit_need_rb.append(ofcom_name)

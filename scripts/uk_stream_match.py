@@ -153,18 +153,12 @@ def pick_rb_match(ofcom_name: str, freq_mhz: float, candidates: list[dict]) -> t
         title = (row.get("name") or "").strip()
         if not title:
             continue
-        if match_key(title) == match_key(ofcom_name):
-            scored.append((100, row))
-            continue
-        aff = rb_name_affinity(ofcom_name, title)
-        if aff < 40:
+        if match_key(title) != match_key(ofcom_name):
             continue
         parsed = parse_frequency_mhz(title)
-        if parsed is None:
+        if parsed is not None and abs(parsed - freq_mhz) > 0.15:
             continue
-        if abs(parsed - freq_mhz) > 0.15:
-            continue
-        scored.append((aff, row))
+        scored.append((100, row))
 
     if not scored:
         return None
