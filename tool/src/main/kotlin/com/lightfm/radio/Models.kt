@@ -47,8 +47,8 @@ data class StationQuery(
 
 /** ViewModel → dial: move the tuner by a delta (wheel) or to a channel (recall/tap). */
 sealed interface DialCommand {
-    data class By(val delta: Int) : DialCommand
-    data class To(val index: Int) : DialCommand
+    data class By(val delta: Int, val userGesture: Boolean = true) : DialCommand
+    data class To(val index: Int, val userGesture: Boolean = false) : DialCommand
 }
 
 /** A location the user picked from autocomplete (city or ZIP). */
@@ -83,12 +83,13 @@ data class HomeUiState(
     val dialGrid: DialGrid = DialGrid.US,
     val stationByChannel: Map<Int, Station> = emptyMap(),
     val currentChannel: Int = 0,
-    val displayChannel: Int = 0, // live centered channel (drives the header; leads currentChannel while scrolling)
+    val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
     val presets: List<RadioPreset?> = List(PRESET_COUNT) { null },
     val activePresetSlot: Int? = null, // which preset was recalled (highlight only that one, not dupes)
     val error: String? = null,
+    val hapticFeedback: Boolean = true,
     val snapToStations: Boolean = false,
     val wheelTunes: Boolean = true,
     val verticalDial: Boolean = false,

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.rememberHapticsEnabled
 import com.thelightphone.sdk.audio.DefaultLightAudio
 import com.thelightphone.sdk.ui.LightIcon
 import com.thelightphone.sdk.ui.LightIcons
@@ -45,6 +47,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
         HomeViewModel(
             lightContext.dataStore,
             DefaultLightAudio(sealedActivity),
+            sealedActivity.vibrator,
             runCatching { lightContext.readAsset("fcc_fm.csv") }.getOrNull(),
             runCatching { lightContext.readAsset("ofcom_fm.txt") }.getOrNull(),
             runCatching { lightContext.readAsset("iheart_streams.txt") }.getOrNull(),
@@ -65,6 +68,8 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
     override fun Content() {
         val colors by LightThemeController.colors.collectAsState()
         val state by viewModel.ui.collectAsState()
+        val hapticsEnabled by rememberHapticsEnabled().collectAsState()
+        LaunchedEffect(hapticsEnabled) { viewModel.setSystemHapticsEnabled(hapticsEnabled) }
 
         LightTheme(colors = colors) {
             Box(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
@@ -91,6 +96,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                                 state = state,
                                 commands = viewModel.dialCommands,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                                onDialTouchScrollStarted = viewModel::onDialTouchScrollStarted,
                                 onSettled = viewModel::onSettled,
                                 onTapChannel = viewModel::tuneAndPlay,
                                 onCenter = viewModel::onCenterChanged,
@@ -110,10 +116,12 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
 
                 if (state.sheetOpen) {
                     OptionsSheet(
+                        hapticsOn = state.hapticFeedback,
                         snapOn = state.snapToStations,
                         wheelTunes = state.wheelTunes,
                         verticalOn = state.verticalDial,
                         location = state.label,
+                        onToggleHaptics = viewModel::toggleHapticFeedback,
                         onToggleSnap = viewModel::toggleSnap,
                         onToggleWheel = viewModel::toggleWheelTunes,
                         onToggleVertical = viewModel::toggleVerticalDial,
@@ -216,10 +224,12 @@ private fun statusText(state: HomeUiState): String = when {
 
 @Composable
 private fun OptionsSheet(
+    hapticsOn: Boolean,
     snapOn: Boolean,
     wheelTunes: Boolean,
     verticalOn: Boolean,
     location: String,
+    onToggleHaptics: () -> Unit,
     onToggleSnap: () -> Unit,
     onToggleWheel: () -> Unit,
     onToggleVertical: () -> Unit,
@@ -238,6 +248,7 @@ private fun OptionsSheet(
                 .background(LightThemeTokens.colors.background)
                 .padding(vertical = 0.8f.gridUnitsAsDp()),
         ) {
+            SheetRow(label = "Haptic feedback", onClick = onToggleHaptics, toggle = hapticsOn)
             SheetRow(label = "Snap to stations", onClick = onToggleSnap, toggle = snapOn)
             SheetRow(label = "Wheel tunes the dial", onClick = onToggleWheel, toggle = wheelTunes)
             SheetRow(label = "Vertical dial", onClick = onToggleVertical, toggle = verticalOn)
