@@ -160,6 +160,7 @@ class HomeViewModel(
                 manualTsv,
             )
             bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
+            // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
             ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) +
                 StreamOverrides.parse(globalUkTsv) +
                 StreamOverrides.parse(communityUkGeneratedTsv) +
@@ -336,9 +337,8 @@ class HomeViewModel(
             return rb.mapNotNull { station ->
                 val aff = rbNameAffinity(raw, station.name)
                 if (aff < 40) return@mapNotNull null
-                station.frequency?.let { parsed ->
-                    if (abs(parsed - frequencyMHz) > 0.2) return@mapNotNull null
-                }
+                val parsed = station.frequency ?: return@mapNotNull null
+                if (abs(parsed - frequencyMHz) > 0.2) return@mapNotNull null
                 aff to station
             }.maxByOrNull { it.first }?.second
         }

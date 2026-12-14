@@ -245,7 +245,10 @@ def write_community_streams(
 ) -> int:
     bundle_keys, bbc_keys = bundle_key_sets()
     pinned = load_stream_tsv(COMMUNITY_PINNED)
-    generated: dict[str, tuple[str, str, str]] = {}
+    # Start from last good bundle so RB timeouts do not wipe working rows.
+    generated: dict[str, tuple[str, str]] = dict(load_stream_tsv(COMMUNITY_GENERATED))
+    retained_on_failure: list[str] = []
+    newly_matched: list[str] = []
 
     audit_need_rb: list[str] = []
     for ofcom_name, freq in sorted(services.items()):
@@ -259,40 +262,53 @@ def write_community_streams(
     if limit is not None:
         audit_need_rb = audit_need_rb[:limit]
 
-    matched: list[str] = []
     ambiguous: list[str] = []
     empty: list[str] = []
     weak: list[str] = []
+    rb_lookup_failures = 0
 
     for i, ofcom_name in enumerate(audit_need_rb):
         freq = services[ofcom_name]
+        key = match_key(ofcom_name)
         if i and rb_delay_s:
             time.sleep(rb_delay_s)
         try:
             batch = search_rb_by_name(ofcom_name)
         except Exception as e:
             print(f"warn: RB search failed for {ofcom_name!r}: {e}", file=sys.stderr)
-            empty.append(ofcom_name)
+            rb_lookup_failures += 1
+            if key in generated:
+                retained_on_failure.append(ofcom_name)
+            else:
+                empty.append(ofcom_name)
             continue
         if not batch:
-            empty.append(ofcom_name)
+            if key in generated:
+                retained_on_failure.append(ofcom_name)
+            else:
+                empty.append(ofcom_name)
             continue
         pick = pick_rb_match(ofcom_name, freq, batch)
         if pick is None:
-            ambiguous.append(ofcom_name)
+            if key in generated:
+                retained_on_failure.append(ofcom_name)
+            else:
+                ambiguous.append(ofcom_name)
             continue
         score, row = pick
         if score < 40:
-            weak.append(ofcom_name)
+            if key in generated:
+                retained_on_failure.append(ofcom_name)
+            else:
+                weak.append(ofcom_name)
             continue
         url = (row.get("url_resolved") or row.get("url") or "").strip()
         label = (row.get("name") or ofcom_name).strip()
-        key = match_key(ofcom_name)
-        generated[key] = (url, label, ofcom_name)
-        matched.append(ofcom_name)
+        generated[key] = (url, label)
+        newly_matched.append(ofcom_name)
 
     COMMUNITY_GENERATED.write_text(
-        "".join(f"{k}\t{u}\t{n}\n" for k, (u, n, _) in sorted(generated.items())),
+        "".join(f"{k}\t{u}\t{n}\n" for k, (u, n) in sorted(generated.items())),
         encoding="utf-8",
     )
 
@@ -317,13 +333,18 @@ def write_community_streams(
         f"covered_by_bauer_global_bbc_rules: {covered_bundle}\n",
         f"needs_community_or_rb: {len(audit_need_rb)}\n",
         f"pinned_streams: {len(pinned)}\n",
-        f"generated_streams_this_run: {len(generated)}\n",
+        f"generated_streams_total: {len(generated)}\n",
+        f"generated_streams_new_or_updated: {len(newly_matched)}\n",
+        f"generated_streams_retained_on_failure: {len(retained_on_failure)}\n",
+        f"rb_lookup_failures: {rb_lookup_failures}\n",
         f"rb_no_results: {len(empty)}\n",
         f"rb_ambiguous: {len(ambiguous)}\n",
         f"rb_weak_match: {len(weak)}\n",
         f"still_no_stream_after_regen: {len(gap_names)}\n",
-        "\n## matched (generated)\n",
-        *[f"{n}\n" for n in matched],
+        "\n## matched (new or updated)\n",
+        *[f"{n}\n" for n in newly_matched],
+        "\n## retained from prior bundle (lookup/match failed)\n",
+        *[f"{n}\n" for n in retained_on_failure],
         "\n## ambiguous (manual review)\n",
         *[f"{n}\n" for n in ambiguous],
         "\n## no RB results\n",

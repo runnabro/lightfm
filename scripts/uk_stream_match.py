@@ -110,6 +110,16 @@ def is_covered_by_bundles(
     return False
 
 
+def is_stable_bundle_url(url: str) -> bool:
+    """Reject short-lived signed redirects (e.g. aiir `zt=` JWT) unsuitable for offline bundles."""
+    low = url.lower()
+    if "zt=ey" in low or "&zt=" in low or "?zt=" in low:
+        return False
+    if "eyjhbgci" in low:
+        return False
+    return True
+
+
 def playable_https_url(url: str) -> bool:
     u = url.strip()
     if not u.startswith("https://"):
@@ -118,6 +128,8 @@ def playable_https_url(url: str) -> bool:
         return False
     # Radio Garden listen links are HTML/302 hops, not stable direct mounts for ExoPlayer.
     if "radio.garden/" in u.lower():
+        return False
+    if not is_stable_bundle_url(u):
         return False
     return True
 
@@ -139,7 +151,9 @@ def pick_rb_match(ofcom_name: str, freq_mhz: float, candidates: list[dict]) -> t
         if aff < 40:
             continue
         parsed = parse_frequency_mhz(title)
-        if parsed is not None and abs(parsed - freq_mhz) > 0.15:
+        if parsed is None:
+            continue
+        if abs(parsed - freq_mhz) > 0.15:
             continue
         scored.append((aff, row))
 

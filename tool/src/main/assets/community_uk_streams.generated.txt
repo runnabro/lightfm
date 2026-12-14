@@ -13,7 +13,6 @@ BLACKCOUNTRYRADIO	https://listen-blackcountryradio.sharp-stream.com/blackcountry
 BLACKDIAMONDFM	https://icecast-s.bdfm.radio/blackdiamondfm?icecast	107.8 Black Diamond FM
 BOLTONFM	https://radio.canstream.co.uk:8083/live.mp3	Bolton FM
 BRIDGEFM	https://listen-nation.sharp-stream.com/tcbridge.mp3	Bridge FM (Wales)
-BRMB	https://stream-15.aiir.com/owl3yhcztv7tv?zt=eyJhbGciOiJIUzI1NiJ9.eyJzdHJlYW0iOiJvd2wzeWhjenR2N3R2IiwiaG9zdCI6InN0cmVhbS0xNS5haWlyLmNvbSIsInJ0dGwiOjUsImp0aSI6IkJreGZRZlNQUkFlMHVPdVBrWWlaNGciLCJpYXQiOjE3OTY1MDgxMDEsImV4cCI6MTc5NjUwODE2MX0.DiEu7HgLHgzZtmQHocuOo4CD0qLcZp0cqbBFGTZOj6U&_=275147	BRMB
 BRORADIO	https://uksoutha.streaming.broadcast.radio/brorad	Bro Radio
 CAITHNESSFM	https://streamer.radio.co/s2b0b90cfe/listen	Caithness FM
 CAMFM	https://stream.camfm.co.uk/camfm	Cam FM
