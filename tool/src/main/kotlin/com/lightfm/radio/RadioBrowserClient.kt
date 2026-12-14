@@ -131,7 +131,7 @@ class RadioBrowserClient(private val http: HttpClient) {
         }
         safeAbsorb { searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false) }
         if (state != null) safeAbsorb { searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false) }
-        for (query in BBC_NATIONAL_QUERIES) {
+        for (query in BBC_NATIONAL_QUERIES + GB_COMMUNITY_QUERIES) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
         }
         val pool = merged.values.mapNotNull { it.toStationOrNull() }
@@ -201,6 +201,11 @@ class RadioBrowserClient(private val http: HttpClient) {
             "BBC Radio 5 live",
             "BBC Radio 6 Music",
             "BBC World Service",
+        )
+
+        /** Community / independent — often missing from the popularity-ordered GB pool. */
+        private val GB_COMMUNITY_QUERIES = listOf(
+            "Resonance FM",
         )
     }
 }

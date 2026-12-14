@@ -1,0 +1,93 @@
+100WHATEVERWESTCOUNTRY	https://dh1-sanityradio.radioca.st/stream	100% Whatever Westcountry
+1BTN	https://edge.clrmedia.co.uk/obfm_mp3	1BTN
+ALFRED	https://stream2.hippynet.co.uk:8204/stream	Alfred
+ANGELRADIO	https://edge.clrmedia.co.uk/angel_hb	Angel Radio
+ARGYLLFM	https://live.argyllfm.com/stream	Argyll FM
+ASHDOWNRADIO	https://streaming.broadcast.radio/uckfieldfmmp3?_=365639	Ashdown Radio
+AWAZFM	https://uksoutha.streaming.broadcast.radio/awazfm?1709527674574=	Awaz FM
+BAILRIGGFM	https://stream.bailriggfm.co.uk/listen/bfm/128.mp3	Bailrigg FM
+BBCRADIOBERKSHIRE	https://as-hls-ww-live.akamaized.net/pool_64162474/live/ww/bbc_radio_berkshire/bbc_radio_berkshire.isml/dash/bbc_radio_berkshire-audio%3d96000.norewind.m3u8	BBC Radio Berkshire
+BBCRADIOWALES	https://as-hls-ww-live.akamaized.net/pool_97517794/live/ww/bbc_radio_wales_fm/bbc_radio_wales_fm.isml/bbc_radio_wales_fm-audio%3d128000.norewind.m3u8	BBC Radio Wales (128k)
+BEYONDRADIO	https://stream.beyondradio.co.uk/radio/8000/high	Beyond Radio
+BLACKCOUNTRYRADIO	https://listen-blackcountryradio.sharp-stream.com/blackcountryradio.mp3	Black Country Radio
+BLACKDIAMONDFM	https://icecast-s.bdfm.radio/blackdiamondfm?icecast	107.8 Black Diamond FM
+BOLTONFM	https://radio.canstream.co.uk:8083/live.mp3	Bolton FM
+BRORADIO	https://uksoutha.streaming.broadcast.radio/brorad	Bro Radio
+CAITHNESSFM	https://streamer.radio.co/s2b0b90cfe/listen	Caithness FM
+CAMFM	https://stream.camfm.co.uk/camfm	Cam FM
+CANNOCKCHASERADIO	https://streaming.broadcast.radio/cannockchase?1712410831388=	Cannock Chase Radio FM
+CELTICMUSICRADIO	https://uksoutha.streaming.broadcast.radio/celtic	Celtic Music Radio
+CHILTERNVOICE	https://radio.entertainmenttechnologies.co.uk:8020/chilternvoice.mp3	Chiltern Voice FM
+CLASSICHITSFORESTRADIO	https://c2.prostream365.com:8000/live	Classic Hits Forest Radio
+COASTANDCOUNTYRADIO	https://stream1.superstreaming.co.uk/proxy/coastcounty1/stream?rp_source=1&=&&___cb=412278927906985	Coast and County Radio
+DALESRADIO	https://stream3.themediasite.co.uk:8364/stream?_=690543	Dales Radio
+DEANRADIO	https://radio.forestmedia.co.uk/deanradio	Dean Radio
+DRYSTONERADIO	https://uksoutha.streaming.broadcast.radio/drystoneradio?1724596500437=	Drystone Radio
+EAVAFM	https://radio.canstream.co.uk:8000/eavafm.mp3	EAVA FM 102.5 FM
+FANTASYRADIO	https://server.fantasyradio.co.uk/fantasyradio	Fantasy Radio (Devizes)
+FLEXFM	https://a2.asurahosting.com:7400/radio.mp3	Flex FM 101.4
+FORESTFM	https://radio.canstream.co.uk:8146/live.mp3	Forest FM
+FOSSE107	https://icecast.maxxwave.co.uk/fossehinckleyhq	Fosse 107
+FROMEFM	https://stream2.hippynet.co.uk/stream/fromefm	Frome FM
+GREATDRIFFIELDRADIO	https://stream1.superstreaming.co.uk/proxy/greatdriffield/stream?rp_source=1&=&&___cb=720015281299521	Great Driffield Radio
+HAILSHAMFM	https://s21.myradiostream.com/:10716/listen.mp3	Hailsham FM
+HILLZFM	https://radio.canstream.co.uk:8156/live.mp3	Hillz FM
+HIVEFM	https://stream.aiir.com/oukspr99eiptv	Hive FM
+HOMERADIO	https://uksoutha.streaming.broadcast.radio/home?1721747577077=	100.8 Home Radio
+HORIZONRADIO	https://streaming.soniic.co.uk:8020/stream_hi?rp_source=1&=&&___cb=182605594309655	Horizon Radio Milton Keynes
+HOSPITALRADIOPLYMOUTH	https://hospitalradioplymouth.radioca.st/stream	Hospital Radio Plymouth
+INSANITYRADIO	https://stream.cor.insanityradio.com/insanity.flac	Insanity Radio
+ISLEOFWIGHTRADIO	https://s2.xrad.io:9598/listen.mp3?=&&___cb=275280937051671	Isle of Wight Radio
+JORVIKRADIO	https://uksoutha.streaming.broadcast.radio:24780/jorvikradio?_=21939	Jorvik Radio
+JUICERADIO	https://n18-eu.rcs.revma.com/yb1ut1uvz42vv?rj-ttl=5&rj-tok=AAABnxGTmHIAVjQns1DDlukppg	Juice Radio
+KEEP106	https://solid9.streamupsolutions.com/proxy/djcohrzp?mp=/stream	KeeP 106
+KENNETRADIO	https://stream.kennetradio.com/64.aac	Kennet Radio
+KOASTRADIO	https://mediacp.nkpa.co.uk:8008/main	Koast Radio 106.6 FM
+MARITIMERADIO	https://mediacp.nkpa.co.uk/stream/maritime%E2%80%8B/MRMP3	maritime radio
+MEARNSFM	https://stream2.hippynet.co.uk:8002/lowquality	Mearns FM
+MERIDIANFM	https://uksoutha.streaming.broadcast.radio/meridianfm	Meridian FM 107
+MIX926	https://stream4.hippynet.co.uk/stream/8012/stream	Mix 92.6
+MKFM	https://mkfmradioplayer2.radioca.st/;stream.nsv?=&&___cb=838498533391580	MKFM
+ORIGINAL106	https://listen-original.sharp-stream.com/original106.mp3	Original 106
+OUTREACHRADIO	https://live.ukrp.tv/outreachradio.aac	Outreach Radio
+PARKRADIO	https://s32.myradiostream.com/18756/listen.mp3	Park Radio
+PRIDEFM	https://stream.rcs.revma.com/vn72q8cvkg3vv?_=121520	Pride FM
+QUALITYRADIO	https://uksoutha.streaming.broadcast.radio/quality_FM	Quality Radio
+RADIO2FUNKY	https://s6.citrus3.com:8006/stream	Radio2Funky
+RADIOBRONGLAIS	https://stream.radiobronglais.cymru/stream?ver=92941	Radio Bronglais
+RADIOCARDIFF	https://radiocardiff.radioca.st/stream	Radio Cardiff
+RADIOCARMARTHENSHIRE	https://listen-nation.sharp-stream.com/tccarmarthenshire.mp3	Radio Carmarthenshire
+RADIOESSEX	https://stream.aiir.com/ujzy590c3stvv	Radio Essex
+RADIOHARTLEPOOL	https://server.radiohartlepool.co.uk:8443/hartlepool-mp3	Radio Hartlepool
+RADIOLEYLAND	https://streaming06.liveboxstream.uk/proxy/leyland2?mp=/stream	Radio Leyland
+RADIOMOUNTVERNON	https://n12.radiojar.com/ku02q7d2mewtv.m4a?1692523176=&rj-tok=AAABihJHf8oAqyE3VoN0H-CC_Q&rj-ttl=5	Radio Mount Vernon
+RADIONEWQUAY	https://s46.myradiostream.com/8816/listen.mp3	Radio Newquay
+RADIONINESPRINGS	https://stream.radioninesprings.com/ninesprings-high?_=293441	Radio Ninesprings
+RADIONORTHANGUS	https://uk3-vn.mixstream.net/8192/listen.mp3	Radio North Angus
+RADIOREDHILL	https://radioredhill.uk/stream/live.mp3	Radio Redhill mp3
+RADIOSCARBOROUGH	https://s3.radio.co/s201b7a9d0/listen	Radio Scarborough
+RADIOSEERAH	https://icecast.maxxwave.co.uk/radioseerah	Radio Seerah
+RADIOWIMBORNE	https://radio.canstream.co.uk:8057/live.mp3	Radio Wimborne
+RINSEFM	https://admin.stream.rinse.fm/proxy/rinse_uk/stream	Rinse FM
+SABRASRADIO	https://radio.canstream.co.uk:8025/live.mp3?_=596083	Sabras Radio
+SALAAMRADIO	https://radio.canstream.co.uk:8005/live.mp3	Salaam Radio
+SEAHAVENFM	https://stream4.hippynet.co.uk:8002/stream?_=201701	Seahaven FM - Eastbourne
+SELECTRADIO	https://streaming05.liveboxstream.uk/proxy/selectr1/stream	Select Radio
+SHEPPEYFM	https://streaming05.liveboxstream.uk/proxy/sheppeyf?mp=/stream	Sheppey FM 92.2
+SINEFM	https://uksoutha.streaming.broadcast.radio/sinefm?1716196689781=	Sine FM
+SOARSOUND	https://icecast.maxxwave.co.uk/soarsound	Soar Sound
+SOUNDARTRADIO	https://radio.canstream.co.uk:8134/live.mp3	Soundart Radio
+SPARKFM	https://stream1.hippynet.co.uk:8117/live.mp3	Spark FM
+STOKEMANDEVILLEHOSPITALRADIO	https://ukwesta.streaming.broadcast.radio/stoke?1692976686054=	Stoke Mandeville Hospital Radio
+SUNRISERADIO	https://direct.sharp-stream.com/sunriseradio.mp3	Sunrise Radio
+SUNSHINE	https://icecast.easystream.co.uk:8000/sunshine855	Sunshine Radio
+SUNSHINERADIO	https://icecast.easystream.co.uk:8000/sunshine855	Sunshine Radio
+TD1RADIO	https://streaming.mbc.scot/listen/td1_radio/radio.mp3	TD1 Radio
+THECAT	https://uksoutha.streaming.broadcast.radio/thecatcloud?1769875744264=	The Cat 107.9
+THORNBURYRADIO	https://s42.myradiostream.com/29400/listen.mp3?_=135900	Thornbury Radio
+UJIMARADIO	https://radio.canstream.co.uk:8037/live.mp3	Ujima Radio
+UNIVERSITYRADIOYORK	https://audio.ury.org.uk/live-high	University Radio York
+VIXEN101	https://s33.myradiostream.com:15184/;?type=http	Vixen 101
+WESTKENTRADIO	https://ukwesta.streaming.broadcast.radio/wkcr	West Kent Radio
+WINCHESTERRADIO	https://winchest.radioca.st/stream?rp_source=1&=&&___cb=427101946874329	Winchester Radio
+YO1RADIO	https://stream1.themediasite.co.uk:8026/;?_=215164	Yo1 Radio

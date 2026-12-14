@@ -64,6 +64,8 @@ class HomeViewModel(
     private val manualTsv: ByteArray?,
     private val bauerUkTsv: ByteArray?,
     private val bbcUkTsv: ByteArray?,
+    private val communityUkPinnedTsv: ByteArray?,
+    private val communityUkGeneratedTsv: ByteArray?,
     private val globalUkTsv: ByteArray?,
 ) : LightViewModel<Unit>() {
 
@@ -158,7 +160,11 @@ class HomeViewModel(
                 manualTsv,
             )
             bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
-            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) + StreamOverrides.parse(globalUkTsv)
+            // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
+            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) +
+                StreamOverrides.parse(globalUkTsv) +
+                StreamOverrides.parse(communityUkGeneratedTsv) +
+                StreamOverrides.parse(communityUkPinnedTsv)
         }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
@@ -324,9 +330,19 @@ class HomeViewModel(
             StreamOverrides.matchKey(it.name) == c && usRbOkForFmDial(c, frequencyMHz, it)
         }?.let { return it }
         matchBbcNational(raw, rb)?.let { return it }
-        return rbTokens.firstOrNull {
+        rbTokens.firstOrNull {
             isLikelyUsCallSign(c) && c in it.second && usRbOkForFmDial(c, frequencyMHz, it.first)
-        }?.first
+        }?.first?.let { return it }
+        if (frequencyMHz != null && !isLikelyUsCallSign(c)) {
+            return rb.mapNotNull { station ->
+                val aff = rbNameAffinity(raw, station.name)
+                if (aff < 40) return@mapNotNull null
+                val parsed = station.frequency ?: return@mapNotNull null
+                if (abs(parsed - frequencyMHz) > 0.2) return@mapNotNull null
+                aff to station
+            }.maxByOrNull { it.first }?.second
+        }
+        return null
     }
 
     private fun usRbOkForFmDial(callSign: String, frequencyMHz: Double?, station: Station): Boolean {

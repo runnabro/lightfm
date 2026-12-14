@@ -1,0 +1,1076 @@
+UK community stream coverage audit (Ofcom unique service names)
+unique_ofcom_services: 472
+covered_by_bauer_global_bbc_rules: 52
+needs_community_or_rb: 419
+pinned_streams: 1
+generated_streams_this_run: 99
+rb_no_results: 240
+rb_ambiguous: 79
+rb_weak_match: 0
+still_no_stream_after_regen: 319
+
+## matched (generated)
+100% Whatever Westcountry
+1BTN
+Alfred
+Ambur Radio
+Angel Radio
+Argyll FM
+Ashdown Radio
+Awaz FM
+BBC Radio Berkshire
+BBC Radio Wales
+BRMB
+BRO Radio
+Bailrigg FM
+Beyond Radio
+Black Country Radio
+Black Diamond FM
+Bolton FM
+Bridge FM
+Caithness FM
+Cam FM
+Cannock Chase Radio
+Celtic Music Radio
+Chiltern Voice
+Classic Hits Forest Radio
+Coast Radio
+Coast and County Radio
+Dales Radio
+Dean Radio
+Drystone Radio
+EAVA FM
+Fantasy Radio
+Flex FM
+Forest FM
+Fosse 107
+Frome FM
+Great Driffield Radio
+Hailsham FM
+Hillz FM
+Hive FM
+Home Radio
+Horizon Radio
+Hospital Radio Plymouth
+Insanity Radio
+Isle of Wight Radio
+Jorvik Radio
+Juice Radio
+KeeP 106
+Kennet Radio
+Koast Radio
+MKFM
+Maritime Radio
+Mearns FM
+Meridian FM
+Mix 92.6
+Nation Radio
+Original 106
+Outreach Radio
+Park Radio
+Pride FM
+Quality Radio
+Radio Bronglais
+Radio Cardiff
+Radio Carmarthenshire
+Radio Essex
+Radio Hartlepool
+Radio Leyland
+Radio Mount Vernon
+Radio Newquay
+Radio Ninesprings
+Radio North Angus
+Radio Plus
+Radio Redhill
+Radio Scarborough
+Radio Seerah
+Radio Wimborne
+Radio2Funky
+Rinse FM
+Sabras Radio
+Salaam Radio
+Seahaven FM
+Select Radio
+Sheppey FM
+Sine FM
+Soar Sound
+Soundart Radio
+Spark FM
+Stoke Mandeville Hospital Radio
+Sunrise Radio
+Sunshine
+Sunshine Radio
+TD1 Radio
+The Cat
+Thornbury Radio
+Ujima Radio
+University Radio York
+Vixen 101
+Voice FM
+West Kent Radio
+Winchester Radio
+YO1 Radio
+
+## ambiguous (manual review)
+10 Radio
+107FM
+3FM
+AIR
+ALL FM
+Alive Radio
+Amber Sound FM
+Anker Radio
+B Radio
+BBC Radio Cymru
+BBC Radio Leicester
+BBC Radio Manchester
+BBC Radio Northampton
+BFBS
+Biggles FM
+Black Cat Radio
+Black Diamond
+CHAOS
+CHBN
+Cabin FM
+Cambridge Radio
+Chelmsford Community Radio
+Coast FM
+Cross Counties Radio
+Cross Rhythms City Radio
+Cumbernauld FM
+East Coast FM
+Endeavour FM
+Erewash Sound
+Express FM
+Future Radio
+GTFM
+Gaydio
+Gulshan Radio
+Harbour Radio
+Harrogate Hospital Radio
+Hayes FM
+Hope FM
+KCR
+KMFM
+Lionheart Radio
+Liverpool Community Radio
+London Greek Radio
+Mighty Radio
+Moorlands Radio
+More Radio
+Penistone FM
+Phoenix FM
+Phonic FM
+Q Radio
+Raaj FM
+Radio Exe
+Radio Gibraltar Plus
+Radio Jackie
+Radio Panj
+Radio Tyneside
+Raidió Fáilte
+Rainbow Radio
+Red Kite Radio
+Redroad FM
+SIBC
+Salford City Radio
+Sound Radio
+TMCR
+Tempo 107.4 FM
+The Eye
+The Voice
+Torbay Hospital Radio
+Unity 101
+Unity FM
+Unity Radio
+Vanny Radio
+Vectis Radio
+Vibe 1
+WCR
+WCR FM
+Westside Radio
+Zetland FM
+shmu FM
+
+## no RB results
+3TFM Community Radio for Health
+ABC's YourFM
+Abbey 104
+Academy FM 107.8
+Aldergrove and Antrim FM
+Andover Radio
+Angel Radio Isle of Wight
+Apple FM
+Asian Star 101.6 FM
+Awaaz FM
+BBC Coventry and Warwickshire
+BBC Essex (FM)
+BBC Guernsey (FM)
+BBC Hereford and Worcester (FM)
+BBC Lincolnshire (FM)
+BBC London 94.9
+BBC Newcastle (FM)
+BBC Oxford
+BBC Radio Bristol (FM)
+BBC Radio Cambridgeshire (FM)
+BBC Radio Cornwall (FM)
+BBC Radio Cumbria (FM)
+BBC Radio Derby (FM)
+BBC Radio Devon (FM)
+BBC Radio Gloucestershire (FM)
+BBC Radio Humberside (FM)
+BBC Radio Jersey (FM)
+BBC Radio Kent (FM)
+BBC Radio Lancashire (FM)
+BBC Radio Leeds (FM)
+BBC Radio Merseyside (FM)
+BBC Radio Norfolk (FM)
+BBC Radio Nottingham (FM)
+BBC Radio Scotland (FM)
+BBC Radio Sheffield (FM)
+BBC Radio Shropshire
+BBC Radio Solent (FM)
+BBC Radio Stoke (FM)
+BBC Radio Suffolk
+BBC Radio Ulster/Foyle (FM)
+BBC Radio York (FM)
+BBC Radio nan Gaidheal (FM)
+BBC Somerset (FM)
+BBC Surrey/Sussex (FM)
+BBC Tees
+BBC Three Counties Radio (FM)
+BBC WM
+BBC Wiltshire (FM)
+BCB 106.6 FM
+BFBS Blandford (Bovington)
+BFBS Brize Norton
+BFBS Gibraltar
+BFBS Gurkha Radio
+BFBS Gurkha Radio (Blanford Camp)
+BFBS Gurkha Radio (Leconfield)
+BFBS Gurkha Radio(Holywood)
+BFBS Lisburn FM
+BFBS Radio (Fort George)
+BFBS Radio 2
+BFBS Shorncliffe
+BGFM
+BRFM 95.6 FM (temporary mast)
+Ballymena Gospel Hall Drive-In Outreach
+Basildon Hospital Radio (BHR)
+Belfast 89FM
+Beverley FM
+Bishop FM 105.9
+Blackburn's 102.2FM
+Blast106
+Bradley Stoke Radio
+Branch FM
+Brands FM
+Bridge FM Radio
+Bristol Community FM
+Buchan Radio
+Bute Island Radio
+Cadwell Park FM
+CamGlen Radio
+Canalside Radio 102.8 FM
+Cando FM
+Caroline Coastal FM
+Castledown Radio
+Central FM
+Channel 103/Soleil Radio
+Coast FM - Causeway Coasts Blast 106
+Colne Radio
+Community Voice FM
+Corby Radio
+Crescent Radio
+Cross Rhythms Plymouth
+Croydon FM
+Crystal FM
+Cumbrian Local Radio
+Dee 106.3
+Deveron FM
+DevonAir Radio
+Digital City Radio
+Diverse FM
+Donington FM
+Dover Community Radio
+Down FM
+Drive 105 FM
+Drive-In Theatres (Poole)
+Dunoon Community Radio
+Energy Radio
+Felixstowe Radio
+Fever Radio
+Fiesta FM
+Flex FM (Northampton)
+GBC Radio Gibraltar
+Gateway 97.8
+Gaydio (Brighton)
+Glastonbury FM
+Gloucester FM
+Glow Radio
+Harborough FM (Hfm)
+Heritage CR
+Hitmix Radio
+Holywood FM
+Hospital Radio Medway
+Hot Radio 102.8
+Humber Wave Radio
+IUR FM
+In2beats FM
+Inspiration FM
+Inspire FM
+Ipswich Community Radio
+Irvine Beat FM
+Island FM
+Islands FM
+Isles FM
+Juice FM Belfast
+K107 FM
+KCC Live
+KTCRfm
+Kane FM
+Kemet Radio
+Knockhill FM
+Kohinoor FM
+LCR1
+Leeds Dance Community Radio
+Legacy 90.1
+Lincoln City Radio
+Link FM
+Listen Lanarkshire
+Love (Warbler Remix)
+MSR 103.8
+Mansfield Radio
+Manx Radio (FM)
+Marlow FM
+Moonbeamers Drive-in
+MônFM
+NLive Radio
+Nagrecha Radio
+Nation Easy Radio
+Nation Radio (London)
+Nation Radio (North East)
+Nation Radio Scotland
+Nevis Radio
+Nitro FM
+Nomad Radio
+North Manchester FM
+Oldham Community Radio
+Oulton FM
+Ouse Valley Radio
+Pendle Community Radio
+Peterborough Community Radio
+Platform B
+Quay FM
+RNA - Radio North Angus
+RNIB Connect Radio
+RWS FM 103.3
+Radio Ashford
+Radio BGM
+Radio Carlisle
+Radio Dawn
+Radio Faza 97.1 FM
+Radio Folkestone
+Radio Ikhlas
+Radio LaB
+Radio MAC
+Radio Newark
+Radio North Angus FM
+Radio Pembrokeshire
+Radio Reverb
+Radio Saltire
+Radio Sangam
+Radio Skye
+Radio Tamworth
+Radio Wester Ross (Gairloch)
+Radio Wester Ross (Lochbroom)
+Radio Winchcombe
+Radio Wyvern
+Reindeer Lodge
+Reprezent 107.3 FM
+Revive FM
+Rhondda Radio
+Ribble FM
+Rossendale Radio
+SFM 106.9
+Scout Radio
+Seaforde - Drive in Church
+Seaside FM 105.3
+Sedgemoor FM
+Sheffield Live 93.2 FM
+Silk FM
+Silverstone Radio
+Skylark
+Snetterton FM - Race Commentary
+Somer Valley FM
+Speysound Radio
+Spice FM
+Sunny Govan Radio
+Sunshine Radio (FM)
+Susy Radio
+Swansea Bay Radio
+Swindon 105.5
+Switch Radio 107.5
+Takeover Radio 106.9
+Tameside Radio
+Tate Britain Rehang, Duveen Display
+The Beat London 103.6FM
+The Source
+Torbay Radio
+U105
+Vibe 107.6 FM
+Wallingford Radio
+Welsh Coast Radio
+West Somerset Radio
+Wey Valley Radio
+Wimbledon Radio - No.1 Court
+Wimbledon Radio Centre Court
+Witham Radio
+Witney Radio
+Wrexham City Radio
+Wycombe Sound
+Wythenshawe FM
+XS Manchester
+Zack FM 105.3
+fUSe FM
+
+## weak match rejected
+
+## remaining gap (not in commercial bundles, no stream)
+10 Radio
+107FM
+3FM
+3TFM Community Radio for Health
+ABC's YourFM
+AIR
+ALL FM
+Abbey 104
+Academy FM 107.8
+Aldergrove and Antrim FM
+Alive Radio
+Amber Sound FM
+Andover Radio
+Angel Radio Isle of Wight
+Anker Radio
+Apple FM
+Asian Star 101.6 FM
+Awaaz FM
+B Radio
+BBC Coventry and Warwickshire
+BBC Essex (FM)
+BBC Guernsey (FM)
+BBC Hereford and Worcester (FM)
+BBC Lincolnshire (FM)
+BBC London 94.9
+BBC Newcastle (FM)
+BBC Oxford
+BBC Radio Bristol (FM)
+BBC Radio Cambridgeshire (FM)
+BBC Radio Cornwall (FM)
+BBC Radio Cumbria (FM)
+BBC Radio Cymru
+BBC Radio Derby (FM)
+BBC Radio Devon (FM)
+BBC Radio Gloucestershire (FM)
+BBC Radio Humberside (FM)
+BBC Radio Jersey (FM)
+BBC Radio Kent (FM)
+BBC Radio Lancashire (FM)
+BBC Radio Leeds (FM)
+BBC Radio Leicester
+BBC Radio Manchester
+BBC Radio Merseyside (FM)
+BBC Radio Norfolk (FM)
+BBC Radio Northampton
+BBC Radio Nottingham (FM)
+BBC Radio Scotland (FM)
+BBC Radio Sheffield (FM)
+BBC Radio Shropshire
+BBC Radio Solent (FM)
+BBC Radio Stoke (FM)
+BBC Radio Suffolk
+BBC Radio Ulster/Foyle (FM)
+BBC Radio York (FM)
+BBC Radio nan Gaidheal (FM)
+BBC Somerset (FM)
+BBC Surrey/Sussex (FM)
+BBC Tees
+BBC Three Counties Radio (FM)
+BBC WM
+BBC Wiltshire (FM)
+BCB 106.6 FM
+BFBS
+BFBS Blandford (Bovington)
+BFBS Brize Norton
+BFBS Gibraltar
+BFBS Gurkha Radio
+BFBS Gurkha Radio (Blanford Camp)
+BFBS Gurkha Radio (Leconfield)
+BFBS Gurkha Radio(Holywood)
+BFBS Lisburn FM
+BFBS Radio (Fort George)
+BFBS Radio 2
+BFBS Shorncliffe
+BGFM
+BRFM 95.6 FM (temporary mast)
+Ballymena Gospel Hall Drive-In Outreach
+Basildon Hospital Radio (BHR)
+Belfast 89FM
+Beverley FM
+Biggles FM
+Bishop FM 105.9
+Black Cat Radio
+Black Diamond
+Blackburn's 102.2FM
+Blast106
+Bradley Stoke Radio
+Branch FM
+Brands FM
+Bridge FM Radio
+Bristol Community FM
+Buchan Radio
+Bute Island Radio
+CHAOS
+CHBN
+Cabin FM
+Cadwell Park FM
+CamGlen Radio
+Cambridge Radio
+Canalside Radio 102.8 FM
+Cando FM
+Caroline Coastal FM
+Castledown Radio
+Central FM
+Channel 103/Soleil Radio
+Chelmsford Community Radio
+Coast FM
+Coast FM - Causeway Coasts Blast 106
+Colne Radio
+Community Voice FM
+Corby Radio
+Crescent Radio
+Cross Counties Radio
+Cross Rhythms City Radio
+Cross Rhythms Plymouth
+Croydon FM
+Crystal FM
+Cumbernauld FM
+Cumbrian Local Radio
+Dee 106.3
+Deveron FM
+DevonAir Radio
+Digital City Radio
+Diverse FM
+Donington FM
+Dover Community Radio
+Down FM
+Drive 105 FM
+Drive-In Theatres (Poole)
+Dunoon Community Radio
+East Coast FM
+Endeavour FM
+Energy Radio
+Erewash Sound
+Express FM
+Felixstowe Radio
+Fever Radio
+Fiesta FM
+Flex FM (Northampton)
+Future Radio
+GBC Radio Gibraltar
+GTFM
+Gateway 97.8
+Gaydio
+Gaydio (Brighton)
+Glastonbury FM
+Gloucester FM
+Glow Radio
+Gulshan Radio
+Harborough FM (Hfm)
+Harbour Radio
+Harrogate Hospital Radio
+Hayes FM
+Heritage CR
+Hitmix Radio
+Holywood FM
+Hope FM
+Hospital Radio Medway
+Hot Radio 102.8
+Humber Wave Radio
+IUR FM
+In2beats FM
+Inspiration FM
+Inspire FM
+Ipswich Community Radio
+Irvine Beat FM
+Island FM
+Islands FM
+Isles FM
+Juice FM Belfast
+K107 FM
+KCC Live
+KCR
+KMFM
+KTCRfm
+Kane FM
+Kemet Radio
+Knockhill FM
+Kohinoor FM
+LCR1
+Leeds Dance Community Radio
+Legacy 90.1
+Lincoln City Radio
+Link FM
+Lionheart Radio
+Listen Lanarkshire
+Liverpool Community Radio
+London Greek Radio
+Love (Warbler Remix)
+MSR 103.8
+Mansfield Radio
+Manx Radio (FM)
+Marlow FM
+Mighty Radio
+Moonbeamers Drive-in
+Moorlands Radio
+More Radio
+MônFM
+NLive Radio
+Nagrecha Radio
+Nation Easy Radio
+Nation Radio (London)
+Nation Radio (North East)
+Nation Radio Scotland
+Nevis Radio
+Nitro FM
+Nomad Radio
+North Manchester FM
+Oldham Community Radio
+Oulton FM
+Ouse Valley Radio
+Pendle Community Radio
+Penistone FM
+Peterborough Community Radio
+Phoenix FM
+Phonic FM
+Platform B
+Q Radio
+Quay FM
+RNA - Radio North Angus
+RNIB Connect Radio
+RWS FM 103.3
+Raaj FM
+Radio Ashford
+Radio BGM
+Radio Carlisle
+Radio Dawn
+Radio Exe
+Radio Faza 97.1 FM
+Radio Folkestone
+Radio Gibraltar Plus
+Radio Ikhlas
+Radio Jackie
+Radio LaB
+Radio MAC
+Radio Newark
+Radio North Angus FM
+Radio Panj
+Radio Pembrokeshire
+Radio Reverb
+Radio Saltire
+Radio Sangam
+Radio Skye
+Radio Tamworth
+Radio Tyneside
+Radio Wester Ross (Gairloch)
+Radio Wester Ross (Lochbroom)
+Radio Winchcombe
+Radio Wyvern
+Raidió Fáilte
+Rainbow Radio
+Red Kite Radio
+Redroad FM
+Reindeer Lodge
+Reprezent 107.3 FM
+Revive FM
+Rhondda Radio
+Ribble FM
+Rossendale Radio
+SFM 106.9
+SIBC
+Salford City Radio
+Scout Radio
+Seaforde - Drive in Church
+Seaside FM 105.3
+Sedgemoor FM
+Sheffield Live 93.2 FM
+Silk FM
+Silverstone Radio
+Skylark
+Snetterton FM - Race Commentary
+Somer Valley FM
+Sound Radio
+Speysound Radio
+Spice FM
+Sunny Govan Radio
+Susy Radio
+Swansea Bay Radio
+Swindon 105.5
+Switch Radio 107.5
+TMCR
+Takeover Radio 106.9
+Tameside Radio
+Tate Britain Rehang, Duveen Display
+Tempo 107.4 FM
+The Beat London 103.6FM
+The Eye
+The Source
+The Voice
+Torbay Hospital Radio
+Torbay Radio
+U105
+Unity 101
+Unity FM
+Unity Radio
+Vanny Radio
+Vectis Radio
+Vibe 1
+Vibe 107.6 FM
+WCR
+WCR FM
+Wallingford Radio
+Welsh Coast Radio
+West Somerset Radio
+Westside Radio
+Wey Valley Radio
+Wimbledon Radio - No.1 Court
+Wimbledon Radio Centre Court
+Witham Radio
+Witney Radio
+Wrexham City Radio
+Wycombe Sound
+Wythenshawe FM
+XS Manchester
+Zack FM 105.3
+Zetland FM
+fUSe FM
+shmu FM
+10 Radio
+107FM
+3FM
+AIR
+ALL FM
+Alive Radio
+Amber Sound FM
+Anker Radio
+B Radio
+BBC Radio Cymru
+BBC Radio Leicester
+BBC Radio Manchester
+BBC Radio Northampton
+BFBS
+Biggles FM
+Black Cat Radio
+Black Diamond
+CHAOS
+CHBN
+Cabin FM
+Cambridge Radio
+Chelmsford Community Radio
+Coast FM
+Cross Counties Radio
+Cross Rhythms City Radio
+Cumbernauld FM
+East Coast FM
+Endeavour FM
+Erewash Sound
+Express FM
+Future Radio
+GTFM
+Gaydio
+Gulshan Radio
+Harbour Radio
+Harrogate Hospital Radio
+Hayes FM
+Hope FM
+KCR
+KMFM
+Lionheart Radio
+Liverpool Community Radio
+London Greek Radio
+Mighty Radio
+Moorlands Radio
+More Radio
+Penistone FM
+Phoenix FM
+Phonic FM
+Q Radio
+Raaj FM
+Radio Exe
+Radio Gibraltar Plus
+Radio Jackie
+Radio Panj
+Radio Tyneside
+Raidió Fáilte
+Rainbow Radio
+Red Kite Radio
+Redroad FM
+SIBC
+Salford City Radio
+Sound Radio
+TMCR
+Tempo 107.4 FM
+The Eye
+The Voice
+Torbay Hospital Radio
+Unity 101
+Unity FM
+Unity Radio
+Vanny Radio
+Vectis Radio
+Vibe 1
+WCR
+WCR FM
+Westside Radio
+Zetland FM
+shmu FM
+3TFM Community Radio for Health
+ABC's YourFM
+Abbey 104
+Academy FM 107.8
+Aldergrove and Antrim FM
+Andover Radio
+Angel Radio Isle of Wight
+Apple FM
+Asian Star 101.6 FM
+Awaaz FM
+BBC Coventry and Warwickshire
+BBC Essex (FM)
+BBC Guernsey (FM)
+BBC Hereford and Worcester (FM)
+BBC Lincolnshire (FM)
+BBC London 94.9
+BBC Newcastle (FM)
+BBC Oxford
+BBC Radio Bristol (FM)
+BBC Radio Cambridgeshire (FM)
+BBC Radio Cornwall (FM)
+BBC Radio Cumbria (FM)
+BBC Radio Derby (FM)
+BBC Radio Devon (FM)
+BBC Radio Gloucestershire (FM)
+BBC Radio Humberside (FM)
+BBC Radio Jersey (FM)
+BBC Radio Kent (FM)
+BBC Radio Lancashire (FM)
+BBC Radio Leeds (FM)
+BBC Radio Merseyside (FM)
+BBC Radio Norfolk (FM)
+BBC Radio Nottingham (FM)
+BBC Radio Scotland (FM)
+BBC Radio Sheffield (FM)
+BBC Radio Shropshire
+BBC Radio Solent (FM)
+BBC Radio Stoke (FM)
+BBC Radio Suffolk
+BBC Radio Ulster/Foyle (FM)
+BBC Radio York (FM)
+BBC Radio nan Gaidheal (FM)
+BBC Somerset (FM)
+BBC Surrey/Sussex (FM)
+BBC Tees
+BBC Three Counties Radio (FM)
+BBC WM
+BBC Wiltshire (FM)
+BCB 106.6 FM
+BFBS Blandford (Bovington)
+BFBS Brize Norton
+BFBS Gibraltar
+BFBS Gurkha Radio
+BFBS Gurkha Radio (Blanford Camp)
+BFBS Gurkha Radio (Leconfield)
+BFBS Gurkha Radio(Holywood)
+BFBS Lisburn FM
+BFBS Radio (Fort George)
+BFBS Radio 2
+BFBS Shorncliffe
+BGFM
+BRFM 95.6 FM (temporary mast)
+Ballymena Gospel Hall Drive-In Outreach
+Basildon Hospital Radio (BHR)
+Belfast 89FM
+Beverley FM
+Bishop FM 105.9
+Blackburn's 102.2FM
+Blast106
+Bradley Stoke Radio
+Branch FM
+Brands FM
+Bridge FM Radio
+Bristol Community FM
+Buchan Radio
+Bute Island Radio
+Cadwell Park FM
+CamGlen Radio
+Canalside Radio 102.8 FM
+Cando FM
+Caroline Coastal FM
+Castledown Radio
+Central FM
+Channel 103/Soleil Radio
+Coast FM - Causeway Coasts Blast 106
+Colne Radio
+Community Voice FM
+Corby Radio
+Crescent Radio
+Cross Rhythms Plymouth
+Croydon FM
+Crystal FM
+Cumbrian Local Radio
+Dee 106.3
+Deveron FM
+DevonAir Radio
+Digital City Radio
+Diverse FM
+Donington FM
+Dover Community Radio
+Down FM
+Drive 105 FM
+Drive-In Theatres (Poole)
+Dunoon Community Radio
+Energy Radio
+Felixstowe Radio
+Fever Radio
+Fiesta FM
+Flex FM (Northampton)
+GBC Radio Gibraltar
+Gateway 97.8
+Gaydio (Brighton)
+Glastonbury FM
+Gloucester FM
+Glow Radio
+Harborough FM (Hfm)
+Heritage CR
+Hitmix Radio
+Holywood FM
+Hospital Radio Medway
+Hot Radio 102.8
+Humber Wave Radio
+IUR FM
+In2beats FM
+Inspiration FM
+Inspire FM
+Ipswich Community Radio
+Irvine Beat FM
+Island FM
+Islands FM
+Isles FM
+Juice FM Belfast
+K107 FM
+KCC Live
+KTCRfm
+Kane FM
+Kemet Radio
+Knockhill FM
+Kohinoor FM
+LCR1
+Leeds Dance Community Radio
+Legacy 90.1
+Lincoln City Radio
+Link FM
+Listen Lanarkshire
+Love (Warbler Remix)
+MSR 103.8
+Mansfield Radio
+Manx Radio (FM)
+Marlow FM
+Moonbeamers Drive-in
+MônFM
+NLive Radio
+Nagrecha Radio
+Nation Easy Radio
+Nation Radio (London)
+Nation Radio (North East)
+Nation Radio Scotland
+Nevis Radio
+Nitro FM
+Nomad Radio
+North Manchester FM
+Oldham Community Radio
+Oulton FM
+Ouse Valley Radio
+Pendle Community Radio
+Peterborough Community Radio
+Platform B
+Quay FM
+RNA - Radio North Angus
+RNIB Connect Radio
+RWS FM 103.3
+Radio Ashford
+Radio BGM
+Radio Carlisle
+Radio Dawn
+Radio Faza 97.1 FM
+Radio Folkestone
+Radio Ikhlas
+Radio LaB
+Radio MAC
+Radio Newark
+Radio North Angus FM
+Radio Pembrokeshire
+Radio Reverb
+Radio Saltire
+Radio Sangam
+Radio Skye
+Radio Tamworth
+Radio Wester Ross (Gairloch)
+Radio Wester Ross (Lochbroom)
+Radio Winchcombe
+Radio Wyvern
+Reindeer Lodge
+Reprezent 107.3 FM
+Revive FM
+Rhondda Radio
+Ribble FM
+Rossendale Radio
+SFM 106.9
+Scout Radio
+Seaforde - Drive in Church
+Seaside FM 105.3
+Sedgemoor FM
+Sheffield Live 93.2 FM
+Silk FM
+Silverstone Radio
+Skylark
+Snetterton FM - Race Commentary
+Somer Valley FM
+Speysound Radio
+Spice FM
+Sunny Govan Radio
+Sunshine Radio (FM)
+Susy Radio
+Swansea Bay Radio
+Swindon 105.5
+Switch Radio 107.5
+Takeover Radio 106.9
+Tameside Radio
+Tate Britain Rehang, Duveen Display
+The Beat London 103.6FM
+The Source
+Torbay Radio
+U105
+Vibe 107.6 FM
+Wallingford Radio
+Welsh Coast Radio
+West Somerset Radio
+Wey Valley Radio
+Wimbledon Radio - No.1 Court
+Wimbledon Radio Centre Court
+Witham Radio
+Witney Radio
+Wrexham City Radio
+Wycombe Sound
+Wythenshawe FM
+XS Manchester
+Zack FM 105.3
+fUSe FM
