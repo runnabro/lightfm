@@ -19,6 +19,7 @@ import csv
 import json
 import re
 import sys
+from collections import defaultdict
 import time
 import urllib.parse
 import urllib.request
@@ -260,47 +261,59 @@ def write_community_streams(
             continue
         audit_need_rb.append(ofcom_name)
 
+    groups: dict[str, list[tuple[str, float]]] = defaultdict(list)
+    for ofcom_name in audit_need_rb:
+        groups[match_key(ofcom_name)].append((ofcom_name, services[ofcom_name]))
+
+    group_items = sorted(groups.items())
     if limit is not None:
-        audit_need_rb = audit_need_rb[:limit]
+        group_items = group_items[:limit]
 
     ambiguous: list[str] = []
     empty: list[str] = []
     weak: list[str] = []
     rb_lookup_failures = 0
+    lookup_idx = 0
 
-    for i, ofcom_name in enumerate(audit_need_rb):
-        freq = services[ofcom_name]
-        key = match_key(ofcom_name)
-        if i and rb_delay_s:
-            time.sleep(rb_delay_s)
-        try:
-            batch = search_rb_by_name(ofcom_name)
-        except Exception as e:
-            print(f"warn: RB search failed for {ofcom_name!r}: {e}", file=sys.stderr)
-            rb_lookup_failures += 1
-            if key in generated:
-                retained_on_failure.append(ofcom_name)
-            else:
+    for key, aliases in group_items:
+        matched = False
+        all_attempts_transport_error = True
+
+        for ofcom_name, freq in aliases:
+            if lookup_idx and rb_delay_s:
+                time.sleep(rb_delay_s)
+            lookup_idx += 1
+            try:
+                batch = search_rb_by_name(ofcom_name)
+            except Exception as e:
+                print(f"warn: RB search failed for {ofcom_name!r}: {e}", file=sys.stderr)
+                rb_lookup_failures += 1
+                continue
+            all_attempts_transport_error = False
+            if not batch:
                 empty.append(ofcom_name)
+                continue
+            pick = pick_rb_match(ofcom_name, freq, batch)
+            if pick is None:
+                ambiguous.append(ofcom_name)
+                continue
+            score, row = pick
+            if score < 40:
+                weak.append(ofcom_name)
+                continue
+            url = (row.get("url_resolved") or row.get("url") or "").strip()
+            label = (row.get("name") or ofcom_name).strip()
+            generated[key] = (url, label)
+            newly_matched.append(ofcom_name)
+            matched = True
+            break
+
+        if matched:
             continue
-        if not batch:
-            generated.pop(key, None)
-            empty.append(ofcom_name)
+        if all_attempts_transport_error and key in generated:
+            retained_on_failure.extend(name for name, _ in aliases)
             continue
-        pick = pick_rb_match(ofcom_name, freq, batch)
-        if pick is None:
-            generated.pop(key, None)
-            ambiguous.append(ofcom_name)
-            continue
-        score, row = pick
-        if score < 40:
-            generated.pop(key, None)
-            weak.append(ofcom_name)
-            continue
-        url = (row.get("url_resolved") or row.get("url") or "").strip()
-        label = (row.get("name") or ofcom_name).strip()
-        generated[key] = (url, label)
-        newly_matched.append(ofcom_name)
+        generated.pop(key, None)
 
     COMMUNITY_GENERATED.write_text(
         "".join(f"{k}\t{u}\t{n}\n" for k, (u, n) in sorted(generated.items())),
@@ -327,6 +340,7 @@ def write_community_streams(
         f"unique_ofcom_services: {total_services}\n",
         f"covered_by_bauer_global_bbc_rules: {covered_bundle}\n",
         f"needs_community_or_rb: {len(audit_need_rb)}\n",
+        f"needs_community_or_rb_keys: {len(groups)}\n",
         f"pinned_streams: {len(pinned)}\n",
         f"generated_streams_total: {len(generated)}\n",
         f"generated_streams_new_or_updated: {len(newly_matched)}\n",
