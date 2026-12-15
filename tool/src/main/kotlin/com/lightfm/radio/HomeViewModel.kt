@@ -168,6 +168,14 @@ class HomeViewModel(
             launch { refreshStations(start.saved, country, epoch) }
             return@launch
         }
+        val saved = start.saved
+        if (saved != null) {
+            withContext(Dispatchers.IO) { ensureCatalogs(saved.countryCode) }
+            val coordsOnly = LocatedStations(saved.label, emptyList(), saved.lat, saved.lon, saved.countryCode)
+            if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
+            launch { refreshStations(saved, saved.countryCode, epoch) }
+            return@launch
+        }
         // First-ever launch: IP-geo for coordinates, paint the bundled dial, then Radio Browser.
         val query = withContext(Dispatchers.IO) { repo.resolveLocation() }
         if (query == null) {
@@ -202,8 +210,10 @@ class HomeViewModel(
 
     private suspend fun refreshStations(saved: StationQuery?, countryCode: String?, epoch: Int) {
         val fresh = withContext(Dispatchers.IO) {
-            ensureCatalogs(countryCode ?: saved?.countryCode)
-            if (saved != null) repo.fetch(saved) else repo.locateAndFetch()
+            val located = if (saved != null) repo.fetch(saved) else repo.locateAndFetch()
+            if (epoch != locationEpoch) return@withContext located
+            ensureCatalogs(located?.countryCode ?: countryCode ?: saved?.countryCode)
+            located
         }
         if (epoch != locationEpoch) return
         val located = fresh?.takeIf(::locatedUsableForDial) ?: fresh
@@ -273,7 +283,7 @@ class HomeViewModel(
     private fun showCachedDial(dial: CachedDial, start: LaunchSnapshot) {
         val grid = DialGrid.forCountry(dial.countryCode)
         val map = dial.toChannelMap()
-        val channel = dial.currentChannel.takeIf { it in map } ?: map.keys.minOrNull() ?: 0
+        val channel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
         lastCountryCode = dial.countryCode
         lastLat = dial.lat
         lastLon = dial.lon
@@ -297,10 +307,12 @@ class HomeViewModel(
     }
 
     private suspend fun showTuned(located: LocatedStations) {
+        val epoch = locationEpoch
         val grid = DialGrid.forCountry(located.countryCode)
         val map = withContext(Dispatchers.Default) {
             buildDial(located, located.countryCode, grid)
         }
+        if (epoch != locationEpoch) return
         if (map.isEmpty()) {
             if (_ui.value.mode is HomeMode.Tuned) return
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
@@ -309,9 +321,11 @@ class HomeViewModel(
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
         if (samePlace && sameDialSlots(prior.stationByChannel, map)) return
-        val keepChannel = prior.currentChannel.takeIf { samePlace && it in map }
-        val keepDisplay = prior.displayChannel.takeIf { samePlace && it in map }
+        val last = grid.lastChannel
+        val keepChannel = prior.currentChannel.takeIf { samePlace && it in 0..last }
+        val keepDisplay = prior.displayChannel.takeIf { samePlace && it in 0..last }
         val initial = keepChannel ?: map.keys.minOrNull() ?: 0
+        val priorUrl = prior.stationByChannel[prior.currentChannel]?.takeIf { it.hasStream }?.url
         lastCountryCode = located.countryCode
         lastLat = located.lat
         lastLon = located.lon
@@ -327,6 +341,10 @@ class HomeViewModel(
             )
         }
         persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial)
+        if (playIntent && samePlace && prior.activePresetSlot == null) {
+            val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
+            if (nowUrl != priorUrl) playChannel(initial)
+        }
     }
 
     private fun sameDialSlots(a: Map<Int, Station>, b: Map<Int, Station>): Boolean {
@@ -716,7 +734,7 @@ class HomeViewModel(
             stopPlayback()
         } else {
             val channel = _ui.value.displayChannel
-            _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
+            commitChannel(channel)
             playChannel(channel)
         }
     }
@@ -757,15 +775,7 @@ class HomeViewModel(
             }
         }
         if (channel == _ui.value.currentChannel) return
-        _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
-        persistDial(
-            _ui.value.label,
-            lastLat,
-            lastLon,
-            lastCountryCode,
-            _ui.value.stationByChannel,
-            channel,
-        )
+        commitChannel(channel)
         if (playIntent) playChannel(channel) // only retune if actively listening
     }
 
@@ -791,8 +801,24 @@ class HomeViewModel(
     /** Tap a channel on the dial: tune to it and play. */
     fun tuneAndPlay(channel: Int) {
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
-        _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
+        commitChannel(channel)
         playChannel(channel)
+    }
+
+    private fun commitChannel(channel: Int, activePresetSlot: Int? = null) {
+        _ui.update { it.copy(currentChannel = channel, activePresetSlot = activePresetSlot) }
+        persistCurrentDial(channel)
+    }
+
+    private fun persistCurrentDial(channel: Int = _ui.value.currentChannel) {
+        persistDial(
+            _ui.value.label,
+            lastLat,
+            lastLon,
+            lastCountryCode,
+            _ui.value.stationByChannel,
+            channel,
+        )
     }
 
     private fun playChannel(channel: Int) {
@@ -860,6 +886,7 @@ class HomeViewModel(
                     stationByChannel = it.stationByChannel + (channel to preset.station),
                 )
             }
+            persistCurrentDial(channel)
             _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
         } else if (!preset.station.hasStream) {
             return

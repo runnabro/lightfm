@@ -18,8 +18,8 @@ class StationRepository(
     private val clientProvider: () -> RadioBrowserClient,
     private val locationProvider: () -> LocationSource,
 ) {
-    private val client get() = clientProvider()
-    private val location get() = locationProvider()
+    private val client by lazy(clientProvider)
+    private val location by lazy(locationProvider)
 
     /** IP-geo only — no Radio Browser round-trip. */
     suspend fun resolveLocation(): StationQuery? = location.resolve()
