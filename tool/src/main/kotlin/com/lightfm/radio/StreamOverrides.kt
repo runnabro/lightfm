@@ -46,9 +46,9 @@ object StreamOverrides {
         if (t1 == start) return null
         val t2 = text.indexOf('\t', t1 + 1, end)
         val urlEnd = t2 ?: end
-        if (urlEnd - (t1 + 1) < 8 || !text.regionMatches(t1 + 1, "https://", 0, 8)) return null
+        val url = text.substring(t1 + 1, urlEnd).trim()
+        if (!url.startsWith("https://")) return null
         val key = streamKey(text.substring(start, t1))
-        val url = text.substring(t1 + 1, urlEnd)
         val name = if (t2 != null) text.substring(t2 + 1, end).trim() else text.substring(start, t1).trim()
         return key to StreamOverride(url, name)
     }

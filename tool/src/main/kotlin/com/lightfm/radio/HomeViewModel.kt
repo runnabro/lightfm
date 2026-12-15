@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import java.util.concurrent.TimeUnit
@@ -95,6 +97,8 @@ class HomeViewModel(
     private var lastCountryCode: String? = null
     private var lastLat: Double? = null
     private var lastLon: Double? = null
+    private var lastState: String? = null
+    private val persistMutex = Mutex()
 
     private var systemHapticsEnabled = false
 
@@ -171,7 +175,7 @@ class HomeViewModel(
         val saved = start.saved
         if (saved != null) {
             withContext(Dispatchers.IO) { ensureCatalogs(saved.countryCode) }
-            val coordsOnly = LocatedStations(saved.label, emptyList(), saved.lat, saved.lon, saved.countryCode)
+            val coordsOnly = LocatedStations(saved.label, emptyList(), saved.lat, saved.lon, saved.countryCode, saved.state)
             if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
             launch { refreshStations(saved, saved.countryCode, epoch) }
             return@launch
@@ -183,7 +187,7 @@ class HomeViewModel(
             return@launch
         }
         withContext(Dispatchers.IO) { ensureCatalogs(query.countryCode) }
-        val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode)
+        val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
         if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
         launch { refreshStations(query, query.countryCode, epoch) }
     }
@@ -287,6 +291,7 @@ class HomeViewModel(
         lastCountryCode = dial.countryCode
         lastLat = dial.lat
         lastLon = dial.lon
+        lastState = dial.state
         _ui.update {
             it.copy(
                 mode = HomeMode.Tuned(dial.label),
@@ -329,6 +334,7 @@ class HomeViewModel(
         lastCountryCode = located.countryCode
         lastLat = located.lat
         lastLon = located.lon
+        lastState = located.state
         _ui.update {
             it.copy(
                 mode = HomeMode.Tuned(located.label),
@@ -340,7 +346,7 @@ class HomeViewModel(
                 error = null,
             )
         }
-        persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial)
+        persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial, located.state)
         if (playIntent && samePlace && prior.activePresetSlot == null) {
             val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
             if (nowUrl != priorUrl) playChannel(initial)
@@ -363,19 +369,20 @@ class HomeViewModel(
         countryCode: String?,
         map: Map<Int, Station>,
         currentChannel: Int,
+        state: String? = lastState,
     ) {
         if (!::repo.isInitialized || map.isEmpty()) return
+        val snapshot = CachedDial(
+            countryCode = countryCode,
+            currentChannel = currentChannel,
+            label = label,
+            lat = lat,
+            lon = lon,
+            slots = map.entries.map { DialSlot(it.key, it.value) },
+            state = state,
+        )
         viewModelScope.launch(Dispatchers.IO) {
-            repo.saveCachedDial(
-                CachedDial(
-                    countryCode = countryCode,
-                    currentChannel = currentChannel,
-                    label = label,
-                    lat = lat,
-                    lon = lon,
-                    slots = map.entries.map { DialSlot(it.key, it.value) },
-                ),
-            )
+            persistMutex.withLock { repo.saveCachedDial(snapshot) }
         }
     }
 
@@ -964,7 +971,7 @@ class HomeViewModel(
                 repo.saveQuery(query)
                 ensureCatalogs(query.countryCode)
             }
-            val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode)
+            val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
             if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
             val located = withContext(Dispatchers.IO) { repo.fetch(query) }
             if (epoch != locationEpoch) return@launch

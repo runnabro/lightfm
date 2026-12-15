@@ -43,7 +43,7 @@ class StationRepository(
             val cache = cachedFrom(p)
             if (saved != null) {
                 val stations = cache?.takeIf { samePlace(saved, it) }?.stations.orEmpty()
-                LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode)
+                LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode, saved.state)
             } else {
                 cache
             }
@@ -81,7 +81,7 @@ class StationRepository(
             prior != null && samePlace(q, prior) && prior.stations.isNotEmpty() -> prior.stations
             else -> fetched
         }
-        return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode).also {
+        return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode, q.state).also {
             if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) || q.countryCode.equals("US", ignoreCase = true)) {
                 cache(it)
             }

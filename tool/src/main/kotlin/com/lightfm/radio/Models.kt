@@ -69,6 +69,7 @@ data class LocatedStations(
     val lat: Double? = null,
     val lon: Double? = null,
     val countryCode: String? = null,
+    val state: String? = null,
 )
 
 /** One painted dial channel, persisted so relaunch does not reparse FCC/Ofcom catalogs. */
@@ -87,6 +88,7 @@ data class CachedDial(
     val lat: Double? = null,
     val lon: Double? = null,
     val slots: List<DialSlot> = emptyList(),
+    val state: String? = null,
 ) {
     fun toChannelMap(): Map<Int, Station> {
         val map = LinkedHashMap<Int, Station>(slots.size)
@@ -99,7 +101,7 @@ data class CachedDial(
         label = label,
         lat = lat,
         lon = lon,
-        state = null,
+        state = state,
     )
 }
 
