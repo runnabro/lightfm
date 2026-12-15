@@ -62,7 +62,7 @@ class HomeViewModel(
     // Built in [bootstrap] after the first frame. createViewModel() used to construct OkHttp,
     // a detached ExoPlayer, and ~1MB of bundled catalogs on the main thread — LightOS stays on
     // "Loading…" until that returns, which trips the wait/quit ANR dialog on cold start.
-    private lateinit var http: HttpClient
+    private var http: HttpClient? = null
     private lateinit var repo: StationRepository
     private lateinit var player: LightAudioPlayer
 
@@ -92,6 +92,9 @@ class HomeViewModel(
     private var loadedUkCatalogs = false
     /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
     private var locationEpoch = 0
+    private var lastCountryCode: String? = null
+    private var lastLat: Double? = null
+    private var lastLon: Double? = null
 
     private var systemHapticsEnabled = false
 
@@ -119,58 +122,50 @@ class HomeViewModel(
         // viewModelScope is Main.immediate — yield so createViewModel() can return and LightOS
         // can paint "Tuning in…" instead of sitting on the system Loading splash.
         yield()
-        // Warm ExoPlayer on the next loop, in parallel with catalog IO. Tuning in… is a static
-        // label so Main is idle; waiting until the dial is up would compete with TunerDial layout
-        // and leave first play cold. A second yield keeps this off Main.immediate.
+        val start = withContext(Dispatchers.IO) {
+            repo = StationRepository(
+                dataStore,
+                { RadioBrowserClient(ensureHttp()) },
+                { IpGeoLocationSource(ensureHttp()) },
+            )
+            repo.loadLaunch()
+        }
+        val epoch = locationEpoch
+        val country = start.cachedDial?.countryCode ?: start.seed?.countryCode ?: start.saved?.countryCode
+        val cached = start.cachedDial
+        if (cached != null) {
+            showCachedDial(cached, start)
+            // Snapshot is already a painted dial — warm Media3 on the next loop so first play
+            // isn't cold, without competing with this TunerDial composition. Catalog/RB refresh
+            // waits until after that so it doesn't fight Media3 for CPU.
+            launch {
+                yield()
+                ensurePlayer()
+                refreshStations(start.saved ?: cached.toQuery(), country, epoch)
+            }
+            return@launch
+        }
+        // No snapshot: Tuning in… is a static label, so Main is idle for Media3 while catalogs load.
         launch {
             yield()
             ensurePlayer()
         }
-        val start = withContext(Dispatchers.IO) {
-            http = HttpClient(OkHttp) {
-                engine {
-                    config {
-                        callTimeout(15, TimeUnit.SECONDS)
-                        connectTimeout(8, TimeUnit.SECONDS)
-                        readTimeout(8, TimeUnit.SECONDS)
-                    }
-                }
-                install(ContentNegotiation) { json(LightFmJson) }
-                install(DefaultRequest) { header(HttpHeaders.UserAgent, "LightFM/0.0.1") }
-            }
-            val client = RadioBrowserClient(http)
-            repo = StationRepository(dataStore, client, IpGeoLocationSource(http))
-            val launch = repo.seedForLaunch()
-            ensureCatalogs(launch.seed?.countryCode ?: launch.saved?.countryCode)
-            BootstrapStart(
-                prefs = StartupPrefs(
-                    hapticFeedback = repo.hapticFeedback(),
-                    presets = repo.presets(),
-                    snapToStations = repo.snapEnabled(),
-                    verticalDial = repo.verticalDial(),
-                    wheelTunes = repo.wheelTunes(),
-                ),
-                saved = launch.saved,
-                seed = launch.seed,
-            )
-        }
         _ui.update {
             it.copy(
                 mode = HomeMode.Loading,
-                presets = start.prefs.presets,
-                hapticFeedback = start.prefs.hapticFeedback,
-                snapToStations = start.prefs.snapToStations,
-                wheelTunes = start.prefs.wheelTunes,
-                verticalDial = start.prefs.verticalDial,
+                presets = start.presets,
+                hapticFeedback = start.hapticFeedback,
+                snapToStations = start.snapToStations,
+                wheelTunes = start.wheelTunes,
+                verticalDial = start.verticalDial,
             )
         }
         syncDialHapticsEnabled()
-        val epoch = locationEpoch
-        val saved = start.saved
         val immediate = start.seed?.takeIf(::locatedUsableForDial)
         if (immediate != null) {
+            withContext(Dispatchers.IO) { ensureCatalogs(country) }
             showTuned(immediate)
-            launch { refreshStations(saved, epoch) }
+            launch { refreshStations(start.saved, country, epoch) }
             return@launch
         }
         // First-ever launch: IP-geo for coordinates, paint the bundled dial, then Radio Browser.
@@ -182,11 +177,32 @@ class HomeViewModel(
         withContext(Dispatchers.IO) { ensureCatalogs(query.countryCode) }
         val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode)
         if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
-        launch { refreshStations(query, epoch) }
+        launch { refreshStations(query, query.countryCode, epoch) }
     }
 
-    private suspend fun refreshStations(saved: StationQuery?, epoch: Int) {
+    private fun ensureHttp(): HttpClient {
+        http?.let { return it }
+        synchronized(this) {
+            http?.let { return it }
+            val created = HttpClient(OkHttp) {
+                engine {
+                    config {
+                        callTimeout(15, TimeUnit.SECONDS)
+                        connectTimeout(8, TimeUnit.SECONDS)
+                        readTimeout(8, TimeUnit.SECONDS)
+                    }
+                }
+                install(ContentNegotiation) { json(LightFmJson) }
+                install(DefaultRequest) { header(HttpHeaders.UserAgent, "LightFM/0.0.1") }
+            }
+            http = created
+            return created
+        }
+    }
+
+    private suspend fun refreshStations(saved: StationQuery?, countryCode: String?, epoch: Int) {
         val fresh = withContext(Dispatchers.IO) {
+            ensureCatalogs(countryCode ?: saved?.countryCode)
             if (saved != null) repo.fetch(saved) else repo.locateAndFetch()
         }
         if (epoch != locationEpoch) return
@@ -254,6 +270,32 @@ class HomeViewModel(
         }
     }
 
+    private fun showCachedDial(dial: CachedDial, start: LaunchSnapshot) {
+        val grid = DialGrid.forCountry(dial.countryCode)
+        val map = dial.toChannelMap()
+        val channel = dial.currentChannel.takeIf { it in map } ?: map.keys.minOrNull() ?: 0
+        lastCountryCode = dial.countryCode
+        lastLat = dial.lat
+        lastLon = dial.lon
+        _ui.update {
+            it.copy(
+                mode = HomeMode.Tuned(dial.label),
+                dialGrid = grid,
+                label = dial.label,
+                stationByChannel = map,
+                currentChannel = channel,
+                displayChannel = channel,
+                error = null,
+                presets = start.presets,
+                hapticFeedback = start.hapticFeedback,
+                snapToStations = start.snapToStations,
+                wheelTunes = start.wheelTunes,
+                verticalDial = start.verticalDial,
+            )
+        }
+        syncDialHapticsEnabled()
+    }
+
     private suspend fun showTuned(located: LocatedStations) {
         val grid = DialGrid.forCountry(located.countryCode)
         val map = withContext(Dispatchers.Default) {
@@ -266,9 +308,13 @@ class HomeViewModel(
         }
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
+        if (samePlace && sameDialSlots(prior.stationByChannel, map)) return
         val keepChannel = prior.currentChannel.takeIf { samePlace && it in map }
         val keepDisplay = prior.displayChannel.takeIf { samePlace && it in map }
         val initial = keepChannel ?: map.keys.minOrNull() ?: 0
+        lastCountryCode = located.countryCode
+        lastLat = located.lat
+        lastLon = located.lon
         _ui.update {
             it.copy(
                 mode = HomeMode.Tuned(located.label),
@@ -278,6 +324,39 @@ class HomeViewModel(
                 currentChannel = initial,
                 displayChannel = keepDisplay ?: initial,
                 error = null,
+            )
+        }
+        persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial)
+    }
+
+    private fun sameDialSlots(a: Map<Int, Station>, b: Map<Int, Station>): Boolean {
+        if (a.size != b.size) return false
+        for ((ch, s) in a) {
+            val t = b[ch] ?: return false
+            if (s.url != t.url || s.name != t.name || s.callSign != t.callSign) return false
+        }
+        return true
+    }
+
+    private fun persistDial(
+        label: String,
+        lat: Double?,
+        lon: Double?,
+        countryCode: String?,
+        map: Map<Int, Station>,
+        currentChannel: Int,
+    ) {
+        if (!::repo.isInitialized || map.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.saveCachedDial(
+                CachedDial(
+                    countryCode = countryCode,
+                    currentChannel = currentChannel,
+                    label = label,
+                    lat = lat,
+                    lon = lon,
+                    slots = map.entries.map { DialSlot(it.key, it.value) },
+                ),
             )
         }
     }
@@ -679,6 +758,14 @@ class HomeViewModel(
         }
         if (channel == _ui.value.currentChannel) return
         _ui.update { it.copy(currentChannel = channel, activePresetSlot = null) }
+        persistDial(
+            _ui.value.label,
+            lastLat,
+            lastLon,
+            lastCountryCode,
+            _ui.value.stationByChannel,
+            channel,
+        )
         if (playIntent) playChannel(channel) // only retune if actively listening
     }
 
@@ -861,21 +948,7 @@ class HomeViewModel(
     override fun onCleared() {
         watchdogJob?.cancel()
         if (::player.isInitialized) player.release()
-        if (::http.isInitialized) http.close()
+        http?.close()
         super.onCleared()
     }
 }
-
-private data class StartupPrefs(
-    val hapticFeedback: Boolean,
-    val presets: List<RadioPreset?>,
-    val snapToStations: Boolean,
-    val verticalDial: Boolean,
-    val wheelTunes: Boolean,
-)
-
-private data class BootstrapStart(
-    val prefs: StartupPrefs,
-    val saved: StationQuery?,
-    val seed: LocatedStations?,
-)

@@ -10,26 +10,46 @@ data class StreamOverride(val url: String, val name: String)
  */
 object StreamOverrides {
 
+    private val AM_SUFFIX = Regex("""\s*\(AM\)\s*$""", RegexOption.IGNORE_CASE)
+    private val FM_SUFFIX = Regex("""\s*\(FM\)\s*$""", RegexOption.IGNORE_CASE)
+    private val NON_ALNUM = Regex("[^A-Z0-9]")
+
     /** Keys for UK brand names and US call signs: strip non-alphanumerics, uppercase. */
     fun streamKey(raw: String): String =
-        raw.uppercase().replace(Regex("[^A-Z0-9]"), "")
+        raw.uppercase().replace(NON_ALNUM, "")
 
     /** Like [streamKey] but strips Ofcom-style suffixes before matching Radio Browser titles. */
     fun matchKey(raw: String): String {
         var s = raw.trim()
-        s = s.replace(Regex("""\s*\(FM\)\s*$""", RegexOption.IGNORE_CASE), "")
-        s = s.replace(Regex("""\s*\(AM\)\s*$""", RegexOption.IGNORE_CASE), "")
+        s = s.replace(FM_SUFFIX, "")
+        s = s.replace(AM_SUFFIX, "")
         return streamKey(s)
     }
 
     fun parse(bytes: ByteArray?): Map<String, StreamOverride> {
         if (bytes == null) return emptyMap()
-        val map = HashMap<String, StreamOverride>()
-        for (line in String(bytes, Charsets.UTF_8).lineSequence()) {
-            val p = line.split('\t')
-            if (p.size < 2 || p[0].isBlank() || !p[1].startsWith("https://")) continue
-            map[streamKey(p[0])] = StreamOverride(p[1].trim(), (p.getOrNull(2) ?: p[0]).trim())
+        val text = String(bytes, Charsets.UTF_8)
+        val map = HashMap<String, StreamOverride>(text.length / 40 + 1)
+        var start = 0
+        while (start < text.length) {
+            var end = text.indexOf('\n', start)
+            if (end < 0) end = text.length
+            parseLine(text, start, end)?.let { (key, override) -> map[key] = override }
+            start = end + 1
         }
         return map
+    }
+
+    private fun parseLine(text: String, start: Int, endExclusive: Int): Pair<String, StreamOverride>? {
+        val end = if (endExclusive > start && text[endExclusive - 1] == '\r') endExclusive - 1 else endExclusive
+        val t1 = text.indexOf('\t', start, end) ?: return null
+        if (t1 == start) return null
+        val t2 = text.indexOf('\t', t1 + 1, end)
+        val urlEnd = t2 ?: end
+        if (urlEnd - (t1 + 1) < 8 || !text.regionMatches(t1 + 1, "https://", 0, 8)) return null
+        val key = streamKey(text.substring(start, t1))
+        val url = text.substring(t1 + 1, urlEnd)
+        val name = if (t2 != null) text.substring(t2 + 1, end).trim() else text.substring(start, t1).trim()
+        return key to StreamOverride(url, name)
     }
 }

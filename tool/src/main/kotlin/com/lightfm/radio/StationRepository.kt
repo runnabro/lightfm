@@ -15,9 +15,12 @@ import kotlinx.serialization.encodeToString
  */
 class StationRepository(
     private val dataStore: DataStore<Preferences>,
-    private val client: RadioBrowserClient,
-    private val location: LocationSource,
+    private val clientProvider: () -> RadioBrowserClient,
+    private val locationProvider: () -> LocationSource,
 ) {
+    private val client get() = clientProvider()
+    private val location get() = locationProvider()
+
     /** IP-geo only — no Radio Browser round-trip. */
     suspend fun resolveLocation(): StationQuery? = location.resolve()
 
@@ -27,20 +30,39 @@ class StationRepository(
         return fetch(q)
     }
 
-    /**
-     * Offline seed for a returning launch: the user's saved location (preferred) or the last
-     * cached dial. Radio Browser is a bonus layer — the FCC/Ofcom dial only needs coordinates.
-     */
-    suspend fun seedForLaunch(): LaunchSeed {
-        val saved = savedQuery()
-        val cache = cached()
-        val seed = if (saved != null) {
-            val stations = cache?.takeIf { samePlace(saved, it) }?.stations.orEmpty()
-            LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode)
+    /** One DataStore read: prefs, saved location, Radio Browser cache, and last painted dial. */
+    suspend fun loadLaunch(): LaunchSnapshot {
+        val p = dataStore.data.first()
+        val saved = p[K_USER_QUERY]?.let { runCatching { LightFmJson.decodeFromString<StationQuery>(it) }.getOrNull() }
+        val dial = p[K_DIAL]?.let { runCatching { LightFmJson.decodeFromString<CachedDial>(it) }.getOrNull() }
+            ?.takeIf { it.slots.isNotEmpty() }
+            ?.takeIf { saved == null || dialMatches(it, saved) }
+        val seed = if (dial != null) {
+            null
         } else {
-            cache
+            val cache = cachedFrom(p)
+            if (saved != null) {
+                val stations = cache?.takeIf { samePlace(saved, it) }?.stations.orEmpty()
+                LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode)
+            } else {
+                cache
+            }
         }
-        return LaunchSeed(saved, seed)
+        val presetsJson = p[K_PRESETS]
+        val savedPresets = presetsJson?.let {
+            runCatching { LightFmJson.decodeFromString<List<RadioPreset>>(it) }.getOrDefault(emptyList())
+        }.orEmpty()
+        val presetSize = maxOf(PRESET_COUNT, (savedPresets.maxOfOrNull { it.slot } ?: -1) + 1)
+        return LaunchSnapshot(
+            cachedDial = dial,
+            hapticFeedback = p[K_HAPTICS] ?: true,
+            presets = List(presetSize) { slot -> savedPresets.firstOrNull { it.slot == slot } },
+            saved = saved,
+            seed = seed,
+            snapToStations = p[K_SNAP] ?: false,
+            verticalDial = p[K_VERTICAL] ?: false,
+            wheelTunes = p[K_WHEEL] ?: true,
+        )
     }
 
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
@@ -77,8 +99,19 @@ class StationRepository(
         return q.label == cached.label
     }
 
-    suspend fun cached(): LocatedStations? {
-        val prefs = dataStore.data.first()
+    private fun dialMatches(dial: CachedDial, saved: StationQuery): Boolean {
+        if (dial.label == saved.label) return true
+        val lat = saved.lat
+        val lon = saved.lon
+        val dLat = dial.lat
+        val dLon = dial.lon
+        return lat != null && lon != null && dLat != null && dLon != null &&
+            haversineKm(lat, lon, dLat, dLon) < 5.0
+    }
+
+    suspend fun cached(): LocatedStations? = cachedFrom(dataStore.data.first())
+
+    private fun cachedFrom(prefs: Preferences): LocatedStations? {
         val json = prefs[K_STATIONS] ?: return null
         val label = prefs[K_LABEL] ?: return null
         val stations = runCatching { LightFmJson.decodeFromString<List<Station>>(json) }.getOrNull() ?: return null
@@ -101,6 +134,10 @@ class StationRepository(
                 located.countryCode?.let { v -> it[K_COUNTRY] = v } ?: it.remove(K_COUNTRY)
             }
         }
+    }
+
+    suspend fun saveCachedDial(dial: CachedDial) {
+        runCatching { dataStore.edit { it[K_DIAL] = LightFmJson.encodeToString(dial) } }
     }
 
     suspend fun presets(): List<RadioPreset?> {
@@ -152,18 +189,28 @@ class StationRepository(
     }
 
     companion object {
-        private val K_STATIONS = stringPreferencesKey("lightfm_stations")
+        private val K_COUNTRY = stringPreferencesKey("lightfm_country")
+        private val K_DIAL = stringPreferencesKey("lightfm_dial")
+        private val K_HAPTICS = booleanPreferencesKey("lightfm_haptic_feedback")
         private val K_LABEL = stringPreferencesKey("lightfm_location_label")
         private val K_LAT = stringPreferencesKey("lightfm_lat")
         private val K_LON = stringPreferencesKey("lightfm_lon")
-        private val K_COUNTRY = stringPreferencesKey("lightfm_country")
         private val K_PRESETS = stringPreferencesKey("lightfm_presets")
-        private val K_USER_QUERY = stringPreferencesKey("lightfm_user_query")
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")
-        private val K_WHEEL = booleanPreferencesKey("lightfm_wheel_tunes")
+        private val K_STATIONS = stringPreferencesKey("lightfm_stations")
+        private val K_USER_QUERY = stringPreferencesKey("lightfm_user_query")
         private val K_VERTICAL = booleanPreferencesKey("lightfm_vertical_dial")
-        private val K_HAPTICS = booleanPreferencesKey("lightfm_haptic_feedback")
+        private val K_WHEEL = booleanPreferencesKey("lightfm_wheel_tunes")
     }
 }
 
-data class LaunchSeed(val saved: StationQuery?, val seed: LocatedStations?)
+data class LaunchSnapshot(
+    val cachedDial: CachedDial?,
+    val hapticFeedback: Boolean,
+    val presets: List<RadioPreset?>,
+    val saved: StationQuery?,
+    val seed: LocatedStations?,
+    val snapToStations: Boolean,
+    val verticalDial: Boolean,
+    val wheelTunes: Boolean,
+)

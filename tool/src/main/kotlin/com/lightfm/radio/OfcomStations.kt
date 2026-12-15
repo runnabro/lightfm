@@ -8,14 +8,27 @@ object OfcomStations {
     /** Parse bundled `ofcom_fm.txt` (station, freq, lat, lon — tab-separated). */
     fun parse(bytes: ByteArray?): List<OfcomStation> {
         if (bytes == null) return emptyList()
-        return String(bytes, Charsets.UTF_8).lineSequence().mapNotNull { line ->
-            val p = line.split('\t')
-            if (p.size < 4 || p[0].isBlank()) return@mapNotNull null
-            val freq = p[1].toDoubleOrNull() ?: return@mapNotNull null
-            val lat = p[2].toDoubleOrNull() ?: return@mapNotNull null
-            val lon = p[3].toDoubleOrNull() ?: return@mapNotNull null
-            OfcomStation(p[0].trim(), freq, lat, lon)
-        }.toList()
+        val text = String(bytes, Charsets.UTF_8)
+        val out = ArrayList<OfcomStation>(2_560)
+        var start = 0
+        while (start < text.length) {
+            var end = text.indexOf('\n', start)
+            if (end < 0) end = text.length
+            parseLine(text, start, end)?.let { out.add(it) }
+            start = end + 1
+        }
+        return out
+    }
+
+    private fun parseLine(text: String, start: Int, end: Int): OfcomStation? {
+        val c1 = text.indexOf('\t', start, end) ?: return null
+        if (c1 == start) return null
+        val c2 = text.indexOf('\t', c1 + 1, end) ?: return null
+        val c3 = text.indexOf('\t', c2 + 1, end) ?: return null
+        val freq = text.substring(c1 + 1, c2).toDoubleOrNull() ?: return null
+        val lat = text.substring(c2 + 1, c3).toDoubleOrNull() ?: return null
+        val lon = text.substring(c3 + 1, end).trimEnd('\r').toDoubleOrNull() ?: return null
+        return OfcomStation(text.substring(start, c1).trim(), freq, lat, lon)
     }
 
     /** Nearest Ofcom transmitter per FM channel within [radiusKm] of (lat, lon). */
@@ -26,16 +39,21 @@ object OfcomStations {
         radiusKm: Double,
         grid: DialGrid = DialGrid.UK,
     ): Map<Int, OfcomStation> {
+        val box = GeoBox.around(lat, lon, radiusKm)
+        val bestStation = arrayOfNulls<OfcomStation>(grid.channelCount)
+        val bestKm = DoubleArray(grid.channelCount) { Double.POSITIVE_INFINITY }
+        for (s in all) {
+            if (!box.contains(s.lat, s.lon)) continue
+            val ch = grid.channelForFrequency(s.frequency) ?: continue
+            val d = haversineKm(lat, lon, s.lat, s.lon)
+            if (d > radiusKm || d >= bestKm[ch]) continue
+            bestKm[ch] = d
+            bestStation[ch] = s
+        }
         val map = LinkedHashMap<Int, OfcomStation>()
-        all.asSequence()
-            .mapNotNull { s ->
-                grid.channelForFrequency(s.frequency)?.let { ch ->
-                    Triple(ch, s, haversineKm(lat, lon, s.lat, s.lon))
-                }
-            }
-            .filter { it.third <= radiusKm }
-            .sortedBy { it.third }
-            .forEach { (ch, s, _) -> map.putIfAbsent(ch, s) }
+        for (ch in bestStation.indices) {
+            bestStation[ch]?.let { map[ch] = it }
+        }
         return map
     }
 }
