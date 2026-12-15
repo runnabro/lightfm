@@ -325,7 +325,29 @@ class HomeViewModel(
         }
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
-        if (samePlace && sameDialSlots(prior.stationByChannel, map)) return
+        if (samePlace && sameDialSlots(prior.stationByChannel, map)) {
+            val metadataChanged =
+                lastCountryCode != located.countryCode ||
+                    lastLat != located.lat ||
+                    lastLon != located.lon ||
+                    lastState != located.state
+            if (metadataChanged) {
+                lastCountryCode = located.countryCode
+                lastLat = located.lat
+                lastLon = located.lon
+                lastState = located.state
+                persistDial(
+                    located.label,
+                    located.lat,
+                    located.lon,
+                    located.countryCode,
+                    map,
+                    prior.currentChannel,
+                    located.state,
+                )
+            }
+            return
+        }
         val last = grid.lastChannel
         val keepChannel = prior.currentChannel.takeIf { samePlace && it in 0..last }
         val keepDisplay = prior.displayChannel.takeIf { samePlace && it in 0..last }
