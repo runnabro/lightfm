@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 // LP3 hardware dimmer wheel, delivered as Android keycodes (see light-keyboard LightDeviceKeys).
@@ -87,6 +88,10 @@ class HomeViewModel(
     private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
     private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
     private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var loadedUsCatalogs = false
+    private var loadedUkCatalogs = false
+    /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
+    private var locationEpoch = 0
 
     private var systemHapticsEnabled = false
 
@@ -114,67 +119,105 @@ class HomeViewModel(
         // viewModelScope is Main.immediate — yield so createViewModel() can return and LightOS
         // can paint "Tuning in…" instead of sitting on the system Loading splash.
         yield()
-        val prefs = withContext(Dispatchers.IO) {
+        val start = withContext(Dispatchers.IO) {
             http = HttpClient(OkHttp) {
+                engine {
+                    config {
+                        callTimeout(15, TimeUnit.SECONDS)
+                        connectTimeout(8, TimeUnit.SECONDS)
+                        readTimeout(8, TimeUnit.SECONDS)
+                    }
+                }
                 install(ContentNegotiation) { json(LightFmJson) }
                 install(DefaultRequest) { header(HttpHeaders.UserAgent, "LightFM/0.0.1") }
             }
             val client = RadioBrowserClient(http)
             repo = StationRepository(dataStore, client, IpGeoLocationSource(http))
-            loadCatalogs()
-            StartupPrefs(
-                hapticFeedback = repo.hapticFeedback(),
-                presets = repo.presets(),
-                snapToStations = repo.snapEnabled(),
-                verticalDial = repo.verticalDial(),
-                wheelTunes = repo.wheelTunes(),
+            val launch = repo.seedForLaunch()
+            ensureCatalogs(launch.seed?.countryCode ?: launch.saved?.countryCode)
+            BootstrapStart(
+                prefs = StartupPrefs(
+                    hapticFeedback = repo.hapticFeedback(),
+                    presets = repo.presets(),
+                    snapToStations = repo.snapEnabled(),
+                    verticalDial = repo.verticalDial(),
+                    wheelTunes = repo.wheelTunes(),
+                ),
+                saved = launch.saved,
+                seed = launch.seed,
             )
         }
         _ui.update {
             it.copy(
                 mode = HomeMode.Loading,
-                presets = prefs.presets,
-                hapticFeedback = prefs.hapticFeedback,
-                snapToStations = prefs.snapToStations,
-                wheelTunes = prefs.wheelTunes,
-                verticalDial = prefs.verticalDial,
+                presets = start.prefs.presets,
+                hapticFeedback = start.prefs.hapticFeedback,
+                snapToStations = start.prefs.snapToStations,
+                wheelTunes = start.prefs.wheelTunes,
+                verticalDial = start.prefs.verticalDial,
             )
         }
         syncDialHapticsEnabled()
-        // Prefer a location the user explicitly set; only IP-geo when they never picked one.
-        // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
-        // network). Fall back to the last good cache on empty, not just on a null location.
-        val saved = withContext(Dispatchers.IO) { repo.savedQuery() }
-        val fresh = withContext(Dispatchers.IO) { if (saved != null) repo.fetch(saved) else repo.locateAndFetch() }
-        val located = fresh?.takeIf(::locatedUsableForDial)
-            ?: withContext(Dispatchers.IO) { repo.cached() }?.takeIf(::locatedUsableForDial)
-            ?: fresh
+        val epoch = locationEpoch
+        val saved = start.saved
+        val immediate = start.seed?.takeIf(::locatedUsableForDial)
+        if (immediate != null) {
+            showTuned(immediate)
+            launch { refreshStations(saved, epoch) }
+            return@launch
+        }
+        // First-ever launch: IP-geo for coordinates, paint the bundled dial, then Radio Browser.
+        val query = withContext(Dispatchers.IO) { repo.resolveLocation() }
+        if (query == null) {
+            _ui.update { it.copy(mode = HomeMode.Empty("Couldn't detect your location.\n\nTap the title to set it.")) }
+            return@launch
+        }
+        withContext(Dispatchers.IO) { ensureCatalogs(query.countryCode) }
+        val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode)
+        if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
+        launch { refreshStations(query, epoch) }
+    }
+
+    private suspend fun refreshStations(saved: StationQuery?, epoch: Int) {
+        val fresh = withContext(Dispatchers.IO) {
+            if (saved != null) repo.fetch(saved) else repo.locateAndFetch()
+        }
+        if (epoch != locationEpoch) return
+        val located = fresh?.takeIf(::locatedUsableForDial) ?: fresh
         when {
-            located == null -> _ui.update { it.copy(mode = HomeMode.Empty("Couldn't detect your location.\n\nTap the title to set it.")) }
-            // The dial is built from bundled FCC + stream data using the location's lat/lon, so it
-            // works fully offline (Radio Browser is only a bonus layer) — let showTuned decide.
-            else -> showTuned(located)
+            located != null -> showTuned(located)
+            _ui.value.mode !is HomeMode.Tuned -> _ui.update {
+                it.copy(mode = HomeMode.Empty("Couldn't detect your location.\n\nTap the title to set it."))
+            }
         }
     }
 
-    private fun loadCatalogs() {
-        fccStations = FccStations.parse(readAsset("fcc_fm.csv"))
-        ofcomStations = OfcomStations.parse(readAsset("ofcom_fm.txt"))
-        // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
-        usStreamCatalog = UsStreamCatalog.from(
-            readAsset("radiogarden_streams.txt"),
-            readAsset("triton_streams.txt"),
-            readAsset("npr_streams.txt"),
-            readAsset("audacy_streams.txt"),
-            readAsset("iheart_streams.txt"),
-            readAsset("manual_streams.txt"),
-        )
-        bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt"))
-        // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
-        ukStreamOverrides = StreamOverrides.parse(readAsset("bauer_uk_streams.txt")) +
-            StreamOverrides.parse(readAsset("global_uk_streams.txt")) +
-            StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
-            StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt"))
+    /** US and UK bundles are disjoint; only parse the market we need (the other loads on demand). */
+    private fun ensureCatalogs(countryCode: String?) {
+        when (countryCode?.uppercase()) {
+            "GB" -> if (!loadedUkCatalogs) {
+                ofcomStations = OfcomStations.parse(readAsset("ofcom_fm.txt"))
+                bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt"))
+                // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
+                ukStreamOverrides = StreamOverrides.parse(readAsset("bauer_uk_streams.txt")) +
+                    StreamOverrides.parse(readAsset("global_uk_streams.txt")) +
+                    StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
+                    StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt"))
+                loadedUkCatalogs = true
+            }
+            "US", null -> if (!loadedUsCatalogs) {
+                fccStations = FccStations.parse(readAsset("fcc_fm.csv"))
+                usStreamCatalog = UsStreamCatalog.from(
+                    readAsset("radiogarden_streams.txt"),
+                    readAsset("triton_streams.txt"),
+                    readAsset("npr_streams.txt"),
+                    readAsset("audacy_streams.txt"),
+                    readAsset("iheart_streams.txt"),
+                    readAsset("manual_streams.txt"),
+                )
+                loadedUsCatalogs = true
+            }
+        }
     }
 
     private fun ensurePlayer(): LightAudioPlayer {
@@ -210,10 +253,15 @@ class HomeViewModel(
             buildDial(located, located.countryCode, grid)
         }
         if (map.isEmpty()) {
+            if (_ui.value.mode is HomeMode.Tuned) return
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
             return
         }
-        val initial = map.keys.minOrNull() ?: 0
+        val prior = _ui.value
+        val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
+        val keepChannel = prior.currentChannel.takeIf { samePlace && it in map }
+        val keepDisplay = prior.displayChannel.takeIf { samePlace && it in map }
+        val initial = keepChannel ?: map.keys.minOrNull() ?: 0
         _ui.update {
             it.copy(
                 mode = HomeMode.Tuned(located.label),
@@ -221,9 +269,14 @@ class HomeViewModel(
                 label = located.label,
                 stationByChannel = map,
                 currentChannel = initial,
-                displayChannel = initial,
+                displayChannel = keepDisplay ?: initial,
                 error = null,
             )
+        }
+        // After the dial is committed, warm ExoPlayer on the next loop so first play isn't a hitch.
+        viewModelScope.launch {
+            yield()
+            ensurePlayer()
         }
     }
 
@@ -788,11 +841,18 @@ class HomeViewModel(
 
     fun applyLocation(query: StationQuery) {
         viewModelScope.launch {
+            val epoch = ++locationEpoch
             _ui.update { it.copy(mode = HomeMode.Loading, sheetOpen = false) }
-            withContext(Dispatchers.IO) { repo.saveQuery(query) }
-            val located = withContext(Dispatchers.IO) { repo.fetch(query) }
             stopPlayback()
-            showTuned(located) // builds the FCC dial from lat/lon even if RB came back empty (offline)
+            withContext(Dispatchers.IO) {
+                repo.saveQuery(query)
+                ensureCatalogs(query.countryCode)
+            }
+            val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode)
+            if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
+            val located = withContext(Dispatchers.IO) { repo.fetch(query) }
+            if (epoch != locationEpoch) return@launch
+            showTuned(located)
         }
     }
 
@@ -810,4 +870,10 @@ private data class StartupPrefs(
     val snapToStations: Boolean,
     val verticalDial: Boolean,
     val wheelTunes: Boolean,
+)
+
+private data class BootstrapStart(
+    val prefs: StartupPrefs,
+    val saved: StationQuery?,
+    val seed: LocatedStations?,
 )

@@ -18,10 +18,29 @@ class StationRepository(
     private val client: RadioBrowserClient,
     private val location: LocationSource,
 ) {
+    /** IP-geo only — no Radio Browser round-trip. */
+    suspend fun resolveLocation(): StationQuery? = location.resolve()
+
     /** Online path: IP-geo → Radio Browser. null only if location can't be resolved at all. */
     suspend fun locateAndFetch(): LocatedStations? {
-        val q = location.resolve() ?: return null
+        val q = resolveLocation() ?: return null
         return fetch(q)
+    }
+
+    /**
+     * Offline seed for a returning launch: the user's saved location (preferred) or the last
+     * cached dial. Radio Browser is a bonus layer — the FCC/Ofcom dial only needs coordinates.
+     */
+    suspend fun seedForLaunch(): LaunchSeed {
+        val saved = savedQuery()
+        val cache = cached()
+        val seed = if (saved != null) {
+            val stations = cache?.takeIf { samePlace(saved, it) }?.stations.orEmpty()
+            LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode)
+        } else {
+            cache
+        }
+        return LaunchSeed(saved, seed)
     }
 
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
@@ -146,3 +165,5 @@ class StationRepository(
         private val K_HAPTICS = booleanPreferencesKey("lightfm_haptic_feedback")
     }
 }
+
+data class LaunchSeed(val saved: StationQuery?, val seed: LocatedStations?)
