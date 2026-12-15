@@ -119,6 +119,13 @@ class HomeViewModel(
         // viewModelScope is Main.immediate — yield so createViewModel() can return and LightOS
         // can paint "Tuning in…" instead of sitting on the system Loading splash.
         yield()
+        // Warm ExoPlayer on the next loop, in parallel with catalog IO. Tuning in… is a static
+        // label so Main is idle; waiting until the dial is up would compete with TunerDial layout
+        // and leave first play cold. A second yield keeps this off Main.immediate.
+        launch {
+            yield()
+            ensurePlayer()
+        }
         val start = withContext(Dispatchers.IO) {
             http = HttpClient(OkHttp) {
                 engine {
@@ -272,11 +279,6 @@ class HomeViewModel(
                 displayChannel = keepDisplay ?: initial,
                 error = null,
             )
-        }
-        // After the dial is committed, warm ExoPlayer on the next loop so first play isn't a hitch.
-        viewModelScope.launch {
-            yield()
-            ensurePlayer()
         }
     }
 
