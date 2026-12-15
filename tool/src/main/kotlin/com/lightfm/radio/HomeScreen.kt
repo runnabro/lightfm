@@ -46,21 +46,11 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
     override fun createViewModel(): HomeViewModel =
         HomeViewModel(
             lightContext.dataStore,
-            DefaultLightAudio(sealedActivity),
+            audioFactory = { DefaultLightAudio(sealedActivity) },
             sealedActivity.vibrator,
-            runCatching { lightContext.readAsset("fcc_fm.csv") }.getOrNull(),
-            runCatching { lightContext.readAsset("ofcom_fm.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("iheart_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("npr_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("audacy_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("triton_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("radiogarden_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("manual_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("bauer_uk_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("bbc_uk_streams.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("community_uk_streams.pinned.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("community_uk_streams.generated.txt") }.getOrNull(),
-            runCatching { lightContext.readAsset("global_uk_streams.txt") }.getOrNull(),
+            // Assets are read on Dispatchers.IO inside bootstrap — keep this off the main thread
+            // so LightOS can leave its Loading splash before catalogs/OkHttp/ExoPlayer run.
+            readAsset = { name -> runCatching { lightContext.readAsset(name) }.getOrNull() },
         )
 
     private fun openLocationSearch() =

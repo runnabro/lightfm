@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlin.math.abs
 
 // LP3 hardware dimmer wheel, delivered as Android keycodes (see light-keyboard LightDeviceKeys).
@@ -51,35 +52,18 @@ private const val STATIC_LOOP = 120           // repeats of the ~6s static asset
 private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the local dial
 
 class HomeViewModel(
-    dataStore: DataStore<Preferences>,
-    audio: LightAudio,
+    private val dataStore: DataStore<Preferences>,
+    private val audioFactory: () -> LightAudio,
     vibrator: LightVibrator,
-    private val fccCsv: ByteArray?,
-    private val ofcomTsv: ByteArray?,
-    private val iheartTsv: ByteArray?,
-    private val nprTsv: ByteArray?,
-    private val audacyTsv: ByteArray?,
-    private val tritonTsv: ByteArray?,
-    private val radioGardenTsv: ByteArray?,
-    private val manualTsv: ByteArray?,
-    private val bauerUkTsv: ByteArray?,
-    private val bbcUkTsv: ByteArray?,
-    private val communityUkPinnedTsv: ByteArray?,
-    private val communityUkGeneratedTsv: ByteArray?,
-    private val globalUkTsv: ByteArray?,
+    private val readAsset: (String) -> ByteArray?,
 ) : LightViewModel<Unit>() {
 
-    private val http = HttpClient(OkHttp) {
-        install(ContentNegotiation) { json(LightFmJson) }
-        install(DefaultRequest) { header(HttpHeaders.UserAgent, "LightFM/0.0.1") }
-    }
-    private val client = RadioBrowserClient(http)
-    private val repo = StationRepository(dataStore, client, IpGeoLocationSource(http))
-    // Detached = streaming survives the screen going off / leaving the tool (SDK runs a foreground
-    // MediaSessionService), the supported replacement for the old wake-mode hack.
-    private val player: LightAudioPlayer = audio.newPlayer(
-        LightPlayerSpec(usage = LightAudioUsage.Music, playback = LightAudioPlayback.Detached),
-    )
+    // Built in [bootstrap] after the first frame. createViewModel() used to construct OkHttp,
+    // a detached ExoPlayer, and ~1MB of bundled catalogs on the main thread — LightOS stays on
+    // "Loading…" until that returns, which trips the wait/quit ANR dialog on cold start.
+    private lateinit var http: HttpClient
+    private lateinit var repo: StationRepository
+    private lateinit var player: LightAudioPlayer
 
     private val _ui = MutableStateFlow(HomeUiState())
     val ui: StateFlow<HomeUiState> = _ui.asStateFlow()
@@ -123,49 +107,40 @@ class HomeViewModel(
     }
 
     init {
-        viewModelScope.launch {
-            player.isPlaying.collect { playing ->
-                _ui.update { it.copy(isPlaying = playing, tuning = if (playing) false else it.tuning) }
-                if (playing) {
-                    watchdogJob?.cancel()
-                    _ui.update { it.copy(error = null) }
-                }
-            }
-        }
         bootstrap()
     }
 
     private fun bootstrap() = viewModelScope.launch {
+        // viewModelScope is Main.immediate — yield so createViewModel() can return and LightOS
+        // can paint "Tuning in…" instead of sitting on the system Loading splash.
+        yield()
+        val prefs = withContext(Dispatchers.IO) {
+            http = HttpClient(OkHttp) {
+                install(ContentNegotiation) { json(LightFmJson) }
+                install(DefaultRequest) { header(HttpHeaders.UserAgent, "LightFM/0.0.1") }
+            }
+            val client = RadioBrowserClient(http)
+            repo = StationRepository(dataStore, client, IpGeoLocationSource(http))
+            loadCatalogs()
+            StartupPrefs(
+                hapticFeedback = repo.hapticFeedback(),
+                presets = repo.presets(),
+                snapToStations = repo.snapEnabled(),
+                verticalDial = repo.verticalDial(),
+                wheelTunes = repo.wheelTunes(),
+            )
+        }
         _ui.update {
             it.copy(
                 mode = HomeMode.Loading,
-                presets = repo.presets(),
-                hapticFeedback = repo.hapticFeedback(),
-                snapToStations = repo.snapEnabled(),
-                wheelTunes = repo.wheelTunes(),
-                verticalDial = repo.verticalDial(),
+                presets = prefs.presets,
+                hapticFeedback = prefs.hapticFeedback,
+                snapToStations = prefs.snapToStations,
+                wheelTunes = prefs.wheelTunes,
+                verticalDial = prefs.verticalDial,
             )
         }
         syncDialHapticsEnabled()
-        withContext(Dispatchers.Default) {
-            fccStations = FccStations.parse(fccCsv)
-            ofcomStations = OfcomStations.parse(ofcomTsv)
-            // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
-            usStreamCatalog = UsStreamCatalog.from(
-                radioGardenTsv,
-                tritonTsv,
-                nprTsv,
-                audacyTsv,
-                iheartTsv,
-                manualTsv,
-            )
-            bbcStreamOverrides = StreamOverrides.parse(bbcUkTsv)
-            // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
-            ukStreamOverrides = StreamOverrides.parse(bauerUkTsv) +
-                StreamOverrides.parse(globalUkTsv) +
-                StreamOverrides.parse(communityUkGeneratedTsv) +
-                StreamOverrides.parse(communityUkPinnedTsv)
-        }
         // Prefer a location the user explicitly set; only IP-geo when they never picked one.
         // A live fetch can resolve location but come back with no stations (RB mirror hiccup / slow
         // network). Fall back to the last good cache on empty, not just on a null location.
@@ -182,6 +157,43 @@ class HomeViewModel(
         }
     }
 
+    private fun loadCatalogs() {
+        fccStations = FccStations.parse(readAsset("fcc_fm.csv"))
+        ofcomStations = OfcomStations.parse(readAsset("ofcom_fm.txt"))
+        // US + UK catalogs are separate — many UK brand keys (KISS, MAGIC) collide with US call signs.
+        usStreamCatalog = UsStreamCatalog.from(
+            readAsset("radiogarden_streams.txt"),
+            readAsset("triton_streams.txt"),
+            readAsset("npr_streams.txt"),
+            readAsset("audacy_streams.txt"),
+            readAsset("iheart_streams.txt"),
+            readAsset("manual_streams.txt"),
+        )
+        bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt"))
+        // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
+        ukStreamOverrides = StreamOverrides.parse(readAsset("bauer_uk_streams.txt")) +
+            StreamOverrides.parse(readAsset("global_uk_streams.txt")) +
+            StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
+            StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt"))
+    }
+
+    private fun ensurePlayer(): LightAudioPlayer {
+        if (::player.isInitialized) return player
+        player = audioFactory().newPlayer(
+            LightPlayerSpec(usage = LightAudioUsage.Music, playback = LightAudioPlayback.Detached),
+        )
+        viewModelScope.launch {
+            player.isPlaying.collect { playing ->
+                _ui.update { it.copy(isPlaying = playing, tuning = if (playing) false else it.tuning) }
+                if (playing) {
+                    watchdogJob?.cancel()
+                    _ui.update { it.copy(error = null) }
+                }
+            }
+        }
+        return player
+    }
+
     /** Ofcom/FCC dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
     private fun locatedUsableForDial(located: LocatedStations): Boolean {
         if (located.stations.isNotEmpty()) return true
@@ -192,9 +204,11 @@ class HomeViewModel(
         }
     }
 
-    private fun showTuned(located: LocatedStations) {
+    private suspend fun showTuned(located: LocatedStations) {
         val grid = DialGrid.forCountry(located.countryCode)
-        val map = buildDial(located, located.countryCode, grid)
+        val map = withContext(Dispatchers.Default) {
+            buildDial(located, located.countryCode, grid)
+        }
         if (map.isEmpty()) {
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
             return
@@ -563,6 +577,7 @@ class HomeViewModel(
 
     /** Play the tuned channel, or fully stop the stream (so it doesn't keep streaming when idle). */
     fun togglePlayStop() {
+        if (_ui.value.mode is HomeMode.Loading) return
         if (_ui.value.isPlaying || _ui.value.tuning) {
             stopPlayback()
         } else {
@@ -646,11 +661,12 @@ class HomeViewModel(
     private fun playStation(station: Station) {
         playIntent = true
         _ui.update { it.copy(tuning = true, error = null) }
-        player.setMediaQueue(
+        val playback = ensurePlayer()
+        playback.setMediaQueue(
             listOf(LightAudioItem(LightAudioSource.UrlSource(station.url), LightMediaMetadata(title = station.name))),
             startIndex = 0,
         )
-        player.play()
+        playback.play()
         startWatchdog()
     }
 
@@ -662,14 +678,15 @@ class HomeViewModel(
         val items = List(STATIC_LOOP) {
             LightAudioItem(LightAudioSource.AssetSource("static.bin"), LightMediaMetadata(title = "Static"))
         }
-        player.setMediaQueue(items, startIndex = 0)
-        player.play()
+        val playback = ensurePlayer()
+        playback.setMediaQueue(items, startIndex = 0)
+        playback.play()
     }
 
     private fun stopPlayback() {
         playIntent = false
         watchdogJob?.cancel()
-        player.stop()
+        if (::player.isInitialized) player.stop()
         _ui.update { it.copy(tuning = false, activePresetSlot = null) }
     }
 
@@ -677,7 +694,7 @@ class HomeViewModel(
         watchdogJob?.cancel()
         watchdogJob = viewModelScope.launch {
             delay(STREAM_WATCHDOG_MS)
-            if (!playIntent) return@launch
+            if (!playIntent || !::player.isInitialized) return@launch
             if (player.isPlaying.value) {
                 // Reconcile the UI if playback began before the tuning state was set or its
                 // isPlaying notification was missed while replacing the queue.
@@ -781,8 +798,16 @@ class HomeViewModel(
 
     override fun onCleared() {
         watchdogJob?.cancel()
-        player.release()
-        http.close()
+        if (::player.isInitialized) player.release()
+        if (::http.isInitialized) http.close()
         super.onCleared()
     }
 }
+
+private data class StartupPrefs(
+    val hapticFeedback: Boolean,
+    val presets: List<RadioPreset?>,
+    val snapToStations: Boolean,
+    val verticalDial: Boolean,
+    val wheelTunes: Boolean,
+)
