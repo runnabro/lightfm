@@ -69,7 +69,41 @@ data class LocatedStations(
     val lat: Double? = null,
     val lon: Double? = null,
     val countryCode: String? = null,
+    val state: String? = null,
 )
+
+/** One painted dial channel, persisted so relaunch does not reparse FCC/Ofcom catalogs. */
+@Serializable
+data class DialSlot(
+    val channel: Int,
+    val station: Station,
+)
+
+/** Last fully built dial. Returning launches paint this, then refresh in the background. */
+@Serializable
+data class CachedDial(
+    val countryCode: String? = null,
+    val currentChannel: Int = 0,
+    val label: String,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val slots: List<DialSlot> = emptyList(),
+    val state: String? = null,
+) {
+    fun toChannelMap(): Map<Int, Station> {
+        val map = LinkedHashMap<Int, Station>(slots.size)
+        for (slot in slots) map[slot.channel] = slot.station
+        return map
+    }
+
+    fun toQuery() = StationQuery(
+        countryCode = countryCode,
+        label = label,
+        lat = lat,
+        lon = lon,
+        state = state,
+    )
+}
 
 sealed interface HomeMode {
     data object Loading : HomeMode
