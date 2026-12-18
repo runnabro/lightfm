@@ -1,4 +1,5 @@
 KEXC	https://kexp-mp3-128.streamguys1.com/kexp128.mp3	KEXP Bay Area
+KJMA	https://ssl-2.stream.miriamtech.net/grn/KJMA897FM.mp3	Guadalupe Radio Network
 KPFB	https://streams.kpfa.org:8443/kpfb	KPFB 89.3 Berkeley
 WBMX	https://live.amperwave.net/direct/audacy-wbmxfmmp3-imc	Mix 104.1
 WBZ	https://playerservices.streamtheworld.com/api/livestream-redirect/WBZFM.mp3	98.5 The Sports Hub
