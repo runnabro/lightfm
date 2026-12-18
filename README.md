@@ -19,6 +19,9 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 ## Layout
 
 - `tool/src/main/kotlin/com/lightfm/radio/` — the Kotlin/Compose tool (one screen).
+- `tool/src/test/kotlin/` — JVM unit tests for the region map, HTTPS upgrades, and overlay TSV loader.
+  PRs run them via `.github/workflows/unit-tests.yml` (`cd unit-tests && gradle test`). They do **not**
+  need a light-sdk clone; `:tool:test` inside the SDK still works after `install-into-sdk.sh`.
 - `tool/lighttool.toml` — the tool manifest (`INTERNET` permission + the `detached-audio` capability).
 - `install-into-sdk.sh` — copies LightFM into an SDK clone's `:tool` module. It replaces
   `com/lightfm/radio`, removes the stock `com/thelightphone/sample` screens (duplicate

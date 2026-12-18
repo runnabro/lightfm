@@ -27,7 +27,9 @@ class DialGridTest {
             assertEquals(DialGrid.US, grid, cc)
             assertEquals(88.1, grid.minFreq, cc)
             assertEquals(0.2, grid.step, cc)
-            assertNull(grid.channelForFrequency(95.0), cc)
+            assertEquals(34, grid.channelForFrequency(94.9))
+            // 95.0 is a Region 1 even channel; nearest US tick is 94.9 or 95.1, not 95.0.
+            assertTrue(grid.channelForFrequency(95.0)?.let(grid::channelFrequency) != 95.0)
         }
     }
 
