@@ -138,13 +138,14 @@ class RadioBrowserClient(private val http: HttpClient) {
             } catch (_: Exception) {
             }
         }
-        safeAbsorb { searchPool(cc, state, poolLimit, httpsOnly = false) }
-        // GB/IE (and later extra-query markets) also pull the national pool; US-style state
-        // hits must not be mixed with nationwide results. Empty local pools retry without
-        // state in StationRepository.fetch.
-        if (state != null && extra.isNotEmpty()) {
-            safeAbsorb { searchPool(cc, null, poolLimit, httpsOnly = false) }
+        // HTTPS-first so un-upgradable Icecast cannot consume the whole popularity cap.
+        // Then HTTP for CDNs we can rewrite. Extra-query markets also pull a national pool.
+        suspend fun absorbPool(stateFilter: String?) {
+            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true) }
+            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false) }
         }
+        absorbPool(state)
+        if (state != null && extra.isNotEmpty()) absorbPool(null)
         for (query in extra) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
         }
