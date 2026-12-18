@@ -75,8 +75,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
 
 ## Controls
 
-- **Dial = the real FM band (88.1–107.9).** Every licensed station in range sits at its **true
-  frequency** (from the bundled FCC table) — e.g. 94.9 = Wild 94.9, 106.1 = KMEL, 88.5 = KQED. Big
+- **Dial = the real FM band for that country.** In the US (and CA/MX) that is **88.1–107.9 / 0.2 MHz**;
+  in ITU Region 1 (GB, IE, DE, FR, NL, AU, …) **87.5–108.0 / 0.1 MHz**; in Japan **76.0–95.0 / 0.1 MHz**.
+  Licensed stations sit at their **true frequency** (bundled FCC/Ofcom/2RN tables in US/GB/IE; Radio Browser
+  elsewhere) — e.g. 94.9 = Wild 94.9, 106.1 = KMEL, 88.5 = KQED. Big
   commercial + public/college stations play (● LIVE); a station with no known stream shows its call
   sign and plays **static** ("no stream"); empty frequencies are static too. Stations we can't stream
   are **dimmed** on the dial so the ones that actually play stand out at a glance. Turn the dimmer wheel
@@ -97,7 +99,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
 - **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
-  tap a match or press search to retune that market (UK/Ireland: choose the right city, e.g. **London, England, United Kingdom** or **Dublin, Leinster, Ireland**).
+  tap a match or press search to retune that market. City search is worldwide (the Light Phone geocoder
+  returns an ISO `country_code` that selects the FM grid). ZIP/postcode search remains **US-only**;
+  elsewhere pick a city (e.g. **London, England, United Kingdom**, **Dublin, Leinster, Ireland**,
+  **Berlin, Berlin, Germany**).
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
@@ -191,11 +196,15 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 
 **UK assumptions (explicit):**
 
-- The UI dial is **88.1–107.9 MHz / 0.2 MHz** in the US and other markets. In **GB** and **IE** it switches to **87.5–108.0 MHz / 0.1 MHz** so Band II allocations land on distinct channels; the header shows each station’s **licensed MHz** when known.
+- The UI dial follows a **region map**, not a per-country pack: US/CA/MX (and US territories) stay **88.1–107.9 / 0.2 MHz**; **GB**, **IE**, and every other ISO2 default to ITU Region 1 **87.5–108.0 / 0.1 MHz**; **JP** is **76.0–95.0 / 0.1 MHz**. The header shows each station’s **licensed MHz** when known.
 - One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
 - **BBC** nationals use bundled `bbc_uk_streams.txt` (public HLS/Akamai simulcast URLs); regional BBC and gaps still use Radio Browser.
-- **ZIP/postcode** search remains US-only; UK and Irish users should pick a **city** (e.g. London, England, United Kingdom or Dublin, Leinster, Ireland) from autocomplete.
-- Other countries use **Radio Browser only** (no bundled license table): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance.
+- **ZIP/postcode** search remains US-only; other countries pick a **city** from autocomplete.
+- Other countries use **Radio Browser** on that region grid (no bundled license table unless you add an overlay): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance. HTTP Icecast on known CDNs is upgraded to HTTPS.
+
+### Overlays (optional)
+
+US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq/lat/lon) and `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct FM is enough; do not clone the US/UK/IE catalogs country by country.
 
 ### Ireland (IE)
 

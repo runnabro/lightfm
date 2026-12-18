@@ -1,0 +1,84 @@
+package com.lightfm.radio
+
+/**
+ * Optional per-country overlay on the generic Radio Browser path: a license table (true channels)
+ * plus stream pins. US/GB/IE are the first three overlays; any other ISO2 can drop in
+ * `{cc}_fm.txt` + `{cc}_streams*.txt` without a new dial builder.
+ */
+internal data class MarketOverlay(
+    val bbcStreamOverrides: Map<String, StreamOverride> = emptyMap(),
+    val countryCode: String,
+    val fccStations: List<FccStation> = emptyList(),
+    val licenseStations: List<OfcomStation> = emptyList(),
+    val rteStreamOverrides: Map<String, StreamOverride> = emptyMap(),
+    val streamOverrides: Map<String, StreamOverride> = emptyMap(),
+    val usStreamCatalog: UsStreamCatalog? = null,
+) {
+    val hasLicenseTable: Boolean get() = fccStations.isNotEmpty() || licenseStations.isNotEmpty()
+}
+
+internal object MarketCatalogs {
+
+    /** Countries that ship a bundled transmitter table (offline dial from coords alone). */
+    val BUNDLED_LICENSE_COUNTRIES = setOf("GB", "IE", "US")
+
+    fun hasBundledLicenseTable(countryCode: String?): Boolean {
+        val cc = countryCode?.uppercase()
+        return cc == null || cc in BUNDLED_LICENSE_COUNTRIES
+    }
+
+    fun load(countryCode: String?, readAsset: (String) -> ByteArray?): MarketOverlay {
+        val cc = countryCode?.uppercase() ?: "US"
+        return when (cc) {
+            "GB" -> loadGb(readAsset)
+            "IE" -> loadIe(readAsset)
+            "US" -> loadUs(readAsset)
+            else -> loadGeneric(cc, readAsset)
+        }
+    }
+
+    private fun loadUs(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        countryCode = "US",
+        fccStations = FccStations.parse(readAsset("fcc_fm.csv")),
+        usStreamCatalog = UsStreamCatalog.from(
+            readAsset("radiogarden_streams.txt"),
+            readAsset("triton_streams.txt"),
+            readAsset("npr_streams.txt"),
+            readAsset("audacy_streams.txt"),
+            readAsset("iheart_streams.txt"),
+            readAsset("manual_streams.txt"),
+            readAsset("simulcast_streams.txt"),
+        ),
+    )
+
+    private fun loadGb(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt")),
+        countryCode = "GB",
+        licenseStations = OfcomStations.parse(readAsset("ofcom_fm.txt")),
+        // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
+        streamOverrides = StreamOverrides.parse(readAsset("bauer_uk_streams.txt")) +
+            StreamOverrides.parse(readAsset("global_uk_streams.txt")) +
+            StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
+            StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt")),
+    )
+
+    private fun loadIe(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        countryCode = "IE",
+        licenseStations = OfcomStations.parse(readAsset("ie_fm.txt")),
+        rteStreamOverrides = StreamOverrides.parse(readAsset("rte_ie_streams.txt")),
+        streamOverrides = StreamOverrides.parse(readAsset("ie_streams.generated.txt")) +
+            StreamOverrides.parse(readAsset("ie_streams.pinned.txt")),
+    )
+
+    /** Optional `{cc}_fm.txt` + stream pins — same TSV shapes as Ofcom / IE. */
+    private fun loadGeneric(cc: String, readAsset: (String) -> ByteArray?): MarketOverlay {
+        val prefix = cc.lowercase()
+        return MarketOverlay(
+            countryCode = cc,
+            licenseStations = OfcomStations.parse(readAsset("${prefix}_fm.txt")),
+            streamOverrides = StreamOverrides.parse(readAsset("${prefix}_streams.txt")) +
+                StreamOverrides.parse(readAsset("${prefix}_streams.generated.txt")) +
+                StreamOverrides.parse(readAsset("${prefix}_streams.pinned.txt")),
+        )
+    }
+}

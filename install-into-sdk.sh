@@ -31,6 +31,10 @@ cp "$source_pkg"/*.kt "$sdk/tool/src/main/kotlin/$pkg/"
 cp "$tool_source/lighttool.toml" "$sdk/tool/lighttool.toml"
 mkdir -p "$sdk/tool/src/main/assets"
 cp -R "$source_assets/." "$sdk/tool/src/main/assets/"
+if [[ -d "$tool_source/src/test/kotlin/$pkg" ]]; then
+  mkdir -p "$sdk/tool/src/test/kotlin/$pkg"
+  cp "$tool_source/src/test/kotlin/$pkg"/*.kt "$sdk/tool/src/test/kotlin/$pkg/"
+fi
 
 # The stock SDK's media3 setup omits the HLS module, so any .m3u8 stream (many radio streams are
 # HLS) crashes ExoPlayer with ClassNotFoundException. Add the matching media3-exoplayer-hls

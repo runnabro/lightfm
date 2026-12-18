@@ -1,8 +1,14 @@
 package com.lightfm.radio
 
 /**
- * FM band geometry for the scrollable dial. US (and most markets) use the classic 88.1–107.9 / 0.2 MHz
- * layout; GB and IE use 0.1 MHz allocations on 87.5–108.0.
+ * FM band geometry for the scrollable dial.
+ *
+ * - ITU Region 2 200 kHz markets (US/CA/MX and US territories): 88.1–107.9 / 0.2 MHz
+ * - Japan: 76.0–95.0 / 0.1 MHz
+ * - Everyone else (ITU Region 1 Band II, and most of Region 3): 87.5–108.0 / 0.1 MHz
+ *
+ * Unknown ISO2 codes default to Region 1. [null] (no country yet) stays US so a failed IP-geo
+ * launch does not flip the US home path onto a 0.1 MHz dial.
  */
 data class DialGrid(
     val minFreq: Double,
@@ -21,28 +27,49 @@ data class DialGrid(
 
     val lastChannel: Int get() = channelCount - 1
 
-    /** Major tick labels every 2 MHz (same visual density on US and UK scales). */
+    /** Major tick labels every 2 MHz (same visual density on US and Region 1 scales). */
     fun showMajorLabel(channel: Int): Boolean = channel % majorLabelInterval == 0
 
     private val majorLabelInterval: Int
         get() = (2.0 / step).toInt().coerceAtLeast(1)
 
     companion object {
-        /** US FCC dial: 88.1 → 107.9 MHz, 0.2 MHz steps (100 channels). */
+        /** US FCC / Region 2 200 kHz: 88.1 → 107.9 MHz, 0.2 MHz steps (100 channels). */
         val US = DialGrid(minFreq = 88.1, step = 0.2, channelCount = 100)
 
-        /** UK/Ireland Band II dial: 87.5 → 108.0 MHz, 0.1 MHz steps (206 channels). */
-        val UK = DialGrid(minFreq = 87.5, step = 0.1, channelCount = 206)
+        /** ITU Region 1 Band II: 87.5 → 108.0 MHz, 0.1 MHz steps (206 channels). */
+        val REGION1 = DialGrid(minFreq = 87.5, step = 0.1, channelCount = 206)
 
-        fun forCountry(countryCode: String?): DialGrid =
-            if (usesEuropeanDial(countryCode)) UK else US
+        /** GB/IE historically used [REGION1]; keep the name for Ofcom defaults. */
+        val UK = REGION1
+
+        /** Japan FM: 76.0 → 95.0 MHz, 0.1 MHz steps (191 channels). */
+        val JP = DialGrid(minFreq = 76.0, step = 0.1, channelCount = 191)
+
+        fun forCountry(countryCode: String?): DialGrid {
+            val cc = countryCode?.uppercase() ?: return US
+            if (cc == "JP") return JP
+            if (cc in REGION2_200KHZ) return US
+            return REGION1
+        }
     }
 }
 
-fun usesEuropeanDial(countryCode: String?): Boolean {
-    val cc = countryCode?.uppercase()
-    return cc == "GB" || cc == "IE"
-}
+/**
+ * Americas markets that allocate FM on 200 kHz odd channels (same geometry as the FCC dial).
+ * Most of Latin America is ITU Region 2 geographically but uses 100 kHz — those stay Region 1.
+ */
+private val REGION2_200KHZ = setOf(
+    "AS", // American Samoa
+    "CA",
+    "GU", // Guam
+    "MP", // Northern Mariana Islands
+    "MX",
+    "PR", // Puerto Rico
+    "UM", // US Minor Outlying Islands
+    "US",
+    "VI", // US Virgin Islands
+)
 
 /** Header / dial readout: licensed frequency when known, else the grid label for the channel. */
 fun tunedFrequencyLabel(grid: DialGrid, channel: Int, station: Station?): String {
