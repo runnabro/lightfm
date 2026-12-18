@@ -139,7 +139,12 @@ class RadioBrowserClient(private val http: HttpClient) {
             }
         }
         safeAbsorb { searchPool(cc, state, poolLimit, httpsOnly = false) }
-        if (state != null) safeAbsorb { searchPool(cc, null, poolLimit, httpsOnly = false) }
+        // GB/IE (and later extra-query markets) also pull the national pool; US-style state
+        // hits must not be mixed with nationwide results. Empty local pools retry without
+        // state in StationRepository.fetch.
+        if (state != null && extra.isNotEmpty()) {
+            safeAbsorb { searchPool(cc, null, poolLimit, httpsOnly = false) }
+        }
         for (query in extra) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
         }

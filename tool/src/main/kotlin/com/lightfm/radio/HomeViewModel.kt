@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -85,7 +86,7 @@ class HomeViewModel(
     private val dialHaptics = DialHaptics(vibrator)
     private var lastTouchHapticChannel = -1
     private var touchScrollHapticsArmed = false
-    private val overlays = HashMap<String, MarketOverlay>()
+    private val overlays = ConcurrentHashMap<String, MarketOverlay>()
     /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
     private var locationEpoch = 0
     private var lastCountryCode: String? = null
@@ -227,9 +228,9 @@ class HomeViewModel(
     private fun overlayKey(countryCode: String?): String = countryCode?.uppercase() ?: "US"
 
     private fun ensureCatalogs(countryCode: String?) {
-        val key = overlayKey(countryCode)
-        if (key in overlays) return
-        overlays[key] = MarketCatalogs.load(countryCode, readAsset)
+        overlays.computeIfAbsent(overlayKey(countryCode)) {
+            MarketCatalogs.load(countryCode, readAsset)
+        }
     }
 
     private fun overlay(countryCode: String?): MarketOverlay =

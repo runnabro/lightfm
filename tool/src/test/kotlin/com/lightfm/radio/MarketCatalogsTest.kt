@@ -37,6 +37,25 @@ class MarketCatalogsTest {
     }
 
     @Test
+    fun genericOverlayKeysKeepNonLatinLetters() {
+        val radio = StreamOverrides.matchKey("Радио Рекорд")
+        val russkoe = StreamOverrides.matchKey("Русское Радио")
+        assertTrue(radio.isNotEmpty())
+        assertTrue(russkoe.isNotEmpty())
+        assertTrue(radio != russkoe)
+        val assets = mapOf(
+            "ru_streams.pinned.txt" to (
+                "Радио Рекорд\thttps://radio-record.ru/live\tRecord\n" +
+                    "Русское Радио\thttps://rusradio.ru/live\tRusskoe\n"
+                ).toByteArray(),
+        )
+        val ov = MarketCatalogs.load("RU") { assets[it] }
+        assertEquals(2, ov.streamOverrides.size)
+        assertEquals("https://radio-record.ru/live", ov.streamOverrides[radio]?.url)
+        assertEquals("https://rusradio.ru/live", ov.streamOverrides[russkoe]?.url)
+    }
+
+    @Test
     fun missingGenericAssetsYieldEmptyOverlay() {
         val ov = MarketCatalogs.load("NL") { null }
         assertFalse(ov.hasLicenseTable)
