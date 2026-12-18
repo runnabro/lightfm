@@ -343,6 +343,7 @@ WIKI_FREQ_RE = re.compile(
 WIKI_BRAND_RE = re.compile(r"\|\s*branding(\d+)?\s*=\s*([^\n]+)", re.I)
 WIKI_FORMAT_RE = re.compile(r"\|\s*format(\d+)?\s*=\s*([^\n]+)", re.I)
 WIKI_BR_RE = re.compile(r"<br\s*/?>", re.I)
+WIKI_LINK_RE = re.compile(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]")
 # Own programming at times (Berkeley City Council); do not copy KPFA's mount.
 SKIP_STREAM_COPY_CALLS = frozenset({"KPFB"})
 
@@ -397,7 +398,8 @@ def fetch_pages_wikitext(titles: list[str]) -> dict[str, str]:
 
 def infobox_brand_tokens(raw: str) -> list[str]:
     """Split HTML/wikitext branding so 'Joy FM<br />Joy Worship' is two brands."""
-    b = WIKI_BR_RE.sub("|", raw)
+    b = WIKI_LINK_RE.sub(r"\1", raw)
+    b = WIKI_BR_RE.sub("|", b)
     b = re.sub(r"<[^>]+>", " ", b)
     parts = re.split(r"\{\{ubl\|", b, flags=re.I)
     chunks: list[str] = []
