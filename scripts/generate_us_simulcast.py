@@ -430,17 +430,16 @@ def dual_infobox_boosters(
             brands.extend(infobox_brand_tokens(raw))
         unique_brands = {re.sub(r"[^a-z0-9]+", "", b) for b in brands if b}
         unique_brands.discard("")
-        format_fields: dict[str, str] = {}
-        for n, raw in WIKI_FORMAT_RE.findall(text):
-            blob = re.sub(r"[^a-z0-9]+", "", "".join(infobox_brand_tokens(raw)))
-            if blob:
-                format_fields[n or "0"] = blob
-        unique_formats = set(format_fields.values())
+        format_tokens: list[str] = []
+        for _n, raw in WIKI_FORMAT_RE.findall(text):
+            format_tokens.extend(infobox_brand_tokens(raw))
+        unique_formats = {re.sub(r"[^a-z0-9]+", "", b) for b in format_tokens if b}
+        unique_formats.discard("")
         # Dual infobox is also used for different-format sisters (Joy FM vs Joy Worship).
         if len(unique_brands) > 1:
             continue
         if len(unique_brands) != 1:
-            # No brand: only copy when the infobox lists one shared format.
+            # No brand: only copy when the infobox lists one shared format token.
             if len(unique_formats) != 1:
                 continue
         if len(names) < 2:
@@ -600,8 +599,15 @@ def main() -> None:
     )
     extra_skip_cov += c
     extra_skip_fcc += n
+    relevant_wiki = fetch_wikitext("Relevant_Radio")
+    relevant_owned = re.split(
+        r"Stations owned by another company|Affiliate Stations",
+        relevant_wiki,
+        maxsplit=1,
+        flags=re.I,
+    )[0]
     relevant_n, c, n = add_network(
-        rows=parse_wiki_network_rows(fetch_wikitext("Relevant_Radio")),
+        rows=parse_wiki_network_rows(relevant_owned),
         fcc_by_call=fcc_by_call,
         covered=covered,
         out=out,
@@ -656,6 +662,8 @@ def main() -> None:
         "KFRB": "Family Radio Bakersfield 91.3",
         "KFNO": "Family Radio Fresno 90.3",
         "KPFB": "must NOT copy KPFA (own stream; council coverage)",
+        "KBVM": "must NOT be Relevant national (Mater Dei mix)",
+        "KMME": "must NOT be Relevant national (Mater Dei mix)",
     }
     print("spot checks:")
     for c, label in sf.items():

@@ -78,14 +78,11 @@ KBNV	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KBPW	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KBQC	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KBUZ	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
-KBVM	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KCAI	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KCFN	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 KCGR	https://streaming.live365.com/a71179_2	Bott Radio Network
 KCIV	https://streaming.live365.com/a71179_2	Bott Radio Network
-KCJP	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KCRL	https://streaming.live365.com/a71179_2	Bott Radio Network
-KCRM	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KCVC	https://streaming.live365.com/a71179_2	Bott Radio Network
 KCVG	https://streaming.live365.com/a71179_2	Bott Radio Network
 KCVN	https://streaming.live365.com/a71179_2	Bott Radio Network
@@ -98,7 +95,6 @@ KDJK	https://playerservices.streamtheworld.com/api/livestream-redirect/KHKKFMAAC
 KDKL	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KDLE	https://playerservices.streamtheworld.com/api/livestream-redirect/KDLDFM.mp3	Viva 103.1
 KDLI	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
-KDUA	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KDVI	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 KECV	https://streaming.live365.com/a71179_2	Bott Radio Network
 KEEA	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
@@ -268,8 +264,6 @@ KMLL	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 KMLR	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KMLT	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KMLV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
-KMME	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
-KMMK	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KMRL	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KMSL	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KMVS	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
@@ -279,7 +273,6 @@ KNBQ	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KNCV	https://streaming.live365.com/a71179_2	Bott Radio Network
 KNDL	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KNDW	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
-KNEH	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KNKL	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KNLF	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KNLL	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
@@ -334,7 +327,6 @@ KTAA	https://streaming.live365.com/a71179_2	Bott Radio Network
 KTDA	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KTFC	https://streaming.live365.com/a71179_2	Bott Radio Network
 KTFG	https://streaming.live365.com/a71179_2	Bott Radio Network
-KTJT	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KTKL	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KTLI	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 KTLW	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
@@ -374,12 +366,10 @@ KWVI	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 KXFR	https://ais-sa3.cdnstream1.com/2638_64.aac	Family Radio
 KXGM	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KXLV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
-KXPM	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KXRI	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KXRT	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KXXQ	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KYAI	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
-KYAR	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 KYDA	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KYDO	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KYIX	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
@@ -479,7 +469,6 @@ WCLR	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WCRR	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WCSO	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 WCVJ	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
-WDCR	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WDKL	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WDKV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WDLL	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
@@ -531,7 +520,6 @@ WJKV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WJLR	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WJLV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WJNG	https://ice41.securenetsystems.net/WMKX	Wmkx Mega rock 105.5
-WJPP	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WJZB	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 WKBP	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WKCC	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
@@ -608,7 +596,6 @@ WLMW	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 WLOQ	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WLRB	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WLRJ	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
-WLRU	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WLRX	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WLSF	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WLTE	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
@@ -677,9 +664,7 @@ WQST	https://mediaserver3.afa.net:8443/music.mp3	AFR Hybrid
 WQVI	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 WRAE	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 WRCM	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
-WRDF	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WRDI	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
-WRGW	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WRIH	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 WRKV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WROZ	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
@@ -715,7 +700,6 @@ WWLT	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WWLV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WWWT	https://playerservices.streamtheworld.com/api/livestream-redirect/WTOPFMAAC.aac	WTOP FM
 WXBE	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
-WXDM	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio
 WXKV	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WXKY	https://maestro.emfcdn.com/stream_for/k-love/iheart/aac	K-LOVE
 WXRA	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1

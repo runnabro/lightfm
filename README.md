@@ -125,14 +125,15 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
    stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
    still override everything.
-2d. **Simulcasts — `simulcast_streams.txt`** (~744 net-new). K-Love / Air1 / Family Radio / AFR
-   (Talk vs Hybrid) / Relevant Radio / Bott full-power FM call signs (Wikipedia station lists,
+2d. **Simulcasts — `simulcast_streams.txt`**. K-Love / Air1 / Family Radio / AFR
+   (Talk vs Hybrid) / Relevant Radio (owned-and-operated rows only — affiliates like Mater Dei
+   mix other nets) / Bott full-power FM call signs (Wikipedia station lists,
    matched to the FCC table) share each network's public HTTPS mount; commercial **sisters** copy
    a stream we already have when a catalog title names two FM frequencies that include the parent
    (Que Buena 98.9/99.1 → `KSQL`, Latino Mix 105.7/100.7 → `KVVZ`) and Wikipedia describes that
    sister as the same brand — so we do not park iHeart "The Eagle" on a same-channel LPFM;
    **boosters** copy when Wikipedia lists both calls on one dual-station infobox with exactly
-   one shared brand (HTML line breaks count as separate brands) or one shared format, or a
+   one shared brand (HTML line breaks count as separate brands) or one shared format token, or a
    last-letter sibling redirects there. Stations with their own programming (`KPFB` 89.3
    Berkeley City Council) stay on a manual pin, not a parent copy.
    Only calls missing from the other US catalogs are written. AM-only and translator rows are
