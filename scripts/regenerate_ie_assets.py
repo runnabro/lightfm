@@ -30,6 +30,7 @@ PINNED = ASSETS / "ie_streams.pinned.txt"
 GENERATED = ASSETS / "ie_streams.generated.txt"
 COVERAGE_AUDIT = ROOT / "scripts" / "ie_coverage.txt"
 FM_MIN, FM_MAX = 87.5, 108.0
+UNPLAYABLE_STREAM = re.compile(r"\.(pls|m3u|mpd|ism|isml)(\?.*)?$", re.I)
 
 
 def normalize_key(name: str) -> str:
@@ -364,6 +365,8 @@ def pick_https(row: dict) -> str | None:
             u = u.split("?", 1)[0]
         elif "?_=" in u:
             u = u.split("?", 1)[0]
+        if UNPLAYABLE_STREAM.search(u):
+            continue
         return u
     return None
 

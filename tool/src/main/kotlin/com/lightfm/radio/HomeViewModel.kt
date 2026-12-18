@@ -611,19 +611,8 @@ class HomeViewModel(
     }
 
     private fun matchRteNational(licensee: String, rb: List<Station>): Station? {
-        val key = StreamOverrides.matchKey(licensee)
-        val want = when {
-            key.contains("2FM") || key == "RTE2FM" -> "2FM"
-            key.contains("LYRIC") -> "LYRIC"
-            key.contains("GAELTACHTA") || key.contains("RNAG") -> "GAELTACHTA"
-            key.contains("RTERADIO1") || key.contains("RADIO1") -> "RADIO1"
-            else -> return null
-        }
-        if (!key.startsWith("RTE") && want == "RADIO1") return null
-        return rb.firstOrNull { candidate ->
-            val k = StreamOverrides.matchKey(candidate.name)
-            k.contains(want) && (k.contains("RTE") || k.contains(want))
-        }
+        val want = rteBundleKey(StreamOverrides.matchKey(licensee)) ?: return null
+        return rb.firstOrNull { rteBundleKey(StreamOverrides.matchKey(it.name)) == want }
     }
 
     private fun isBbcVariantNoise(key: String): Boolean =
@@ -791,7 +780,7 @@ class HomeViewModel(
     }
 
     private fun rteBundleKey(key: String): String? {
-        if (!key.contains("RTE") && !key.contains("LYRIC") && !key.contains("GAELTACHTA")) return null
+        if (!key.contains("RTE") && !key.contains("RAIDIONAGAELTACHTA") && !key.contains("RNAG")) return null
         return when {
             key.contains("2FM") -> "RTE2FM"
             key.contains("LYRIC") -> "RTELYRICFM"

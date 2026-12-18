@@ -103,6 +103,18 @@ data class CachedDial(
         lon = lon,
         state = state,
     )
+
+    /** False when slot indices were painted on a different band (e.g. IE on the US 0.2 MHz grid). */
+    fun slotsMatchGrid(grid: DialGrid): Boolean {
+        if (currentChannel !in 0..grid.lastChannel) return false
+        for (slot in slots) {
+            if (slot.channel !in 0..grid.lastChannel) return false
+            val freq = slot.station.frequency ?: continue
+            val expected = grid.channelForFrequency(freq) ?: return false
+            if (expected != slot.channel) return false
+        }
+        return true
+    }
 }
 
 sealed interface HomeMode {
