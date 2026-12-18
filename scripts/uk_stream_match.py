@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import defaultdict
 
 FM_FREQ_RE = re.compile(r"(?<!\d)(8[7-9]|9\d|10[0-7])\.(\d)(?!\d)")
@@ -23,7 +24,9 @@ UK_PREFIXES = (
 
 
 def normalize_key(name: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", name.upper())
+    folded = unicodedata.normalize("NFD", name.upper())
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^A-Z0-9]", "", folded)
 
 
 def strip_ofcom_suffix(raw: str) -> str:

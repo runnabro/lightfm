@@ -1,0 +1,56 @@
+Ireland stream coverage audit
+unique_services: 53
+pinned: 20
+generated: 15
+matched_this_run: 15
+rb_no_https_match: 14
+still_no_stream: 14
+
+## matched
+C103
+Clare FM
+East Coast FM
+Flirt FM
+Highland Radio
+Kfm
+LMFM
+MidWest Radio
+Midlands 103
+Near FM
+Ocean FM
+Phoenix FM
+Radio Kerry
+South East Radio
+Tipp FM
+
+## no HTTPS RB match
+Athlone Community Radio
+Community Radio Kilkenny City
+Community Radio Youghal
+Connemara Community Radio
+Dublin City FM
+Dublin South FM
+Dundalk FM
+KCLR 96FM
+Life FM
+Liffey Sound FM
+Raidió na Life
+Shannonside FM
+Spirit Radio
+West Limerick 102
+
+## remaining gap
+Athlone Community Radio
+Community Radio Kilkenny City
+Community Radio Youghal
+Connemara Community Radio
+Dublin City FM
+Dublin South FM
+Dundalk FM
+KCLR 96FM
+Life FM
+Liffey Sound FM
+Raidió na Life
+Shannonside FM
+Spirit Radio
+West Limerick 102

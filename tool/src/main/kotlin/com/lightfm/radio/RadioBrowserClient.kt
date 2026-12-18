@@ -48,9 +48,12 @@ private fun parseFrequency(name: String): Double? {
 
 /** BBC/Akamai HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
 private val HTTP_UPGRADE_SUFFIXES = listOf(
-    "bbci.co.uk",
-    "bbcmedia.co.uk",
     "akamaized.net",
+    "audioxi.com",
+    "bbcmedia.co.uk",
+    "bbci.co.uk",
+    "rte.ie",
+    "sharp-stream.com",
 )
 
 internal fun normalizeStreamUrl(raw: String): String? {
@@ -108,6 +111,9 @@ class RadioBrowserClient(private val http: HttpClient) {
         if (countryCode.equals("GB", ignoreCase = true)) {
             return stationsGb(state, userLat, userLon)
         }
+        if (countryCode.equals("IE", ignoreCase = true)) {
+            return stationsIe(state, userLat, userLon)
+        }
         val pool = searchPool(countryCode, state, limit, httpsOnly = true)
             .mapNotNull { it.toStationOrNull() }
         return localFirst(pool, userLat, userLon).take(DIAL_CAP)
@@ -132,6 +138,31 @@ class RadioBrowserClient(private val http: HttpClient) {
         safeAbsorb { searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false) }
         if (state != null) safeAbsorb { searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false) }
         for (query in BBC_NATIONAL_QUERIES + GB_COMMUNITY_QUERIES) {
+            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
+        }
+        val pool = merged.values.mapNotNull { it.toStationOrNull() }
+        return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
+    }
+
+    /** IE pool: include HTTP RTÉ Icecast (upgraded to HTTPS) and national service lookups. */
+    private suspend fun stationsIe(state: String?, userLat: Double?, userLon: Double?): List<Station> {
+        val merged = LinkedHashMap<String, StationDto>()
+        fun absorb(batch: List<StationDto>) {
+            for (s in batch) {
+                if (s.stationuuid.isNotBlank()) merged.putIfAbsent(s.stationuuid, s)
+            }
+        }
+        suspend fun safeAbsorb(fetch: suspend () -> List<StationDto>) {
+            try {
+                absorb(fetch())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+        safeAbsorb { searchPool("IE", state, GB_POOL_LIMIT, httpsOnly = false) }
+        if (state != null) safeAbsorb { searchPool("IE", null, GB_POOL_LIMIT, httpsOnly = false) }
+        for (query in IE_NATIONAL_QUERIES) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
         }
         val pool = merged.values.mapNotNull { it.toStationOrNull() }
@@ -206,6 +237,19 @@ class RadioBrowserClient(private val http: HttpClient) {
         /** Community / independent — often missing from the popularity-ordered GB pool. */
         private val GB_COMMUNITY_QUERIES = listOf(
             "Resonance FM",
+        )
+
+        private val IE_NATIONAL_QUERIES = listOf(
+            "RTÉ Radio 1",
+            "RTE Radio 1",
+            "RTÉ 2FM",
+            "RTE 2FM",
+            "lyric fm",
+            "Raidió na Gaeltachta",
+            "Today FM",
+            "Newstalk",
+            "SPIN 1038",
+            "SPIN South West",
         )
     }
 }

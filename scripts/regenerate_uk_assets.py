@@ -50,7 +50,10 @@ COVERAGE_AUDIT = ROOT / "scripts" / "uk_community_coverage.txt"
 
 
 def normalize_key(name: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "", name.upper())
+    import unicodedata
+    folded = unicodedata.normalize("NFD", name.upper())
+    folded = "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^A-Z0-9]", "", folded)
 
 
 def fetch_json(url: str, timeout: float = 60) -> object:

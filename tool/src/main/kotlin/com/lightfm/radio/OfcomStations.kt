@@ -1,11 +1,11 @@
 package com.lightfm.radio
 
-/** A licensed UK FM transmitter from the bundled Ofcom TxParams extract. */
+/** A licensed FM transmitter from a bundled name/freq/lat/lon table (Ofcom or Ireland). */
 data class OfcomStation(val name: String, val frequency: Double, val lat: Double, val lon: Double)
 
 object OfcomStations {
 
-    /** Parse bundled `ofcom_fm.txt` (station, freq, lat, lon — tab-separated). */
+    /** Parse bundled `ofcom_fm.txt` / `ie_fm.txt` (station, freq, lat, lon — tab-separated). */
     fun parse(bytes: ByteArray?): List<OfcomStation> {
         if (bytes == null) return emptyList()
         val text = String(bytes, Charsets.UTF_8)

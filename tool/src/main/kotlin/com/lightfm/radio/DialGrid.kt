@@ -2,7 +2,7 @@ package com.lightfm.radio
 
 /**
  * FM band geometry for the scrollable dial. US (and most markets) use the classic 88.1–107.9 / 0.2 MHz
- * layout; GB uses Ofcom's 0.1 MHz allocations on 87.5–108.0.
+ * layout; GB and IE use 0.1 MHz allocations on 87.5–108.0.
  */
 data class DialGrid(
     val minFreq: Double,
@@ -31,12 +31,17 @@ data class DialGrid(
         /** US FCC dial: 88.1 → 107.9 MHz, 0.2 MHz steps (100 channels). */
         val US = DialGrid(minFreq = 88.1, step = 0.2, channelCount = 100)
 
-        /** UK Ofcom dial: 87.5 → 108.0 MHz, 0.1 MHz steps (206 channels). */
+        /** UK/Ireland Band II dial: 87.5 → 108.0 MHz, 0.1 MHz steps (206 channels). */
         val UK = DialGrid(minFreq = 87.5, step = 0.1, channelCount = 206)
 
         fun forCountry(countryCode: String?): DialGrid =
-            if (countryCode.equals("GB", ignoreCase = true)) UK else US
+            if (usesEuropeanDial(countryCode)) UK else US
     }
+}
+
+fun usesEuropeanDial(countryCode: String?): Boolean {
+    val cc = countryCode?.uppercase()
+    return cc == "GB" || cc == "IE"
 }
 
 /** Header / dial readout: licensed frequency when known, else the grid label for the channel. */

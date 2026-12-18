@@ -97,7 +97,7 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   LightOS (screen brightness) instead of tuning (the wheel *press* still plays/stops); plus *Set
   location* (shows your current city).
 - **Tap the title (location)** → embedded SDK keyboard with **live city/ZIP autocomplete**;
-  tap a match or press search to retune that market (UK: choose the right city, e.g. **London, England, United Kingdom**).
+  tap a match or press search to retune that market (UK/Ireland: choose the right city, e.g. **London, England, United Kingdom** or **Dublin, Leinster, Ireland**).
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
@@ -168,11 +168,27 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 
 **UK assumptions (explicit):**
 
-- The UI dial is **88.1–107.9 MHz / 0.2 MHz** in the US and other markets. In **GB** it switches to **87.5–108.0 MHz / 0.1 MHz** so Ofcom allocations land on distinct channels; the header shows each station’s **licensed MHz** when known.
+- The UI dial is **88.1–107.9 MHz / 0.2 MHz** in the US and other markets. In **GB** and **IE** it switches to **87.5–108.0 MHz / 0.1 MHz** so Band II allocations land on distinct channels; the header shows each station’s **licensed MHz** when known.
 - One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
 - **BBC** nationals use bundled `bbc_uk_streams.txt` (public HLS/Akamai simulcast URLs); regional BBC and gaps still use Radio Browser.
-- **ZIP/postcode** search remains US-only; UK users should pick a **city** (e.g. London, England, United Kingdom) from autocomplete.
+- **ZIP/postcode** search remains US-only; UK and Irish users should pick a **city** (e.g. London, England, United Kingdom or Dublin, Leinster, Ireland) from autocomplete.
 - Other countries use **Radio Browser only** (no bundled license table): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance.
+
+### Ireland (IE)
+
+LightFM treats **IE** as a full market alongside the US and UK:
+
+1. **Dial — 2RN / licensed FM** (`ie_fm.txt`). National RTÉ frequencies from [2RN’s FM table](https://2rn.ie/wp-content/uploads/2023/11/2RN_FM_table_Nov_2023_web.pdf) plus Dublin locals and independents at transmitter or city coordinates. Same 90 km nearest-transmitter logic as Ofcom/FCC.
+2. **Streams — `rte_ie_streams.txt`** (RTÉ’s published HTTPS manifests), **`ie_streams.pinned.txt`** (Bauer/audioxi, Onic, and other hand-checked HTTPS), and **`ie_streams.generated.txt`** (Radio Browser fills for local brands).
+3. **Radio Browser** (`countrycode=IE`) fills community stations and gaps. HTTP `icecast.rte.ie` / `audioxi.com` URLs are upgraded to HTTPS like BBC.
+
+Regenerate Ireland bundles:
+
+```sh
+python3 scripts/regenerate_ie_assets.py
+```
+
+Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie_coverage.txt` for remaining offline services.
 
 ## Notes / gotchas
 

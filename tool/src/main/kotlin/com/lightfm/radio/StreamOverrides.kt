@@ -1,5 +1,7 @@
 package com.lightfm.radio
 
+import java.text.Normalizer
+
 /** A known public stream (brand name + HTTPS URL) for a call sign, from the bundled override map. */
 data class StreamOverride(val url: String, val name: String)
 
@@ -11,12 +13,15 @@ data class StreamOverride(val url: String, val name: String)
 object StreamOverrides {
 
     private val AM_SUFFIX = Regex("""\s*\(AM\)\s*$""", RegexOption.IGNORE_CASE)
+    private val COMBINING = Regex("\\p{M}+")
     private val FM_SUFFIX = Regex("""\s*\(FM\)\s*$""", RegexOption.IGNORE_CASE)
     private val NON_ALNUM = Regex("[^A-Z0-9]")
 
-    /** Keys for UK brand names and US call signs: strip non-alphanumerics, uppercase. */
-    fun streamKey(raw: String): String =
-        raw.uppercase().replace(NON_ALNUM, "")
+    /** Keys for UK/IE brand names and US call signs: strip accents and non-alphanumerics, uppercase. */
+    fun streamKey(raw: String): String {
+        val folded = Normalizer.normalize(raw.uppercase(), Normalizer.Form.NFD).replace(COMBINING, "")
+        return folded.replace(NON_ALNUM, "")
+    }
 
     /** Like [streamKey] but strips Ofcom-style suffixes before matching Radio Browser titles. */
     fun matchKey(raw: String): String {
