@@ -87,11 +87,15 @@ class HomeViewModel(
     private var touchScrollHapticsArmed = false
     private var fccStations: List<FccStation> = emptyList()
     private var ofcomStations: List<OfcomStation> = emptyList()
+    private var ieStations: List<OfcomStation> = emptyList()
     private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
     private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
     private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var rteStreamOverrides: Map<String, StreamOverride> = emptyMap()
+    private var ieStreamOverrides: Map<String, StreamOverride> = emptyMap()
     private var loadedUsCatalogs = false
     private var loadedUkCatalogs = false
+    private var loadedIeCatalogs = false
     /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
     private var locationEpoch = 0
     private var lastCountryCode: String? = null
@@ -229,7 +233,7 @@ class HomeViewModel(
         }
     }
 
-    /** US and UK bundles are disjoint; only parse the market we need (the other loads on demand). */
+    /** US / UK / IE bundles are disjoint; only parse the market we need (the others load on demand). */
     private fun ensureCatalogs(countryCode: String?) {
         when (countryCode?.uppercase()) {
             "GB" -> if (!loadedUkCatalogs) {
@@ -241,6 +245,13 @@ class HomeViewModel(
                     StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
                     StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt"))
                 loadedUkCatalogs = true
+            }
+            "IE" -> if (!loadedIeCatalogs) {
+                ieStations = OfcomStations.parse(readAsset("ie_fm.txt"))
+                rteStreamOverrides = StreamOverrides.parse(readAsset("rte_ie_streams.txt"))
+                ieStreamOverrides = StreamOverrides.parse(readAsset("ie_streams.generated.txt")) +
+                    StreamOverrides.parse(readAsset("ie_streams.pinned.txt"))
+                loadedIeCatalogs = true
             }
             "US", null -> if (!loadedUsCatalogs) {
                 fccStations = FccStations.parse(readAsset("fcc_fm.csv"))
@@ -280,7 +291,7 @@ class HomeViewModel(
         if (located.stations.isNotEmpty()) return true
         if (located.lat == null || located.lon == null) return false
         return when (located.countryCode?.uppercase()) {
-            "GB", "US", null -> true
+            "GB", "IE", "US", null -> true
             else -> false
         }
     }
@@ -412,6 +423,7 @@ class HomeViewModel(
     private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> =
         when (countryCode?.uppercase()) {
             "GB" -> buildDialUk(located, grid)
+            "IE" -> buildDialIe(located, grid)
             "US", null -> buildDialUs(located, grid)
             else -> buildDialInternational(located, grid)
         }
@@ -448,6 +460,25 @@ class HomeViewModel(
         if (lat != null && lon != null && ofcomStations.isNotEmpty()) {
             for ((ch, t) in OfcomStations.near(ofcomStations, lat, lon, FCC_RADIUS_KM, grid)) {
                 val ov = ukStreamOverride(t.name, t.frequency)
+                val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
+                dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
+            }
+        }
+        fillRbByFrequency(dial, rb, grid)
+        attachRbStreamsToLicensees(dial, rb, grid)
+        if (dial.isEmpty()) return buildDialInternational(located, grid)
+        return dial
+    }
+
+    // Ireland: 2RN/CnaM-style transmitter table + RTÉ/Bauer bundles + Radio Browser.
+    private fun buildDialIe(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
+        val dial = LinkedHashMap<Int, Station>()
+        val rb = located.stations
+        val lat = located.lat
+        val lon = located.lon
+        if (lat != null && lon != null && ieStations.isNotEmpty()) {
+            for ((ch, t) in OfcomStations.near(ieStations, lat, lon, FCC_RADIUS_KM, grid)) {
+                val ov = ieStreamOverride(t.name)
                 val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
                 dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
             }
@@ -526,6 +557,7 @@ class HomeViewModel(
             StreamOverrides.matchKey(it.name) == c && usRbOkForFmDial(c, frequencyMHz, it)
         }?.let { return it }
         matchBbcNational(raw, rb)?.let { return it }
+        matchRteNational(raw, rb)?.let { return it }
         rbTokens.firstOrNull {
             isLikelyUsCallSign(c) && c in it.second && usRbOkForFmDial(c, frequencyMHz, it.first)
         }?.first?.let { return it }
@@ -579,6 +611,11 @@ class HomeViewModel(
         return null
     }
 
+    private fun matchRteNational(licensee: String, rb: List<Station>): Station? {
+        val want = rteBundleKey(StreamOverrides.matchKey(licensee)) ?: return null
+        return rb.firstOrNull { rteBundleKey(StreamOverrides.matchKey(it.name)) == want }
+    }
+
     private fun isBbcVariantNoise(key: String): Boolean =
         listOf("DANCE", "ANTHEM", "NEWS", "HD").any { key.contains(it) }
 
@@ -593,6 +630,12 @@ class HomeViewModel(
             val an = Regex("""\d""").find(a)?.value
             val bn = Regex("""\d""").find(b)?.value
             if (an != null && an == bn) return 80
+        }
+        if (a.startsWith("RTE") && b.contains("RTE")) {
+            if (a.contains("2FM") && b.contains("2FM")) return 80
+            if (a.contains("LYRIC") && b.contains("LYRIC")) return 80
+            if (a.contains("GAELTACHTA") && b.contains("GAELTACHTA")) return 80
+            if (a.contains("RADIO1") && b.contains("RADIO1")) return 80
         }
         if (a.length >= 6 && (b.contains(a) || a.contains(b))) return 40
         return 0
@@ -624,7 +667,8 @@ class HomeViewModel(
     private fun attachRbStreamsToLicensees(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
         for ((ch, existing) in dial.toList()) {
             if (existing.hasStream) continue
-            if (bbcBundleKey(StreamOverrides.matchKey(existing.name)) != null) continue
+            val existingKey = StreamOverrides.matchKey(existing.name)
+            if (bbcBundleKey(existingKey) != null || rteBundleKey(existingKey) != null) continue
             matchRbForLicensee(existing.name, ch, rb, grid)?.takeIf { it.hasStream }?.let {
                 dial[ch] = mergeRbStream(existing, it)
             }
@@ -687,6 +731,64 @@ class HomeViewModel(
             if (key.startsWith(prefix)) ukStreamOverrides[prefix]?.let { return it }
         }
         return null
+    }
+
+    private fun ieStreamOverride(stationName: String): StreamOverride? {
+        val key = StreamOverrides.matchKey(stationName)
+        rteBundleKey(key)?.let { rteStreamOverrides[it] }?.let { return it }
+        ieStreamOverrides[key]?.let { return it }
+        val alias = when {
+            key.contains("SPINSOUTHWEST") || key.contains("SPINSW") -> "SPINSOUTHWEST"
+            key.contains("SPIN") -> "SPIN1038"
+            key.contains("CLASSICHITS") || key == "4FM" -> "CLASSICHITS"
+            key.contains("NEWSTALK") -> "NEWSTALK"
+            key.contains("TODAYFM") || key == "TODAY" -> "TODAYFM"
+            key.contains("BEAT") -> "BEAT102103"
+            key.contains("IRADIO") -> "IRADIO"
+            key.contains("GALWAYBAY") -> "GALWAYBAYFM"
+            key.contains("SUNSHINE") -> "SUNSHINE1068"
+            key.contains("FM104") -> "FM104"
+            key.contains("Q102") -> "Q102"
+            key.contains("98FM") || key.contains("DUBLINS98") -> "98FM"
+            key.contains("RADIONOVA") || key == "NOVA" -> "RADIONOVA"
+            key.contains("LIVE95") -> "LIVE95"
+            key.contains("NORTHERNSOUND") -> "NORTHERNSOUND"
+            key.contains("REDFM") || (key.contains("RED") && key.contains("CORK")) -> "REDFM"
+            key.contains("CORK") && key.contains("96") -> "CORKS96FM"
+            key.contains("UCC") -> "UCC983FM"
+            key.contains("WIRED") -> "WIREDFM"
+            key.contains("WLR") -> "WLRFM"
+            else -> null
+        }
+        alias?.let { ieStreamOverrides[it] }?.let { return it }
+        val prefixes = listOf(
+            "SPINSOUTHWEST",
+            "HIGHLANDRADIO",
+            "MIDWESTRADIO",
+            "SHANNONSIDE",
+            "EASTCOAST",
+            "NORTHERNSOUND",
+            "RADIOKERRY",
+            "GALWAYBAY",
+            "CLASSICHITS",
+            "NEWSTALK",
+            "TODAYFM",
+        )
+        for (prefix in prefixes) {
+            if (key.startsWith(prefix) || key.contains(prefix)) ieStreamOverrides[prefix]?.let { return it }
+        }
+        return null
+    }
+
+    private fun rteBundleKey(key: String): String? {
+        if (!key.contains("RTE") && !key.contains("RAIDIONAGAELTACHTA") && !key.contains("RNAG")) return null
+        return when {
+            key.contains("2FM") -> "RTE2FM"
+            key.contains("LYRIC") -> "RTELYRICFM"
+            key.contains("GAELTACHTA") || key.contains("RNAG") -> "RTERAIDIONAGAELTACHTA"
+            key.contains("RADIO1") || key == "RTE1" -> "RTERADIO1"
+            else -> null
+        }
     }
 
     private fun bbcBundleKey(key: String): String? {

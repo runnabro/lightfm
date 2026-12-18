@@ -1,0 +1,20 @@
+98FM	https://stream.audioxi.com/98	Dublin's 98FM
+BEAT102103	https://stream.audioxi.com/BEAT	Beat 102-103
+CLASSICHITS	https://stream.audioxi.com/CLASSIC	Classic Hits
+CORKS96FM	https://wg.cdn.tibus.net/96fm	Cork's 96FM
+FM104	https://onic.dublin.live.stream.broadcasting.news/stream-fm104	FM104
+GALWAYBAYFM	https://gbfm.tibus.stream/stream1-aac	Galway Bay FM
+IRADIO	https://live-bauerie.sharp-stream.com/IRADNWAAC	iRadio
+LIVE95	https://wg.cdn.tibus.net/Live95fm	Live 95
+NEWSTALK	https://edge.audioxi.com/NT	Newstalk
+NORTHERNSOUND	https://playerservices.streamtheworld.com/api/livestream-redirect/NORTHERN_SOUND.mp3	Northern Sound
+Q102	https://onic.dublin.live.stream.broadcasting.news/stream-q102	Q102
+RADIONOVA	https://playerservices.streamtheworld.com/api/livestream-redirect/RADIONOVA.mp3	Radio Nova
+REDFM	https://edge.audioxi.com/RED	Red FM
+SPIN1038	https://live-bauerie.sharp-stream.com/SP	SPIN 1038
+SPINSOUTHWEST	https://edge.audioxi.com/SW	SPIN South West
+SUNSHINE1068	https://live-bauerie.sharp-stream.com/SUN	Sunshine 106.8
+TODAYFM	https://edge.audioxi.com/TD	Today FM
+UCC983FM	https://stream.btsstream.com:8060/ucc.mp3	UCC 98.3FM
+WIREDFM	https://s2.radio.co/sf0986595a/listen	Wired FM
+WLRFM	https://playerservices.streamtheworld.com/api/livestream-redirect/WLR_FM.mp3	WLR FM

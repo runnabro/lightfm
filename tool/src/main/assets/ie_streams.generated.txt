@@ -1,0 +1,15 @@
+C103	https://wg.cdn.tibus.net/C103West	C103 West
+CLAREFM	https://playerservices.streamtheworld.com/api/livestream-redirect/CLARE_FM.mp3?dist=web	Clare FM
+EASTCOASTFM	https://playerservices.streamtheworld.com/api/livestream-redirect/EAST_COAST_FM.mp3	East Coast FM
+FLIRTFM	https://streams.radiomast.io/89e24041-fdab-4b2d-95bd-830f5bfda900	Flirt FM 101.3
+HIGHLANDRADIO	https://playerservices.streamtheworld.com/api/livestream-redirect/HIGHLAND_RADIO.mp3	Highland Radio
+KFM	https://live-bauerie.sharp-stream.com/KFM	Kfm 97.6
+LMFM	https://wg.cdn.tibus.net/LMFM	LMFM
+MIDLANDS103	https://playerservices.streamtheworld.com/api/livestream-redirect/MIDLANDS_103.mp3	Midlands 103
+MIDWESTRADIO	https://direct.sharp-stream.com/midwestfmie.mp3	Midwest Radio [MP3]
+NEARFM	https://nearfm-radiohosting.radioca.st/stream.mp3	Near FM
+OCEANFM	https://securestreams.autopo.st:1209/sligo	Ocean FM
+PHOENIXFM	https://audio-edge-5r6yd.cdg.o.radiomast.io/cfee4afe-9f7e-4902-84bd-807f6b5d1c02	92.5 Phoenix FM
+RADIOKERRY	https://27743.live.streamtheworld.com/RADIO_KERRY_SC	Radio Kerry
+SOUTHEASTRADIO	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUTH_EAST_RADIO.mp3	South East Radio
+TIPPFM	https://playerservices.streamtheworld.com/api/livestream-redirect/TIPP_FM.mp3	Tipp FM

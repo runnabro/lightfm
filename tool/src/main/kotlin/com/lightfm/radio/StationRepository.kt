@@ -37,6 +37,7 @@ class StationRepository(
         val dial = p[K_DIAL]?.let { runCatching { LightFmJson.decodeFromString<CachedDial>(it) }.getOrNull() }
             ?.takeIf { it.slots.isNotEmpty() }
             ?.takeIf { saved == null || dialMatches(it, saved) }
+            ?.takeIf { it.slotsMatchGrid(DialGrid.forCountry(it.countryCode)) }
         val seed = if (dial != null) {
             null
         } else {
@@ -82,7 +83,10 @@ class StationRepository(
             else -> fetched
         }
         return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode, q.state).also {
-            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) || q.countryCode.equals("US", ignoreCase = true)) {
+            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) ||
+                q.countryCode.equals("IE", ignoreCase = true) ||
+                q.countryCode.equals("US", ignoreCase = true)
+            ) {
                 cache(it)
             }
         }
