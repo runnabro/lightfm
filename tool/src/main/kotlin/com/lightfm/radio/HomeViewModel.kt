@@ -387,12 +387,19 @@ class HomeViewModel(
 
     private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> {
         val ov = overlay(countryCode)
+        val locatedPinned = if (usesLicenseePins(ov)) located else {
+            located.copy(stations = DialAssembly.applyPins(located.stations, ov.streamOverrides))
+        }
         return when {
-            ov.fccStations.isNotEmpty() -> buildDialUs(located, grid, ov)
-            ov.licenseStations.isNotEmpty() -> buildDialWithOverlay(located, grid, ov)
-            else -> buildDialInternational(located, grid)
+            ov.fccStations.isNotEmpty() -> buildDialUs(locatedPinned, grid, ov)
+            ov.licenseStations.isNotEmpty() -> buildDialWithOverlay(locatedPinned, grid, ov)
+            else -> buildDialInternational(locatedPinned, grid)
         }
     }
+
+    /** GB/IE/US attach pins via licensee matching; generic overlays pin Radio Browser by name. */
+    private fun usesLicenseePins(market: MarketOverlay): Boolean =
+        market.countryCode == "GB" || market.countryCode == "IE" || market.fccStations.isNotEmpty()
 
     // US overlay: FCC-backed dial + call-sign stream catalogs + Radio Browser.
     private fun buildDialUs(located: LocatedStations, grid: DialGrid, market: MarketOverlay): Map<Int, Station> {
@@ -438,6 +445,10 @@ class HomeViewModel(
         fillRbByFrequency(dial, rb, grid)
         attachRbStreamsToLicensees(dial, rb, grid)
         if (dial.isEmpty()) return buildDialInternational(located, grid)
+        // Sparse generic tables should augment Radio Browser, not replace the geo-fill path.
+        if (!usesLicenseePins(market)) {
+            DialAssembly.fillEmptySlots(dial, rb, grid, located.lat, located.lon)
+        }
         return dial
     }
 
@@ -447,26 +458,7 @@ class HomeViewModel(
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
         fillRbByFrequency(dial, rb, grid)
-        val lat = located.lat
-        val lon = located.lon
-        val ranked = rb.asSequence()
-            .filter { it.hasStream }
-            .sortedBy { s ->
-                if (lat != null && lon != null && s.lat != null && s.lon != null) {
-                    haversineKm(lat, lon, s.lat, s.lon)
-                } else Double.MAX_VALUE
-            }
-            .toList()
-        var i = 0
-        for (ch in 0..grid.lastChannel) {
-            if (ch in dial) continue
-            while (i < ranked.size) {
-                val s = ranked[i++]
-                if (s.frequency?.let(grid::channelForFrequency) != null) continue
-                dial[ch] = s.copy(frequency = grid.channelFrequency(ch))
-                break
-            }
-        }
+        DialAssembly.fillEmptySlots(dial, rb, grid, located.lat, located.lon)
         return dial
     }
 
