@@ -292,7 +292,6 @@ KOKF	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KOWI	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KPAQ	https://mediaserver3.afa.net:8443/talk.mp3	AFR Talk
 KPBR	https://streaming.live365.com/a71179_2	Bott Radio Network
-KPFB	https://streams.kpfa.org:8443/kpfa	KPFA FM 94.1
 KPFR	https://ais-sa3.cdnstream1.com/2638_64.aac	Family Radio
 KPGA	https://maestro.emfcdn.com/stream_for/air1/iheart/aac	Air1
 KPJP	https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac	Relevant Radio

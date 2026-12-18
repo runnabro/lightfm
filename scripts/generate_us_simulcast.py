@@ -5,8 +5,8 @@ K-Love / Air1 / Family Radio / AFR / Relevant / Bott call signs come from
 Wikipedia station lists (CC BY-SA), matched to fcc_fm.csv. AFR Talk and Hybrid
 use separate mounts. Sister copies come from existing catalog titles that name
 two FM frequencies (e.g. Que Buena 98.9/99.1). Boosters copy a stream we already
-have when Wikipedia lists both calls on one dual-station infobox (KPFB←KPFA) or
-when an uncovered last-letter sibling redirects to that parent. Only net-new
+have when Wikipedia lists both calls on one dual-station infobox with one shared
+brand, or when an uncovered last-letter sibling redirects to that parent. Only net-new
 FCC calls are written.
 """
 from __future__ import annotations
@@ -341,6 +341,10 @@ WIKI_FREQ_RE = re.compile(
     re.I,
 )
 WIKI_BRAND_RE = re.compile(r"\|\s*branding(\d+)?\s*=\s*([^\n]+)", re.I)
+WIKI_FORMAT_RE = re.compile(r"\|\s*format(\d+)?\s*=\s*([^\n]+)", re.I)
+WIKI_BR_RE = re.compile(r"<br\s*/?>", re.I)
+# Own programming at times (Berkeley City Council); do not copy KPFA's mount.
+SKIP_STREAM_COPY_CALLS = frozenset({"KPFB"})
 
 
 def wiki_search_titles(query: str, limit: int = 200) -> list[str]:
@@ -391,6 +395,25 @@ def fetch_pages_wikitext(titles: list[str]) -> dict[str, str]:
     return out
 
 
+def infobox_brand_tokens(raw: str) -> list[str]:
+    """Split HTML/wikitext branding so 'Joy FM<br />Joy Worship' is two brands."""
+    b = WIKI_BR_RE.sub("|", raw)
+    b = re.sub(r"<[^>]+>", " ", b)
+    parts = re.split(r"\{\{ubl\|", b, flags=re.I)
+    chunks: list[str] = []
+    for part in parts:
+        chunks.extend(re.split(r"\|", part))
+    brands: list[str] = []
+    for chunk in chunks:
+        chunk = re.sub(r"'{2,}", "", chunk)
+        chunk = re.sub(r"\{\{[^}]+\}\}", "", chunk)
+        chunk = re.sub(r"[A-Z]{3,6}\s*:", "", chunk)
+        chunk = chunk.strip(" {}[]'\"").strip()
+        if len(chunk) >= 3:
+            brands.append(chunk.lower())
+    return brands
+
+
 def dual_infobox_boosters(
     already: dict[str, tuple[str, str]],
     fcc_by_call: dict[str, tuple[str, float, float, float]],
@@ -402,25 +425,24 @@ def dual_infobox_boosters(
     for text in pages.values():
         names = {int(n): wiki_call(c) for n, c in WIKI_NAME_RE.findall(text)}
         freqs = {int(n): float(f) for n, f in WIKI_FREQ_RE.findall(text)}
-        brands = []
+        brands: list[str] = []
         for _n, raw in WIKI_BRAND_RE.findall(text):
-            b = re.sub(r"<[^>]+>", "", raw)
-            parts = re.split(r"\{\{ubl\|", b, flags=re.I)
-            chunks = []
-            for part in parts:
-                chunks.extend(re.split(r"\|", part))
-            for chunk in chunks:
-                chunk = re.sub(r"'{2,}", "", chunk)
-                chunk = re.sub(r"\{\{[^}]+\}\}", "", chunk)
-                chunk = re.sub(r"[A-Z]{3,6}\s*:", "", chunk)
-                chunk = chunk.strip(" {}[]'\"").strip()
-                if len(chunk) >= 3:
-                    brands.append(chunk.lower())
-        # Dual infobox is also used for different-format sisters (Joy FM vs Joy Worship).
+            brands.extend(infobox_brand_tokens(raw))
         unique_brands = {re.sub(r"[^a-z0-9]+", "", b) for b in brands if b}
         unique_brands.discard("")
+        format_fields: dict[str, str] = {}
+        for n, raw in WIKI_FORMAT_RE.findall(text):
+            blob = re.sub(r"[^a-z0-9]+", "", "".join(infobox_brand_tokens(raw)))
+            if blob:
+                format_fields[n or "0"] = blob
+        unique_formats = set(format_fields.values())
+        # Dual infobox is also used for different-format sisters (Joy FM vs Joy Worship).
         if len(unique_brands) > 1:
             continue
+        if len(unique_brands) != 1:
+            # No brand: only copy when the infobox lists one shared format.
+            if len(unique_formats) != 1:
+                continue
         if len(names) < 2:
             continue
         fm_slots = []
@@ -432,6 +454,8 @@ def dual_infobox_boosters(
             if fcc is None or abs(fcc[1] - freq) > 0.15:
                 continue
             if not CALL_RE.match(call) or TRANSLATOR_RE.match(call):
+                continue
+            if call in SKIP_STREAM_COPY_CALLS:
                 continue
             fm_slots.append(call)
         donors = [c for c in fm_slots if c in already]
@@ -495,7 +519,7 @@ def last_letter_redirect_boosters(
             tcall = wiki_call(target.split()[0].split("(")[0])
             if tcall != parent:
                 continue
-            if gap in already or gap in added:
+            if gap in already or gap in added or gap in SKIP_STREAM_COPY_CALLS:
                 continue
             added[gap] = already[parent]
     return added
@@ -631,7 +655,7 @@ def main() -> None:
         "KPJP": "Relevant 89.3 Greenville CA",
         "KFRB": "Family Radio Bakersfield 91.3",
         "KFNO": "Family Radio Fresno 90.3",
-        "KPFB": "KPFA booster Berkeley 89.3",
+        "KPFB": "must NOT copy KPFA (own stream; council coverage)",
     }
     print("spot checks:")
     for c, label in sf.items():
