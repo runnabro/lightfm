@@ -245,7 +245,7 @@ def sister_candidates(
     fcc_by_freq: dict[int, list[tuple[str, float, float, float]]],
     already: dict[str, tuple[str, str]],
 ) -> dict[str, tuple[str, str]]:
-    added: dict[str, tuple[str, str]] = {}
+    added: dict[str, tuple[str, str, str]] = {}
     for key, (url, name) in covered.items():
         freqs = fm_freqs_in_title(name)
         # Two named frequencies only — "Thunder 102,104.5,102.9, 92.1" is too loose.
@@ -284,8 +284,12 @@ def sister_candidates(
             best = nearby[0]
             if len(nearby) > 1 and nearby[1][0] < max(15.0, best[0] * 1.5):
                 continue
-            added[best[1]] = (url, name)
-    return {k: v for k, v in added.items() if sister_wiki_ok(k, v[1])}
+            added[best[1]] = (url, name, key)
+    return {
+        k: (url, name)
+        for k, (url, name, parent) in added.items()
+        if sister_wiki_ok(k, parent, name)
+    }
 
 
 def wiki_extract(title: str) -> str | None:
@@ -311,8 +315,8 @@ def wiki_extract(title: str) -> str | None:
     return text
 
 
-def sister_wiki_ok(call: str, title: str) -> bool:
-    """Drop frequency-only sisters Wikipedia does not describe as this brand."""
+def sister_wiki_ok(call: str, parent: str, title: str) -> bool:
+    """Require the wiki intro to name this brand or the parent call, not just 'simulcast'."""
     text = None
     for t in (call, f"{call} (FM)", f"{call}-FM"):
         text = wiki_extract(t)
@@ -321,11 +325,14 @@ def sister_wiki_ok(call: str, title: str) -> bool:
     if not text:
         return False
     blob = text.lower()
-    if re.search(r"simulcast|repeater|booster|satellite of|full-power satellite", blob):
+    if re.search(rf"\b{re.escape(parent.lower())}\b", blob):
         return True
-    title_bits = [b.lower() for b in re.findall(r"[A-Za-z]{3,}", title) if b.lower() not in {"and", "the", "fm"}]
-    hits = sum(1 for b in title_bits if b in blob)
-    return hits >= 2
+    title_bits = [
+        b.lower()
+        for b in re.findall(r"[A-Za-z]{3,}", title)
+        if b.lower() not in {"and", "the", "fm"}
+    ]
+    return sum(1 for b in title_bits if b in blob) >= 2
 
 
 WIKI_NAME_RE = re.compile(r"\|\s*name(\d+)\s*=\s*\[*([A-Z0-9\-]+)\]*", re.I)
