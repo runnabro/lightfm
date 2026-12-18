@@ -42,6 +42,7 @@ class UsStreamCatalog private constructor(
             audacy: ByteArray?,
             iheart: ByteArray?,
             manual: ByteArray?,
+            simulcast: ByteArray? = null,
         ): UsStreamCatalog = UsStreamCatalog(
             manual = StreamOverrides.parse(manual),
             layers = listOf(
@@ -50,6 +51,7 @@ class UsStreamCatalog private constructor(
                 StreamOverrides.parse(npr),
                 StreamOverrides.parse(audacy),
                 StreamOverrides.parse(iheart),
+                StreamOverrides.parse(simulcast),
             ),
         )
     }

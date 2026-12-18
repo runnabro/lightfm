@@ -251,6 +251,7 @@ class HomeViewModel(
                     readAsset("audacy_streams.txt"),
                     readAsset("iheart_streams.txt"),
                     readAsset("manual_streams.txt"),
+                    readAsset("simulcast_streams.txt"),
                 )
                 loadedUsCatalogs = true
             }
