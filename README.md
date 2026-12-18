@@ -125,12 +125,14 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
    stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
    still override everything.
-2d. **Simulcasts — `simulcast_streams.txt`** (~755 net-new). K-Love / Air1 / Family Radio / AFR
+2d. **Simulcasts — `simulcast_streams.txt`** (~745 net-new). K-Love / Air1 / Family Radio / AFR
    (Talk vs Hybrid) / Relevant Radio / Bott full-power FM call signs (Wikipedia station lists,
    matched to the FCC table) share each network's public HTTPS mount; commercial **sisters** copy
-   a stream we already have when a catalog title names two FM frequencies (Que Buena 98.9/99.1 →
-   `KSQL`, Latino Mix 105.7/100.7 → `KVVZ`); **boosters** copy when Wikipedia lists both calls on
-   one dual-station infobox (`KPFB` 89.3 ← `KPFA` 94.1) or a last-letter sibling redirects there.
+   a stream we already have when a catalog title names two FM frequencies that include the parent
+   (Que Buena 98.9/99.1 → `KSQL`, Latino Mix 105.7/100.7 → `KVVZ`) and Wikipedia describes that
+   sister as the same brand — so we do not park iHeart "The Eagle" on a same-channel LPFM;
+   **boosters** copy when Wikipedia lists both calls on one dual-station infobox with the same
+   branding (`KPFB` 89.3 ← `KPFA` 94.1) or a last-letter sibling redirects there.
    Only calls missing from the other US catalogs are written. AM-only and translator rows are
    skipped (Family Radio's SF flagship is AM 610; 106.9 `KFRC` is KCBS news and must not get the
    Family Radio mount). Regen: `python3 scripts/generate_us_simulcast.py`.
@@ -157,9 +159,10 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   translators, HD, and AM). Keep calls whose FCC frequency matches. EMF uses
   `maestro.emfcdn.com`; Family Radio east/west `ais-sa3` AAC; AFR Talk vs Hybrid MP3;
   Relevant StreamTheWorld; Bott Live365. Then copy dual-frequency brand titles from the other
-  US catalogs onto the uncovered sister call within ~160 km. Then copy Wikipedia dual-infobox
-  siblings (and last-letter pages that redirect to a covered parent within ~40 km). Does not
-  overwrite existing rows.
+  US catalogs onto the uncovered sister call within ~160 km when the parent frequency is in
+  the title and Wikipedia agrees it is that brand. Then copy Wikipedia dual-infobox siblings
+  that share one branding (and last-letter pages that redirect to a covered parent within
+  ~40 km). Does not overwrite existing rows.
 - `radiogarden_streams.txt`: fetch `radio.garden/api/ara/content/places` (filter country=US, ~2.1k
   places), then `…/page/{id}/channels` for each; keep `page.title`s with an FM freq + an FCC call sign
   not already covered; resolve each `…/listen/{cid}/channel.mp3` (follow the 302) to the direct HTTPS

@@ -255,6 +255,9 @@ def sister_candidates(
         if parent is None:
             continue
         p_call, p_freq, p_lat, p_lon = parent
+        # Title must describe this parent (WIRK 103.1 "True Oldies 95.9/106.9" is stale).
+        if not any(abs(f - p_freq) < 0.15 for f in freqs):
+            continue
         others = [f for f in freqs if abs(f - p_freq) >= 0.15]
         if not others:
             continue
@@ -282,7 +285,47 @@ def sister_candidates(
             if len(nearby) > 1 and nearby[1][0] < max(15.0, best[0] * 1.5):
                 continue
             added[best[1]] = (url, name)
-    return added
+    return {k: v for k, v in added.items() if sister_wiki_ok(k, v[1])}
+
+
+def wiki_extract(title: str) -> str | None:
+    data = wiki_get(
+        {
+            "action": "query",
+            "titles": title,
+            "prop": "extracts",
+            "exintro": "1",
+            "explaintext": "1",
+            "redirects": "1",
+            "format": "json",
+        }
+    )
+    page = next(iter(data.get("query", {}).get("pages", {}).values()), None)
+    if not page or "missing" in page:
+        return None
+    text = (page.get("extract") or "").strip()
+    if not text:
+        return None
+    if re.search(r" may refer to:", text, re.I):
+        return None
+    return text
+
+
+def sister_wiki_ok(call: str, title: str) -> bool:
+    """Drop frequency-only sisters Wikipedia does not describe as this brand."""
+    text = None
+    for t in (call, f"{call} (FM)", f"{call}-FM"):
+        text = wiki_extract(t)
+        if text:
+            break
+    if not text:
+        return False
+    blob = text.lower()
+    if re.search(r"simulcast|repeater|booster|satellite of|full-power satellite", blob):
+        return True
+    title_bits = [b.lower() for b in re.findall(r"[A-Za-z]{3,}", title) if b.lower() not in {"and", "the", "fm"}]
+    hits = sum(1 for b in title_bits if b in blob)
+    return hits >= 2
 
 
 WIKI_NAME_RE = re.compile(r"\|\s*name(\d+)\s*=\s*\[*([A-Z0-9\-]+)\]*", re.I)
@@ -290,6 +333,7 @@ WIKI_FREQ_RE = re.compile(
     r"\|\s*frequency(\d+)\s*=\s*\{\{Frequency\|([0-9.]+)",
     re.I,
 )
+WIKI_BRAND_RE = re.compile(r"\|\s*branding(\d+)?\s*=\s*([^\n]+)", re.I)
 
 
 def wiki_search_titles(query: str, limit: int = 200) -> list[str]:
@@ -351,6 +395,25 @@ def dual_infobox_boosters(
     for text in pages.values():
         names = {int(n): wiki_call(c) for n, c in WIKI_NAME_RE.findall(text)}
         freqs = {int(n): float(f) for n, f in WIKI_FREQ_RE.findall(text)}
+        brands = []
+        for _n, raw in WIKI_BRAND_RE.findall(text):
+            b = re.sub(r"<[^>]+>", "", raw)
+            parts = re.split(r"\{\{ubl\|", b, flags=re.I)
+            chunks = []
+            for part in parts:
+                chunks.extend(re.split(r"\|", part))
+            for chunk in chunks:
+                chunk = re.sub(r"'{2,}", "", chunk)
+                chunk = re.sub(r"\{\{[^}]+\}\}", "", chunk)
+                chunk = re.sub(r"[A-Z]{3,6}\s*:", "", chunk)
+                chunk = chunk.strip(" {}[]'\"").strip()
+                if len(chunk) >= 3:
+                    brands.append(chunk.lower())
+        # Dual infobox is also used for different-format sisters (Joy FM vs Joy Worship).
+        unique_brands = {re.sub(r"[^a-z0-9]+", "", b) for b in brands if b}
+        unique_brands.discard("")
+        if len(unique_brands) > 1:
+            continue
         if len(names) < 2:
             continue
         fm_slots = []
