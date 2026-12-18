@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Build simulcast_streams.txt: national Christian nets + branded FM sisters.
+"""Build simulcast_streams.txt: national Christian nets + branded FM sisters + boosters.
 
 K-Love / Air1 / Family Radio / AFR / Relevant / Bott call signs come from
 Wikipedia station lists (CC BY-SA), matched to fcc_fm.csv. AFR Talk and Hybrid
 use separate mounts. Sister copies come from existing catalog titles that name
-two FM frequencies (e.g. Que Buena 98.9/99.1). Only net-new FCC calls are written.
+two FM frequencies (e.g. Que Buena 98.9/99.1). Boosters copy a stream we already
+have when Wikipedia lists both calls on one dual-station infobox (KPFB←KPFA) or
+when an uncovered last-letter sibling redirects to that parent. Only net-new
+FCC calls are written.
 """
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ OUT = ASSETS / "simulcast_streams.txt"
 
 UA = "LightFM/1.2 (simulcast catalog regen; https://github.com/runnabro/lightfm)"
 WIKI_API = "https://en.wikipedia.org/w/api.php?action=parse&page={page}&prop=wikitext&format=json"
+WIKI_QUERY = "https://en.wikipedia.org/w/api.php"
 
 KLOVE_URL = "https://maestro.emfcdn.com/stream_for/k-love/iheart/aac"
 AIR1_URL = "https://maestro.emfcdn.com/stream_for/air1/iheart/aac"
@@ -98,6 +102,13 @@ def load_streams(path: Path) -> dict[str, tuple[str, str]]:
         name = parts[2].strip() if len(parts) > 2 else parts[0]
         out[stream_key(parts[0])] = (parts[1].strip(), name)
     return out
+
+
+def wiki_get(params: dict[str, str]) -> dict:
+    q = urllib.parse.urlencode(params)
+    req = urllib.request.Request(f"{WIKI_QUERY}?{q}", headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def fetch_wikitext(page: str) -> str:
@@ -274,6 +285,152 @@ def sister_candidates(
     return added
 
 
+WIKI_NAME_RE = re.compile(r"\|\s*name(\d+)\s*=\s*\[*([A-Z0-9\-]+)\]*", re.I)
+WIKI_FREQ_RE = re.compile(
+    r"\|\s*frequency(\d+)\s*=\s*\{\{Frequency\|([0-9.]+)",
+    re.I,
+)
+
+
+def wiki_search_titles(query: str, limit: int = 200) -> list[str]:
+    titles: list[str] = []
+    offset = 0
+    while len(titles) < limit:
+        data = wiki_get(
+            {
+                "action": "query",
+                "list": "search",
+                "format": "json",
+                "srsearch": query,
+                "srnamespace": "0",
+                "srlimit": "50",
+                "sroffset": str(offset),
+            }
+        )
+        hits = data.get("query", {}).get("search", [])
+        if not hits:
+            break
+        titles.extend(h["title"] for h in hits)
+        cont = data.get("continue")
+        if not cont:
+            break
+        offset = int(cont["sroffset"])
+    return titles
+
+
+def fetch_pages_wikitext(titles: list[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for i in range(0, len(titles), 20):
+        batch = titles[i : i + 20]
+        data = wiki_get(
+            {
+                "action": "query",
+                "prop": "revisions",
+                "rvprop": "content",
+                "rvslots": "main",
+                "format": "json",
+                "titles": "|".join(batch),
+            }
+        )
+        for page in data.get("query", {}).get("pages", {}).values():
+            revs = page.get("revisions")
+            if not revs:
+                continue
+            out[page["title"]] = revs[0]["slots"]["main"]["*"]
+    return out
+
+
+def dual_infobox_boosters(
+    already: dict[str, tuple[str, str]],
+    fcc_by_call: dict[str, tuple[str, float, float, float]],
+) -> dict[str, tuple[str, str]]:
+    """Copy a stream onto sibling calls listed on the same Wikipedia dual infobox."""
+    titles = wiki_search_titles('insource:"Infobox radio station dual"')
+    pages = fetch_pages_wikitext(titles)
+    added: dict[str, tuple[str, str]] = {}
+    for text in pages.values():
+        names = {int(n): wiki_call(c) for n, c in WIKI_NAME_RE.findall(text)}
+        freqs = {int(n): float(f) for n, f in WIKI_FREQ_RE.findall(text)}
+        if len(names) < 2:
+            continue
+        fm_slots = []
+        for n, call in names.items():
+            freq = freqs.get(n)
+            if freq is None or not 87.5 <= freq <= 108.0:
+                continue
+            fcc = fcc_by_call.get(call)
+            if fcc is None or abs(fcc[1] - freq) > 0.15:
+                continue
+            if not CALL_RE.match(call) or TRANSLATOR_RE.match(call):
+                continue
+            fm_slots.append(call)
+        donors = [c for c in fm_slots if c in already]
+        if not donors:
+            continue
+        url, name = already[donors[0]]
+        for call in fm_slots:
+            if call in already or call in added:
+                continue
+            added[call] = (url, name)
+    return added
+
+
+def last_letter_redirect_boosters(
+    already: dict[str, tuple[str, str]],
+    fcc_by_call: dict[str, tuple[str, float, float, float]],
+) -> dict[str, tuple[str, str]]:
+    """Nearby last-letter siblings whose Wikipedia page redirects to a covered parent."""
+    groups: dict[str, list[str]] = defaultdict(list)
+    for key, row in fcc_by_call.items():
+        if len(key) == 4 and CALL_RE.match(key):
+            groups[key[:3]].append(key)
+
+    candidates: list[tuple[str, str]] = []
+    for rows in groups.values():
+        cov = [k for k in rows if k in already]
+        gap = [k for k in rows if k not in already]
+        if not cov or not gap:
+            continue
+        for g in gap:
+            g_row = fcc_by_call[g]
+            best: tuple[float, str] | None = None
+            for p in cov:
+                p_row = fcc_by_call[p]
+                d = haversine_km(g_row[2], g_row[3], p_row[2], p_row[3])
+                if d > 40:
+                    continue
+                if best is None or d < best[0]:
+                    best = (d, p)
+            if best:
+                candidates.append((g, best[1]))
+
+    added: dict[str, tuple[str, str]] = {}
+    for i in range(0, len(candidates), 40):
+        batch = candidates[i : i + 40]
+        titles = [g for g, _ in batch]
+        data = wiki_get(
+            {
+                "action": "query",
+                "format": "json",
+                "redirects": "1",
+                "titles": "|".join(titles),
+            }
+        )
+        redirs = {r["from"].upper(): r["to"] for r in data.get("query", {}).get("redirects", [])}
+        want = dict(batch)
+        for gap, parent in want.items():
+            target = redirs.get(gap)
+            if not target:
+                continue
+            tcall = wiki_call(target.split()[0].split("(")[0])
+            if tcall != parent:
+                continue
+            if gap in already or gap in added:
+                continue
+            added[gap] = already[parent]
+    return added
+
+
 def main() -> None:
     fcc_by_call, fcc_by_freq = load_fcc(ASSETS / "fcc_fm.csv")
     covered: dict[str, tuple[str, str]] = {}
@@ -372,6 +529,12 @@ def main() -> None:
     already.update(out)
     sisters = sister_candidates(covered, fcc_by_call, fcc_by_freq, already)
     out.update(sisters)
+    already.update(sisters)
+    boosters = dual_infobox_boosters(already, fcc_by_call)
+    out.update(boosters)
+    already.update(boosters)
+    redirects = last_letter_redirect_boosters(already, fcc_by_call)
+    out.update(redirects)
 
     lines = [f"{k}\t{url}\t{name}\n" for k, (url, name) in sorted(out.items())]
     OUT.write_text("".join(lines), encoding="utf-8")
@@ -383,6 +546,8 @@ def main() -> None:
     print(f"  relevant new: {relevant_n}")
     print(f"  bott new: {bott_n}")
     print(f"  sisters new: {len(sisters)}")
+    print(f"  dual-infobox boosters new: {len(boosters)}")
+    print(f"  last-letter wiki-redirect boosters new: {len(redirects)}")
     print(f"  skipped already covered: {skipped_covered + extra_skip_cov}")
     print(f"  skipped no FCC row: {skipped_no_fcc + extra_skip_fcc}")
     sf = {
@@ -396,6 +561,7 @@ def main() -> None:
         "KPJP": "Relevant 89.3 Greenville CA",
         "KFRB": "Family Radio Bakersfield 91.3",
         "KFNO": "Family Radio Fresno 90.3",
+        "KPFB": "KPFA booster Berkeley 89.3",
     }
     print("spot checks:")
     for c, label in sf.items():
