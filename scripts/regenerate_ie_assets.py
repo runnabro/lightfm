@@ -405,6 +405,7 @@ def write_generated(services: dict[str, float]) -> int:
                 break
         if pick is None:
             empty.append(name)
+            generated.pop(key, None)
             continue
         generated[key] = pick
         matched.append(name)

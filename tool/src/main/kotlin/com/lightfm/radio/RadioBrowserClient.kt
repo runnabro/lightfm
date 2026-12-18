@@ -163,7 +163,7 @@ class RadioBrowserClient(private val http: HttpClient) {
         safeAbsorb { searchPool("IE", state, GB_POOL_LIMIT, httpsOnly = false) }
         if (state != null) safeAbsorb { searchPool("IE", null, GB_POOL_LIMIT, httpsOnly = false) }
         for (query in IE_NATIONAL_QUERIES) {
-            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
+            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = "IE") }
         }
         val pool = merged.values.mapNotNull { it.toStationOrNull() }
         return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
@@ -187,10 +187,16 @@ class RadioBrowserClient(private val http: HttpClient) {
         return http.get("${mirror()}/json/stations/search?$params").body()
     }
 
-    private suspend fun searchByNameRaw(name: String, limit: Int, httpsOnly: Boolean): List<StationDto> {
+    private suspend fun searchByNameRaw(
+        name: String,
+        limit: Int,
+        httpsOnly: Boolean,
+        countryCode: String? = null,
+    ): List<StationDto> {
+        val country = if (!countryCode.isNullOrBlank()) "&countrycode=$countryCode" else ""
         val https = if (httpsOnly) "&is_https=true" else ""
         return http.get(
-            "${mirror()}/json/stations/search?name=${enc(name)}&hidebroken=true$https" +
+            "${mirror()}/json/stations/search?name=${enc(name)}&hidebroken=true$https$country" +
                 "&order=votes&reverse=true&limit=$limit",
         ).body()
     }
