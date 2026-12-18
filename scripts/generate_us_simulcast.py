@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build simulcast_streams.txt: K-Love / Air1 full-power calls + branded FM sisters.
+"""Build simulcast_streams.txt: national Christian nets + branded FM sisters.
 
-K-Love / Air1 call signs come from Wikipedia station lists (CC BY-SA), matched to
-fcc_fm.csv. Sister copies come from existing catalog titles that name two FM
-frequencies (e.g. Que Buena 98.9/99.1). Only net-new FCC calls are written.
+K-Love / Air1 / Family Radio / AFR / Relevant / Bott call signs come from
+Wikipedia station lists (CC BY-SA), matched to fcc_fm.csv. AFR Talk and Hybrid
+use separate mounts. Sister copies come from existing catalog titles that name
+two FM frequencies (e.g. Que Buena 98.9/99.1). Only net-new FCC calls are written.
 """
 from __future__ import annotations
 
@@ -24,6 +25,12 @@ WIKI_API = "https://en.wikipedia.org/w/api.php?action=parse&page={page}&prop=wik
 
 KLOVE_URL = "https://maestro.emfcdn.com/stream_for/k-love/iheart/aac"
 AIR1_URL = "https://maestro.emfcdn.com/stream_for/air1/iheart/aac"
+FAMILY_WEST_URL = "https://ais-sa3.cdnstream1.com/2638_64.aac"
+FAMILY_EAST_URL = "https://ais-sa3.cdnstream1.com/2640_64.aac"
+AFR_TALK_URL = "https://mediaserver3.afa.net:8443/talk.mp3"
+AFR_HYBRID_URL = "https://mediaserver3.afa.net:8443/music.mp3"
+RELEVANT_URL = "https://playerservices.streamtheworld.com/api/livestream-redirect/RR_MAINAAC.aac"
+BOTT_URL = "https://streaming.live365.com/a71179_2"
 
 CALL_RE = re.compile(r"^[KWNX][A-Z]{2,3}$")
 TRANSLATOR_RE = re.compile(r"^[KW]\d{3}[A-Z]{0,3}$")
@@ -101,6 +108,79 @@ def fetch_wikitext(page: str) -> str:
     with urllib.request.urlopen(req, timeout=60) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return data["parse"]["wikitext"]["*"]
+
+
+RH_CALL_RE = re.compile(
+    r"(?:\{\{rh\}\}\s*\|\s*|!\s*)(?:\[\[(?:[^|\]]*\|)?)?([KWN][A-Z]{2,3}(?:-FM|-LP)?)",
+    re.I,
+)
+LINK_CALL_RE = re.compile(
+    r"\[\[(?:[^|\]]*\|)?([KWN][A-Z]{2,3}(?:-FM|-LP)?)[^\]]*\]\]",
+    re.I,
+)
+
+
+def parse_wiki_network_rows(wikitext: str) -> list[tuple[str, float, str | None]]:
+    """Family Radio / AFR / Bott / Relevant tables: `{{rh}} | CALL || 89.5 FM`."""
+    rows: list[tuple[str, float, str | None]] = []
+    for chunk in re.split(r"\n\|-", wikitext):
+        if re.search(r"-HD\d", chunk, re.I):
+            continue
+        if TRANSLATOR_RE.search(chunk):
+            continue
+        if re.search(r"\b\d{3,4}\s*AM\b", chunk, re.I) and not re.search(r"\bFM\b", chunk, re.I):
+            continue
+        fm_m = FM_FREQ_RE.search(chunk)
+        if not fm_m:
+            continue
+        freq = int(fm_m.group(1)) + int(fm_m.group(2)) / 10.0
+        if not 87.5 <= freq <= 108.0:
+            continue
+        raw = None
+        m = RH_CALL_RE.search(chunk)
+        if m:
+            raw = m.group(1)
+        else:
+            m = LINK_CALL_RE.search(chunk)
+            if m:
+                raw = m.group(1)
+        if not raw:
+            continue
+        call = wiki_call(raw)
+        if not CALL_RE.match(call) or TRANSLATOR_RE.match(call):
+            continue
+        kind = None
+        if re.search(r"AFR\s+Talk", chunk, re.I):
+            kind = "talk"
+        elif re.search(r"AFR\s+Hybrid", chunk, re.I):
+            kind = "hybrid"
+        rows.append((call, freq, kind))
+    return rows
+
+
+def add_network(
+    *,
+    rows: list[tuple[str, float, str | None]],
+    fcc_by_call: dict[str, tuple[str, float, float, float]],
+    covered: dict[str, tuple[str, str]],
+    out: dict[str, tuple[str, str]],
+    url_for,
+) -> tuple[int, int, int]:
+    added = skipped_covered = skipped_no_fcc = 0
+    for call, freq, kind in rows:
+        fcc = fcc_by_call.get(call)
+        if fcc is None:
+            skipped_no_fcc += 1
+            continue
+        if abs(fcc[1] - freq) > 0.15:
+            continue
+        if call in covered or call in out:
+            skipped_covered += 1
+            continue
+        url, name = url_for(call, fcc, kind)
+        out[call] = (url, name)
+        added += 1
+    return added, skipped_covered, skipped_no_fcc
 
 
 def parse_wiki_full_power(wikitext: str) -> list[tuple[str, float]]:
@@ -234,6 +314,60 @@ def main() -> None:
         out[call] = (AIR1_URL, "Air1")
         air1_n += 1
 
+    def family_url(call, fcc, kind):
+        _ = (call, kind)
+        lon = fcc[3]
+        if lon <= -100:
+            return FAMILY_WEST_URL, "Family Radio"
+        return FAMILY_EAST_URL, "Family Radio"
+
+    def afr_url(call, fcc, kind):
+        _ = (call, fcc)
+        if kind == "hybrid":
+            return AFR_HYBRID_URL, "AFR Hybrid"
+        return AFR_TALK_URL, "AFR Talk"
+
+    extra_skip_cov = extra_skip_fcc = 0
+    family_n, c, n = add_network(
+        rows=parse_wiki_network_rows(fetch_wikitext("Family_Radio")),
+        fcc_by_call=fcc_by_call,
+        covered=covered,
+        out=out,
+        url_for=family_url,
+    )
+    extra_skip_cov += c
+    extra_skip_fcc += n
+    afr_rows = [
+        row for row in parse_wiki_network_rows(fetch_wikitext("American_Family_Radio")) if row[2]
+    ]
+    afr_n, c, n = add_network(
+        rows=afr_rows,
+        fcc_by_call=fcc_by_call,
+        covered=covered,
+        out=out,
+        url_for=afr_url,
+    )
+    extra_skip_cov += c
+    extra_skip_fcc += n
+    relevant_n, c, n = add_network(
+        rows=parse_wiki_network_rows(fetch_wikitext("Relevant_Radio")),
+        fcc_by_call=fcc_by_call,
+        covered=covered,
+        out=out,
+        url_for=lambda call, fcc, kind: (RELEVANT_URL, "Relevant Radio"),
+    )
+    extra_skip_cov += c
+    extra_skip_fcc += n
+    bott_n, c, n = add_network(
+        rows=parse_wiki_network_rows(fetch_wikitext("Bott_Radio_Network")),
+        fcc_by_call=fcc_by_call,
+        covered=covered,
+        out=out,
+        url_for=lambda call, fcc, kind: (BOTT_URL, "Bott Radio Network"),
+    )
+    extra_skip_cov += c
+    extra_skip_fcc += n
+
     already = dict(covered)
     already.update(out)
     sisters = sister_candidates(covered, fcc_by_call, fcc_by_freq, already)
@@ -244,17 +378,26 @@ def main() -> None:
     print(f"wrote {OUT} ({len(out)} rows)")
     print(f"  k-love new: {klove_n}")
     print(f"  air1 new: {air1_n}")
+    print(f"  family radio new: {family_n}")
+    print(f"  afr new: {afr_n}")
+    print(f"  relevant new: {relevant_n}")
+    print(f"  bott new: {bott_n}")
     print(f"  sisters new: {len(sisters)}")
-    print(f"  skipped already covered: {skipped_covered}")
-    print(f"  skipped no FCC row: {skipped_no_fcc}")
+    print(f"  skipped already covered: {skipped_covered + extra_skip_cov}")
+    print(f"  skipped no FCC row: {skipped_no_fcc + extra_skip_fcc}")
     sf = {
         "KLVS": "K-Love SF 107.3",
         "KWAI": "Air1 South Bay 97.7",
         "KSQL": "Que Buena sister 99.1",
         "KVVZ": "Latino Mix sister 100.7",
-        "KMVS": "K-Love Pacifica 89.3",
+        "KEBR": "Family Radio Sacramento 88.1 (96km — not on SF 90km dial)",
+        "KFRC": "must NOT be Family Radio (KCBS news)",
+        "KCIV": "Bott 99.9 Mariposa",
+        "KPJP": "Relevant 89.3 Greenville CA",
+        "KFRB": "Family Radio Bakersfield 91.3",
+        "KFNO": "Family Radio Fresno 90.3",
     }
-    print("SF test calls in bundle:")
+    print("spot checks:")
     for c, label in sf.items():
         print(f"  {c}: {'YES '+out[c][1] if c in out else 'no'}  ({label})")
 
