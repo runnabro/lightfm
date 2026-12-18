@@ -125,7 +125,12 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
    stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
    still override everything.
-2d. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
+2d. **Simulcasts — `simulcast_streams.txt`** (~500 net-new). K-Love / Air1 full-power call signs
+   (Wikipedia station lists, matched to the FCC table) share one national HTTPS mount each;
+   commercial **sisters** copy a stream we already have when a catalog title names two FM
+   frequencies (Que Buena 98.9/99.1 → `KSQL`, Latino Mix 105.7/100.7 → `KVVZ`). Only calls
+   missing from the other US catalogs are written. Regen: `python3 scripts/generate_us_simulcast.py`.
+2e. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
    relay) → `https://kexp-mp3-128.streamguys1.com/kexp128.mp3`.
@@ -143,6 +148,10 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
   auth), keep `brand.band == "FM"`, take `brand.call` + `brand.name` + a `streamsV2[].urls[].href`
   (prefer a direct mp3/aac over a `.pls`, resolving the playlist to its inner URL), dedupe by call sign.
+- `simulcast_streams.txt`: Wikipedia `List of K-Love stations` + `List of Air1 stations` (skip
+  translators and HD subchannels), keep calls whose FCC frequency matches, map to EMF's public
+  `maestro.emfcdn.com` AAC mounts; then copy dual-frequency brand titles from the other US
+  catalogs onto the uncovered sister call within ~160 km. Does not overwrite existing rows.
 - `radiogarden_streams.txt`: fetch `radio.garden/api/ara/content/places` (filter country=US, ~2.1k
   places), then `…/page/{id}/channels` for each; keep `page.title`s with an FM freq + an FCC call sign
   not already covered; resolve each `…/listen/{cid}/channel.mp3` (follow the 302) to the direct HTTPS
