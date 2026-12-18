@@ -35,6 +35,19 @@ class DialAssemblyTest {
         assertEquals(2, dial.size)
     }
 
+    @Test
+    fun fillEmptySlotsSkipsRowsAlreadyOnALicensedChannel() {
+        val grid = DialGrid.REGION1
+        val rb = Station("flux", "FluxFM", "https://flux.example/live")
+        val licensed = Station("flux", "FluxFM", "https://flux.example/live", frequency = 101.0)
+        val extra = Station("c", "ByteFM", "https://byte.example/live")
+        val dial = LinkedHashMap<Int, Station>()
+        dial[grid.channelForFrequency(101.0)!!] = licensed
+        DialAssembly.fillEmptySlots(dial, listOf(rb, extra), grid, lat = null, lon = null)
+        assertEquals(1, dial.values.count { it.uuid == "flux" })
+        assertTrue(dial.values.any { it.uuid == "c" })
+    }
+
     private fun fillRbByFrequencyForTest(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
         for (s in rb) {
             val ch = s.frequency?.let(grid::channelForFrequency) ?: continue
