@@ -67,6 +67,30 @@ class IcyTitleTest {
     }
 
     @Test
+    fun semicolonSeparatedUnquotedFieldsJoin() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("artist=The Beatles;title=Help!;itunesTrackId=0;"),
+        )
+    }
+
+    @Test
+    fun artistIsNotDuplicatedWhenTextAlreadyHasArtist() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("""artist="The Beatles" text="The Beatles - Help!""""),
+        )
+    }
+
+    @Test
+    fun shortArtistIsNotTreatedAsSubstringOfTheSong() {
+        assertEquals(
+            "Yes - Yesterday and Today",
+            displayIcyTitle("Yesterday and Today", itemArtist = "Yes"),
+        )
+    }
+
+    @Test
     fun artistFieldIsNotDroppedWhenTextIsOnlyTheSong() {
         assertEquals(
             "The Beatles - Help!",

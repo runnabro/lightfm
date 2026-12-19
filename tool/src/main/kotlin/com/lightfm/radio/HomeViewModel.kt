@@ -273,6 +273,7 @@ class HomeViewModel(
                             icyTitle == null ->
                                 displayIcyTitle(current.streamTitle, current.current, itemArtist)
                             else -> displayIcyTitle(icyTitle, current.current, itemArtist)
+                                ?: current.streamTitle
                         }
                         current.copy(streamTitle = next)
                     }

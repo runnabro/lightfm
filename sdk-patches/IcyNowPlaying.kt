@@ -27,9 +27,8 @@ private fun extractedTitle(source: String): String {
     val artist = icyField(body, "artist")
     val song = icyField(body, "title") ?: icyField(body, "text")
     return when {
-        !artist.isNullOrBlank() && !song.isNullOrBlank() -> "$artist - $song"
-        !song.isNullOrBlank() -> song
-        !artist.isNullOrBlank() -> artist
+        !artist.isNullOrBlank() || !song.isNullOrBlank() ->
+            mergeIcyArtist(song, artist) ?: song ?: artist ?: body
         else -> body
     }
 }
@@ -42,7 +41,7 @@ private fun icyField(source: String, name: String): String? {
     Regex("""(?i)<${Regex.escape(name)}>([^<]+)</${Regex.escape(name)}>""")
         .find(source)?.groupValues?.get(1)?.trim()?.ifEmpty { null }?.let { return it }
     return Regex(
-        """(?i)\b${Regex.escape(name)}\s*=\s*([^"';<\s][^;]*?)(?=\s+[A-Za-z_][\w.]*\s*=|[;\s]*$|,)""",
+        """(?i)\b${Regex.escape(name)}\s*=\s*([^"';<\s][^;]*?)(?=[;,]|\s+[A-Za-z_][\w.]*\s*=|\s*$)""",
     ).find(source)?.groupValues?.get(1)?.trim()?.ifEmpty { null }
 }
 
@@ -54,9 +53,18 @@ private fun mergeIcyArtist(title: String?, artist: String?): String? {
     return when {
         cleanedArtist == null -> cleanedTitle
         cleanedTitle == null -> null
-        foldIcy(cleanedTitle).contains(foldIcy(cleanedArtist)) -> cleanedTitle
+        titleAlreadyHasArtist(cleanedTitle, cleanedArtist) -> cleanedTitle
         else -> "$cleanedArtist - $cleanedTitle"
     }
+}
+
+private fun titleAlreadyHasArtist(title: String, artist: String): Boolean {
+    if (foldIcy(title) == foldIcy(artist)) return true
+    if (!title.startsWith(artist, ignoreCase = true)) return false
+    val rest = title.substring(artist.length)
+    if (rest.isEmpty()) return true
+    val first = rest.first()
+    return first.isWhitespace() || first in ICY_TRIM
 }
 
 private fun foldIcy(value: String): String =

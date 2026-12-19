@@ -42,7 +42,7 @@ STREAM_METADATA_FN_PATCHED = '''internal fun Metadata.toLightStreamMetadata(
     val url = icyUrl ?: previous?.url
     if (raw == null && url == null && id3Artist == null) return null
     val line = icyNowPlayingLine(raw, id3Artist)
-    return LightStreamMetadata(title = line ?: raw, url = url)
+    return LightStreamMetadata(title = line ?: previous?.title, url = url)
 }
 '''
 
@@ -56,7 +56,7 @@ GET_STATE_OLD = '''        val title = icyTitle.title.takeIf { trackedItem === i
 
 GET_STATE_NEW = '''        val rawTitle = icyTitle.title.takeIf { trackedItem === item } ?: return state
         val timedArtist = state.currentMetadata.artist?.toString()
-        val title = icyNowPlayingLine(rawTitle, timedArtist) ?: rawTitle // LightFM-icy
+        val title = icyNowPlayingLine(rawTitle, timedArtist) ?: return state // LightFM-icy
         val base = state.currentMetadata
         if (base.title == title && base.artist.isNullOrEmpty()) return state
 
@@ -89,12 +89,17 @@ def main() -> int:
             "import androidx.media3.extractor.metadata.icy.IcyInfo\n"
             "import androidx.media3.extractor.metadata.id3.TextInformationFrame",
         )
-    if STREAM_METADATA_FN not in text:
-        if MARKER not in text:
-            print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
-            return 1
-    else:
+    if STREAM_METADATA_FN in text:
         text = text.replace(STREAM_METADATA_FN, STREAM_METADATA_FN_PATCHED, 1)
+    elif "title = line ?: raw" in text:
+        text = text.replace(
+            "return LightStreamMetadata(title = line ?: raw, url = url)",
+            "return LightStreamMetadata(title = line ?: previous?.title, url = url)",
+            1,
+        )
+    elif MARKER not in text:
+        print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
+        return 1
     if ON_METADATA_OLD in text:
         text = text.replace(ON_METADATA_OLD, ON_METADATA_NEW, 1)
     stream.write_text(text)
@@ -102,13 +107,22 @@ def main() -> int:
 
     exo = audio / "SdkExoPlayer.kt"
     exo_text = exo.read_text()
-    if GET_STATE_OLD not in exo_text:
-        if MARKER not in exo_text:
-            print("error: SdkExoPlayer.kt getState() did not match", file=sys.stderr)
-            return 1
+    if GET_STATE_OLD in exo_text:
+        exo.write_text(exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1))
+    elif "?: rawTitle // LightFM-icy" in exo_text:
+        exo.write_text(
+            exo_text.replace(
+                "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: rawTitle // LightFM-icy",
+                "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: return state // LightFM-icy",
+                1,
+            )
+        )
+    elif MARKER not in exo_text:
+        print("error: SdkExoPlayer.kt getState() did not match", file=sys.stderr)
+        return 1
+    else:
         print("SdkExoPlayer.kt ICY patch already present")
         return 0
-    exo.write_text(exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1))
     print("patched SdkExoPlayer.kt")
     return 0
 
