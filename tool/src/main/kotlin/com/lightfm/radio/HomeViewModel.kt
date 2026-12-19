@@ -293,11 +293,12 @@ class HomeViewModel(
                 _ui.update { current ->
                     // URL-only ICY updates have a non-null snapshot with a null title; the SDK
                     // keeps the lock-screen title in that case, so the bottom bar should too.
+                    val icyTitle = meta?.title
                     val next = when {
                         meta == null -> null
-                        meta.title == null -> current.streamTitle
-                        meta.title.isBlank() -> null
-                        else -> meta.title
+                        icyTitle == null -> current.streamTitle
+                        icyTitle.isBlank() -> null
+                        else -> icyTitle
                     }
                     current.copy(streamTitle = next)
                 }
