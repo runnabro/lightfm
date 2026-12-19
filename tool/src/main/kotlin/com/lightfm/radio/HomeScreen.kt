@@ -177,12 +177,10 @@ private fun RadioHeader(
 private fun headerMarqueeTitle(state: HomeUiState): String? =
     state.streamTitle.takeIf { isLive(state) && state.displayChannel == state.currentChannel }
 
-// Header subheading: live track, else station name • location (from the centered channel).
+// Header subheading: live track, else the centered station name. City lives in the options sheet.
 private fun headerLine2(state: HomeUiState): String {
     headerMarqueeTitle(state)?.let { return it }
-    val name = state.stationByChannel[state.displayChannel]?.name
-    val location = state.label.takeIf { it.isNotBlank() }
-    return listOfNotNull(name, location).joinToString(" • ").ifBlank { "—" }
+    return state.stationByChannel[state.displayChannel]?.name?.takeIf { it.isNotBlank() } ?: "—"
 }
 
 @Composable

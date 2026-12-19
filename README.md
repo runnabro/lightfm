@@ -90,7 +90,8 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   (317/318) or swipe to browse; tapping a channel (or pressing the wheel, 319) plays it. It starts
   **stopped** and stopping fully ends the stream (no data use when you're not listening). The
   **header** (centered, L-Message two-line style) shows the tuned **frequency** big on top and
-  **station name · city** below — both flipping live as you scroll. Tap it to change location.
+  **station name** below (or the live ICY title while that station is playing) — flipping as you
+  scroll. Tap it to change location; the city is in the ⋯ sheet.
 - **Play / stop:** a permanent **bottom bar** shows the current status on the left and a play/stop
   button on the right (also the wheel press, 319) that starts or fully stops the stream — so it isn't
   streaming when you're not listening.
