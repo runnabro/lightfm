@@ -40,6 +40,24 @@ private data class StationDto(
 // Requires a decimal so "Live 105" and other bare integers don't produce false hits.
 private val FREQ_RE = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.(\d)(?!\d)""")
 
+/**
+ * Merge a nationwide Radio Browser pool after a state filter when:
+ * - GB/IE (and any market with extra name queries) always need nationals alongside locals, or
+ * - a 0.1 MHz dial got too few state hits to cover the band (Tokyo ≈ 40 streams packed from
+ *   76.0, so 80.0 is empty/static). US 200 kHz markets stay state-only.
+ */
+internal fun shouldAbsorbCountryPool(
+    state: String?,
+    extraQueries: Boolean,
+    mergedCount: Int,
+    dialCap: Int,
+    stepMhz: Double,
+): Boolean {
+    if (state.isNullOrBlank()) return false
+    if (extraQueries) return true
+    return mergedCount < dialCap && stepMhz <= 0.1
+}
+
 internal fun parseFrequency(name: String): Double? {
     val m = FREQ_RE.find(name) ?: return null
     val f = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
@@ -145,7 +163,16 @@ class RadioBrowserClient(private val http: HttpClient) {
             safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false) }
         }
         absorbPool(state)
-        if (state != null && extra.isNotEmpty()) absorbPool(null)
+        if (shouldAbsorbCountryPool(
+                state,
+                extraQueries = extra.isNotEmpty(),
+                mergedCount = merged.size,
+                dialCap = dialCap,
+                stepMhz = DialGrid.forCountry(cc).step,
+            )
+        ) {
+            absorbPool(null)
+        }
         for (query in extra) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
         }

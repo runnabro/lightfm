@@ -2,7 +2,9 @@ package com.lightfm.radio
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RadioBrowserNormalizeTest {
 
@@ -55,6 +57,54 @@ class RadioBrowserNormalizeTest {
     @Test
     fun bbcHttpsMasterPlaylistsAreDropped() {
         assertNull(normalizeStreamUrl("https://a.bbci.co.uk/cf/bbc_radio_two.m3u8"))
+    }
+
+    @Test
+    fun thinJapanStatePoolMergesTheCountry() {
+        assertTrue(
+            shouldAbsorbCountryPool(
+                state = "Tokyo",
+                extraQueries = false,
+                mergedCount = 40,
+                dialCap = 220,
+                stepMhz = DialGrid.JP.step,
+            ),
+        )
+    }
+
+    @Test
+    fun gbAlwaysMergesNationals() {
+        assertTrue(
+            shouldAbsorbCountryPool(
+                state = "Greater London",
+                extraQueries = true,
+                mergedCount = 500,
+                dialCap = 220,
+                stepMhz = DialGrid.REGION1.step,
+            ),
+        )
+    }
+
+    @Test
+    fun usStatePoolStaysLocal() {
+        assertFalse(
+            shouldAbsorbCountryPool(
+                state = "California",
+                extraQueries = false,
+                mergedCount = 10,
+                dialCap = 120,
+                stepMhz = DialGrid.US.step,
+            ),
+        )
+        assertFalse(
+            shouldAbsorbCountryPool(
+                state = null,
+                extraQueries = false,
+                mergedCount = 0,
+                dialCap = 220,
+                stepMhz = DialGrid.JP.step,
+            ),
+        )
     }
 
     @Test
