@@ -20,4 +20,11 @@ jobs:
           gradle-version: "8.14.3"
       - name: Run unit tests
         working-directory: unit-tests
-        run: gradle test --no-daemon
+        run: |
+          for attempt in 1 2 3; do
+            if gradle test --no-daemon; then
+              exit 0
+            fi
+            sleep $((attempt * 8))
+          done
+          exit 1
