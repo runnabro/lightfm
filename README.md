@@ -260,7 +260,10 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   we'd (correctly, at the time) documented it as impossible in the stock sandbox; the SDK bump changed that.
 - Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`
   with the play/stop control pinned on the right. When the station sends an ICY title
-  (`StreamTitle`) it marquees in the gap between those two. The player
+  (`StreamTitle`) it marquees in the gap between those two. Machine fields
+  stuffed into the same string (`iTunesTrackId`, `StreamUrl`, Triton `song_spot`, …)
+  are stripped first; a title that is only that junk is treated as missing.
+  The player
   is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
   lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). The queue item keeps the station name; a blank/missing ICY
   title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog

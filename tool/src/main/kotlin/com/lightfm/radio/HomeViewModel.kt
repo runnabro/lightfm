@@ -264,8 +264,7 @@ class HomeViewModel(
                     val next = when {
                         meta == null -> null
                         icyTitle == null -> current.streamTitle
-                        icyTitle.isBlank() -> null
-                        else -> icyTitle
+                        else -> displayIcyTitle(icyTitle)
                     }
                     current.copy(streamTitle = next)
                 }
