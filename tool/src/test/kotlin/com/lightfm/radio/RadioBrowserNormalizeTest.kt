@@ -65,7 +65,7 @@ class RadioBrowserNormalizeTest {
             shouldAbsorbCountryPool(
                 state = "Tokyo",
                 extraQueries = false,
-                mergedCount = 40,
+                streamableCount = 40,
                 dialCap = 220,
                 stepMhz = DialGrid.JP.step,
             ),
@@ -78,7 +78,7 @@ class RadioBrowserNormalizeTest {
             shouldAbsorbCountryPool(
                 state = "Greater London",
                 extraQueries = true,
-                mergedCount = 500,
+                streamableCount = 500,
                 dialCap = 220,
                 stepMhz = DialGrid.REGION1.step,
             ),
@@ -91,7 +91,7 @@ class RadioBrowserNormalizeTest {
             shouldAbsorbCountryPool(
                 state = "California",
                 extraQueries = false,
-                mergedCount = 10,
+                streamableCount = 10,
                 dialCap = 120,
                 stepMhz = DialGrid.US.step,
             ),
@@ -100,7 +100,7 @@ class RadioBrowserNormalizeTest {
             shouldAbsorbCountryPool(
                 state = null,
                 extraQueries = false,
-                mergedCount = 0,
+                streamableCount = 0,
                 dialCap = 220,
                 stepMhz = DialGrid.JP.step,
             ),
