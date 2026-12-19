@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.thelightphone.sdk.InitialScreen
@@ -205,6 +206,7 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
             maxLines = 1,
         )
         if (title != null) {
+            val marqueeGapPx = with(LocalDensity.current) { 1f.gridUnitsAsDp().roundToPx() }
             LightText(
                 title,
                 variant = LightTextVariant.Detail,
@@ -215,7 +217,7 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
                     .weight(1f)
                     .padding(horizontal = 0.5f.gridUnitsAsDp())
                     .clipToBounds()
-                    .basicMarquee(spacing = MarqueeSpacing.fixed(1f.gridUnitsAsDp())),
+                    .basicMarquee(spacing = MarqueeSpacing { _, _ -> marqueeGapPx }),
             )
         } else {
             Spacer(Modifier.weight(1f))
