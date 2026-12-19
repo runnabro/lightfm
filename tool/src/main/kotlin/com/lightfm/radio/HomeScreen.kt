@@ -1,6 +1,7 @@
 package com.lightfm.radio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.thelightphone.sdk.InitialScreen
@@ -179,25 +181,41 @@ private fun CenterMessage(text: String, modifier: Modifier = Modifier) {
 }
 
 // L-Message-style scrim half-sheet docked at the top.
-// Permanent bottom bar: status on the left, play/stop button on the right.
+// Permanent bottom bar: LIVE (or other status) fixed on the left, play/stop fixed on the
+// right, ICY title marquees in the leftover gap so it cannot shove either control.
 @Composable
 private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
+    val live = isLive(state)
+    val title = state.streamTitle.takeIf { live }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            if (isLive(state)) {
-                Box(Modifier.size(0.5f.gridUnitsAsDp()).background(LightThemeTokens.colors.contentSecondary, CircleShape))
-                Spacer(Modifier.width(0.4f.gridUnitsAsDp()))
-            }
+        if (live) {
+            Box(Modifier.size(0.5f.gridUnitsAsDp()).background(LightThemeTokens.colors.contentSecondary, CircleShape))
+            Spacer(Modifier.width(0.4f.gridUnitsAsDp()))
+        }
+        LightText(
+            statusText(state),
+            variant = LightTextVariant.Detail,
+            lighten = true,
+            maxLines = 1,
+        )
+        if (title != null) {
             LightText(
-                statusText(state),
+                title,
                 variant = LightTextVariant.Detail,
                 lighten = true,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 0.5f.gridUnitsAsDp())
+                    .clipToBounds()
+                    .basicMarquee(),
             )
+        } else {
+            Spacer(Modifier.weight(1f))
         }
         LightIcon(
             icon = if (state.isPlaying || state.tuning) LightIcons.STOP else LightIcons.PLAY,
@@ -207,14 +225,14 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
     }
 }
 
-// A live stream shows a circle dot (rendered in BottomBar) + this text.
+// A live stream shows a circle dot (rendered in BottomBar) + LIVE; ICY title is separate.
 private fun isLive(state: HomeUiState): Boolean =
     state.error == null && !state.tuning && state.isPlaying && state.current?.hasStream == true
 
 private fun statusText(state: HomeUiState): String = when {
     state.error != null -> state.error
     state.tuning -> "Tuning…"
-    state.isPlaying && state.current?.hasStream == true -> state.streamTitle ?: "LIVE"
+    state.isPlaying && state.current?.hasStream == true -> "LIVE"
     state.isPlaying && state.current != null -> "No stream"
     state.isPlaying -> "Static"
     else -> "" // stopped: the play button already conveys it
