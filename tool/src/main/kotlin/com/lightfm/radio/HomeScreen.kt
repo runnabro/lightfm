@@ -191,7 +191,13 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
                 Box(Modifier.size(0.5f.gridUnitsAsDp()).background(LightThemeTokens.colors.contentSecondary, CircleShape))
                 Spacer(Modifier.width(0.4f.gridUnitsAsDp()))
             }
-            LightText(statusText(state), variant = LightTextVariant.Detail, lighten = true)
+            LightText(
+                statusText(state),
+                variant = LightTextVariant.Detail,
+                lighten = true,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         LightIcon(
             icon = if (state.isPlaying || state.tuning) LightIcons.STOP else LightIcons.PLAY,
@@ -208,7 +214,7 @@ private fun isLive(state: HomeUiState): Boolean =
 private fun statusText(state: HomeUiState): String = when {
     state.error != null -> state.error
     state.tuning -> "Tuning…"
-    state.isPlaying && state.current?.hasStream == true -> "LIVE"
+    state.isPlaying && state.current?.hasStream == true -> state.streamTitle ?: "LIVE"
     state.isPlaying && state.current != null -> "No stream"
     state.isPlaying -> "Static"
     else -> "" // stopped: the play button already conveys it
