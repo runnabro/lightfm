@@ -78,7 +78,6 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                             line2 = headerLine2(state),
                             onTitle = { openLocationSearch() },
                             onOverflow = { viewModel.openSheet() },
-                            marqueeLine2 = headerMarqueeTitle(state) != null,
                         )
                         is HomeMode.Empty -> RadioHeader("Set location", null, onTitle = { openLocationSearch() }, onOverflow = null)
                         else -> RadioHeader("LightFM", null, onTitle = null, onOverflow = null)
@@ -136,7 +135,6 @@ private fun RadioHeader(
     line2: String?,
     onTitle: (() -> Unit)?,
     onOverflow: (() -> Unit)?,
-    marqueeLine2: Boolean = false,
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.6f.gridUnitsAsDp())) {
         Column(
@@ -153,12 +151,7 @@ private fun RadioHeader(
                     lighten = true,
                     align = TextAlign.Center,
                     maxLines = 1,
-                    overflow = if (marqueeLine2) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (marqueeLine2) {
-                        Modifier.fillMaxWidth().clipToBounds().basicMarquee()
-                    } else {
-                        Modifier
-                    },
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -173,15 +166,9 @@ private fun RadioHeader(
     }
 }
 
-// ICY title in the header only while looking at the station that's actually playing.
-private fun headerMarqueeTitle(state: HomeUiState): String? =
-    state.streamTitle.takeIf { isLive(state) && state.displayChannel == state.currentChannel }
-
-// Header subheading: live track, else the centered station name. City lives in the options sheet.
-private fun headerLine2(state: HomeUiState): String {
-    headerMarqueeTitle(state)?.let { return it }
-    return state.stationByChannel[state.displayChannel]?.name?.takeIf { it.isNotBlank() } ?: "—"
-}
+// Header subheading: station name only. City lives in the options sheet; ICY title is the bottom bar.
+private fun headerLine2(state: HomeUiState): String =
+    state.stationByChannel[state.displayChannel]?.name?.takeIf { it.isNotBlank() } ?: "—"
 
 @Composable
 private fun CenterMessage(text: String, modifier: Modifier = Modifier) {
