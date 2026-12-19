@@ -33,9 +33,9 @@ private val KEY_VALUE = Regex(
 )
 
 private fun extractedTitle(source: String): String {
-    val body = quotedField(source, "StreamTitle") ?: source
-    val artist = quotedField(body, "artist")
-    val song = quotedField(body, "title") ?: quotedField(body, "text")
+    val body = icyField(source, "StreamTitle") ?: source
+    val artist = icyField(body, "artist")
+    val song = icyField(body, "title") ?: icyField(body, "text")
     return when {
         !artist.isNullOrBlank() && !song.isNullOrBlank() -> "$artist - $song"
         !song.isNullOrBlank() -> song
@@ -44,13 +44,16 @@ private fun extractedTitle(source: String): String {
     }
 }
 
-private fun quotedField(source: String, name: String): String? {
-    val match = Regex(
+private fun icyField(source: String, name: String): String? {
+    Regex(
         """(?i)\b${Regex.escape(name)}\s*=\s*(['"])(.*?)\1""",
         RegexOption.DOT_MATCHES_ALL,
-    ).find(source) ?: return null
-    val value = match.groupValues[2].trim()
-    return value.ifEmpty { null }
+    ).find(source)?.groupValues?.get(2)?.trim()?.ifEmpty { null }?.let { return it }
+    Regex("""(?i)<${Regex.escape(name)}>([^<]+)</${Regex.escape(name)}>""")
+        .find(source)?.groupValues?.get(1)?.trim()?.ifEmpty { null }?.let { return it }
+    return Regex(
+        """(?i)\b${Regex.escape(name)}\s*=\s*([^"';<\s][^;]*?)(?=\s+[A-Za-z_][\w.]*\s*=|[;\s]*$|,)""",
+    ).find(source)?.groupValues?.get(1)?.trim()?.ifEmpty { null }
 }
 
 private fun stripKeyValues(source: String): String = source.replace(KEY_VALUE, " ")

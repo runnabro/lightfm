@@ -59,6 +59,14 @@ class IcyTitleTest {
     }
 
     @Test
+    fun unquotedArtistAndTitleJoin() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("""artist=The Beatles title=Help! itunesTrackId=0"""),
+        )
+    }
+
+    @Test
     fun artistFieldIsNotDroppedWhenTextIsOnlyTheSong() {
         assertEquals(
             "The Beatles - Help!",

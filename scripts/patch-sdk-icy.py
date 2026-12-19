@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Overlay LightFM ICY sanitizer onto a light-sdk clone (lock screen + streamMetadata)."""
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+MARKER = "LightFM-icy"
+
+STREAM_METADATA_FN = '''internal fun Metadata.toLightStreamMetadata(): LightStreamMetadata? {
+    for (i in length() - 1 downTo 0) {
+        val icy = get(i) as? IcyInfo ?: continue
+        if (icy.title != null || icy.url != null) {
+            return LightStreamMetadata(title = icy.title, url = icy.url)
+        }
+    }
+    return null
+}
+'''
+
+STREAM_METADATA_FN_PATCHED = '''internal fun Metadata.toLightStreamMetadata(
+    previous: LightStreamMetadata? = null,
+): LightStreamMetadata? { // LightFM-icy
+    var icyTitle: String? = null
+    var icyUrl: String? = null
+    var id3Artist: String? = null
+    var id3Title: String? = null
+    for (i in 0 until length()) {
+        when (val entry = get(i)) {
+            is IcyInfo -> {
+                if (entry.title != null) icyTitle = entry.title
+                if (entry.url != null) icyUrl = entry.url
+            }
+            is TextInformationFrame -> when (entry.id) {
+                "TPE1" -> id3Artist = entry.values.firstOrNull()
+                "TIT2" -> id3Title = entry.values.firstOrNull()
+            }
+        }
+    }
+    val raw = icyTitle ?: id3Title ?: previous?.title
+    val url = icyUrl ?: previous?.url
+    if (raw == null && url == null && id3Artist == null) return null
+    val line = icyNowPlayingLine(raw, id3Artist)
+    return LightStreamMetadata(title = line ?: raw, url = url)
+}
+'''
+
+GET_STATE_OLD = '''        val title = icyTitle.title.takeIf { trackedItem === item } ?: return state
+        val artist = item.mediaMetadata.artist
+        val base = state.currentMetadata
+        if (base.title == title && base.artist == artist) return state
+
+        val projected = base.buildUpon().setTitle(title).setArtist(artist).build()
+'''
+
+GET_STATE_NEW = '''        val rawTitle = icyTitle.title.takeIf { trackedItem === item } ?: return state
+        val timedArtist = state.currentMetadata.artist?.toString()
+        val title = icyNowPlayingLine(rawTitle, timedArtist) ?: rawTitle // LightFM-icy
+        val base = state.currentMetadata
+        if (base.title == title && base.artist.isNullOrEmpty()) return state
+
+        val projected = base.buildUpon().setTitle(title).setArtist("").build()
+'''
+
+ON_METADATA_OLD = "        if (item != null) metadata.toLightStreamMetadata()?.let(::update)"
+ON_METADATA_NEW = "        if (item != null) metadata.toLightStreamMetadata(value)?.let(::update) // LightFM-icy"
+
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        print("usage: patch-sdk-icy.py <sdk-root> <icy-now-playing.kt>", file=sys.stderr)
+        return 2
+    sdk = Path(sys.argv[1])
+    src = Path(sys.argv[2])
+    audio = sdk / "sdk/client/src/main/kotlin/com/thelightphone/sdk/audio"
+    if not audio.is_dir():
+        print(f"warn: {audio} missing; skipping ICY SDK patch")
+        return 0
+    dest = audio / "IcyNowPlaying.kt"
+    shutil.copyfile(src, dest)
+    print(f"copied {dest.name}")
+
+    stream = audio / "StreamMetadata.kt"
+    text = stream.read_text()
+    if "import androidx.media3.extractor.metadata.id3.TextInformationFrame" not in text:
+        text = text.replace(
+            "import androidx.media3.extractor.metadata.icy.IcyInfo",
+            "import androidx.media3.extractor.metadata.icy.IcyInfo\n"
+            "import androidx.media3.extractor.metadata.id3.TextInformationFrame",
+        )
+    if STREAM_METADATA_FN not in text:
+        if MARKER not in text:
+            print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
+            return 1
+    else:
+        text = text.replace(STREAM_METADATA_FN, STREAM_METADATA_FN_PATCHED, 1)
+    if ON_METADATA_OLD in text:
+        text = text.replace(ON_METADATA_OLD, ON_METADATA_NEW, 1)
+    stream.write_text(text)
+    print("patched StreamMetadata.kt")
+
+    exo = audio / "SdkExoPlayer.kt"
+    exo_text = exo.read_text()
+    if GET_STATE_OLD not in exo_text:
+        if MARKER not in exo_text:
+            print("error: SdkExoPlayer.kt getState() did not match", file=sys.stderr)
+            return 1
+        print("SdkExoPlayer.kt ICY patch already present")
+        return 0
+    exo.write_text(exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1))
+    print("patched SdkExoPlayer.kt")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
