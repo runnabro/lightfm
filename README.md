@@ -114,7 +114,8 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   one brightens to white. Tap a saved preset to recall + play (jumps the dial to its frequency);
   **hold** any slot to save the tuned station into it; **keep holding** (a *"Keep holding to remove."*
   hint appears) to clear it. Starts with 6 blank slots; once all are filled a plain **"+"** (no
-  background) appends the tuned station as a new slot (grows past 6). Persisted (DataStore).
+  background) appends the tuned station as a new slot (grows past 6). Memories are **per location**
+  (SF and London each have their own; switching cities shows that city's slots). Persisted (DataStore).
 
 ## Data sources (three layers, joined by call sign)
 

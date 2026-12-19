@@ -10,8 +10,9 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
 /**
- * Maps location → stations, caches the last dial for offline relaunch, and owns preset
- * read/write. DataStore keys share the tool's single "DEFAULT_DATASTORE" so they're namespaced.
+ * Maps location → stations, caches the last dial for offline relaunch, and owns
+ * per-location preset read/write. DataStore keys share the tool's single
+ * "DEFAULT_DATASTORE" so they're namespaced.
  */
 class StationRepository(
     private val dataStore: DataStore<Preferences>,
@@ -49,15 +50,27 @@ class StationRepository(
                 cache
             }
         }
-        val presetsJson = p[K_PRESETS]
-        val savedPresets = presetsJson?.let {
+        val banks = decodeBanks(p[K_PRESET_BANKS])
+        val legacy = p[K_PRESETS]?.let {
             runCatching { LightFmJson.decodeFromString<List<RadioPreset>>(it) }.getOrDefault(emptyList())
         }.orEmpty()
-        val presetSize = maxOf(PRESET_COUNT, (savedPresets.maxOfOrNull { it.slot } ?: -1) + 1)
+        val place = saved ?: dial?.toQuery()
+        val effectiveBanks = if (p[K_PRESET_BANKS] == null && legacy.isNotEmpty() && place != null) {
+            migrateLegacyPresets(banks, legacy, place.lat, place.lon, place.label, place.countryCode).also { migrated ->
+                runCatching { persistBanks(migrated, clearLegacy = true) }
+            }
+        } else {
+            banks
+        }
+        val presets = if (place != null) {
+            presetsAt(effectiveBanks, place.lat, place.lon, place.label)
+        } else {
+            emptyPresetSlots()
+        }
         return LaunchSnapshot(
             cachedDial = dial,
             hapticFeedback = p[K_HAPTICS] ?: true,
-            presets = List(presetSize) { slot -> savedPresets.firstOrNull { it.slot == slot } },
+            presets = presets,
             saved = saved,
             seed = seed,
             snapToStations = p[K_SNAP] ?: false,
@@ -89,26 +102,11 @@ class StationRepository(
         }
     }
 
-    private fun samePlace(q: StationQuery, cached: LocatedStations): Boolean {
-        val lat = q.lat
-        val lon = q.lon
-        val cLat = cached.lat
-        val cLon = cached.lon
-        if (lat != null && lon != null && cLat != null && cLon != null) {
-            return haversineKm(lat, lon, cLat, cLon) < 5.0
-        }
-        return q.label == cached.label
-    }
+    private fun samePlace(q: StationQuery, cached: LocatedStations): Boolean =
+        placesMatch(q.lat, q.lon, q.label, cached.lat, cached.lon, cached.label)
 
-    private fun dialMatches(dial: CachedDial, saved: StationQuery): Boolean {
-        if (dial.label == saved.label) return true
-        val lat = saved.lat
-        val lon = saved.lon
-        val dLat = dial.lat
-        val dLon = dial.lon
-        return lat != null && lon != null && dLat != null && dLon != null &&
-            haversineKm(lat, lon, dLat, dLon) < 5.0
-    }
+    private fun dialMatches(dial: CachedDial, saved: StationQuery): Boolean =
+        placesMatch(dial.lat, dial.lon, dial.label, saved.lat, saved.lon, saved.label)
 
     suspend fun cached(): LocatedStations? = cachedFrom(dataStore.data.first())
 
@@ -141,17 +139,33 @@ class StationRepository(
         runCatching { dataStore.edit { it[K_DIAL] = LightFmJson.encodeToString(dial) } }
     }
 
-    suspend fun presets(): List<RadioPreset?> {
-        val json = dataStore.data.first()[K_PRESETS] ?: return List(PRESET_COUNT) { null }
-        val saved = runCatching { LightFmJson.decodeFromString<List<RadioPreset>>(json) }.getOrDefault(emptyList())
-        // At least PRESET_COUNT slots, but grow to fit any the user added past that.
-        val size = maxOf(PRESET_COUNT, (saved.maxOfOrNull { it.slot } ?: -1) + 1)
-        return List(size) { slot -> saved.firstOrNull { it.slot == slot } }
+    suspend fun presetsFor(lat: Double?, lon: Double?, label: String): List<RadioPreset?> {
+        val p = dataStore.data.first()
+        return presetsAt(decodeBanks(p[K_PRESET_BANKS]), lat, lon, label)
     }
 
-    suspend fun savePresets(presets: List<RadioPreset?>) {
+    suspend fun savePresets(
+        presets: List<RadioPreset?>,
+        lat: Double?,
+        lon: Double?,
+        label: String,
+        countryCode: String?,
+    ) {
         runCatching {
-            dataStore.edit { it[K_PRESETS] = LightFmJson.encodeToString(presets.filterNotNull()) }
+            val banks = decodeBanks(dataStore.data.first()[K_PRESET_BANKS])
+            persistBanks(upsertPresetBank(banks, lat, lon, label, countryCode, presets), clearLegacy = true)
+        }
+    }
+
+    private fun decodeBanks(json: String?): List<PresetBank> {
+        if (json.isNullOrBlank()) return emptyList()
+        return runCatching { LightFmJson.decodeFromString<List<PresetBank>>(json) }.getOrDefault(emptyList())
+    }
+
+    private suspend fun persistBanks(banks: List<PresetBank>, clearLegacy: Boolean) {
+        dataStore.edit {
+            it[K_PRESET_BANKS] = LightFmJson.encodeToString(banks)
+            if (clearLegacy) it.remove(K_PRESETS)
         }
     }
 
@@ -196,6 +210,7 @@ class StationRepository(
         private val K_LABEL = stringPreferencesKey("lightfm_location_label")
         private val K_LAT = stringPreferencesKey("lightfm_lat")
         private val K_LON = stringPreferencesKey("lightfm_lon")
+        private val K_PRESET_BANKS = stringPreferencesKey("lightfm_preset_banks")
         private val K_PRESETS = stringPreferencesKey("lightfm_presets")
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")
         private val K_STATIONS = stringPreferencesKey("lightfm_stations")

@@ -31,7 +31,7 @@ private val UNPLAYABLE_STREAM = Regex("""\.(pls|m3u|mpd|ism|isml)(\?.*)?$""", Re
 val Station.hasStream: Boolean
     get() = url.startsWith("https://") && !UNPLAYABLE_STREAM.containsMatchIn(url)
 
-/** A saved memory slot (0..5) holding a whole station so it plays even off the current dial. */
+/** A saved memory slot holding a station for the city it was saved in. */
 @Serializable
 data class RadioPreset(val slot: Int, val station: Station)
 

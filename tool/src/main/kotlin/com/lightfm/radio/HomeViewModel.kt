@@ -331,7 +331,13 @@ class HomeViewModel(
             return
         }
         val prior = _ui.value
-        val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
+        val samePlace = prior.mode is HomeMode.Tuned &&
+            placesMatch(lastLat, lastLon, prior.label, located.lat, located.lon, located.label)
+        val presets = if (samePlace) {
+            prior.presets
+        } else {
+            withContext(Dispatchers.IO) { repo.presetsFor(located.lat, located.lon, located.label) }
+        }
         if (samePlace && sameDialSlots(prior.stationByChannel, map)) {
             val metadataChanged =
                 lastCountryCode != located.countryCode ||
@@ -373,6 +379,8 @@ class HomeViewModel(
                 currentChannel = initial,
                 displayChannel = keepDisplay ?: initial,
                 error = null,
+                presets = presets,
+                activePresetSlot = if (samePlace) it.activePresetSlot else null,
             )
         }
         persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial, located.state)
@@ -1021,18 +1029,14 @@ class HomeViewModel(
     /** Save the currently tuned station into a memory slot (only real, streamable stations). */
     fun savePreset(slot: Int) {
         val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
-        val updated = _ui.value.presets.toMutableList().also { it[slot] = RadioPreset(slot, station) }
-        _ui.update { it.copy(presets = updated) }
-        viewModelScope.launch { repo.savePresets(updated) }
+        persistPresetSlots(_ui.value.presets.toMutableList().also { it[slot] = RadioPreset(slot, station) })
     }
 
     /** Append the tuned station as a new memory slot (the "+" button, once all slots are filled). */
     fun addPreset() {
         val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
         val slot = _ui.value.presets.size
-        val updated = _ui.value.presets + RadioPreset(slot, station)
-        _ui.update { it.copy(presets = updated) }
-        viewModelScope.launch { repo.savePresets(updated) }
+        persistPresetSlots(_ui.value.presets + RadioPreset(slot, station))
     }
 
     /** Clear a memory slot (the "keep holding to remove" gesture), trimming any trailing empties. */
@@ -1041,8 +1045,21 @@ class HomeViewModel(
         if (slot !in list.indices || list[slot] == null) return
         list[slot] = null
         while (list.size > PRESET_COUNT && list.last() == null) list.removeAt(list.lastIndex)
-        _ui.update { it.copy(presets = list) }
-        viewModelScope.launch { repo.savePresets(list) }
+        persistPresetSlots(list)
+    }
+
+    private fun persistPresetSlots(updated: List<RadioPreset?>) {
+        val epoch = locationEpoch
+        val lat = lastLat
+        val lon = lastLon
+        val label = _ui.value.label
+        val country = lastCountryCode
+        _ui.update { if (locationEpoch != epoch) it else it.copy(presets = updated) }
+        viewModelScope.launch {
+            persistMutex.withLock {
+                repo.savePresets(updated, lat, lon, label, country)
+            }
+        }
     }
 
     // ---- Overflow sheet + snap ----
@@ -1080,11 +1097,21 @@ class HomeViewModel(
     fun applyLocation(query: StationQuery) {
         viewModelScope.launch {
             val epoch = ++locationEpoch
-            _ui.update { it.copy(mode = HomeMode.Loading, sheetOpen = false) }
             stopPlayback()
-            withContext(Dispatchers.IO) {
-                repo.saveQuery(query)
-                ensureCatalogs(query.countryCode)
+            val presets = withContext(Dispatchers.IO) {
+                persistMutex.withLock {
+                    repo.saveQuery(query)
+                    repo.presetsFor(query.lat, query.lon, query.label)
+                }.also { ensureCatalogs(query.countryCode) }
+            }
+            if (epoch != locationEpoch) return@launch
+            _ui.update {
+                it.copy(
+                    mode = HomeMode.Loading,
+                    sheetOpen = false,
+                    presets = presets,
+                    activePresetSlot = null,
+                )
             }
             val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
             if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
