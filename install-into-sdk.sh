@@ -17,6 +17,27 @@ if [[ ! -d "$sdk/tool" ]]; then
   exit 1
 fi
 
+# LightStreamDisplay.IcyTitle / streamMetadata landed in 0.4.5.
+python3 - "$sdk" <<'PY'
+import re, sys
+from pathlib import Path
+props = Path(sys.argv[1]) / "gradle.properties"
+text = props.read_text() if props.exists() else ""
+m = re.search(r"(?m)^sdkVersion=(.*)$", text)
+ver = (m.group(1).strip() if m else "") or "unknown"
+def parts(v):
+    try:
+        return tuple(int(x) for x in v.split("."))
+    except ValueError:
+        return None
+need = (0, 4, 5)
+got = parts(ver)
+if got is None or got < need:
+    print(f"error: light-sdk {ver} is too old; LightFM needs ≥ 0.4.5 (current pin is v0.4.7).", file=sys.stderr)
+    sys.exit(1)
+print(f"SDK clone version {ver}")
+PY
+
 if [[ ! -d "$source_pkg" || ! -f "$tool_source/lighttool.toml" || ! -d "$source_assets" ]]; then
   echo "error: LightFM source files are missing; expected them under '$tool_source'." >&2
   exit 1

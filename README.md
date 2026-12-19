@@ -29,7 +29,9 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 
 Prereqs (one-time):
 
-- A clone of `lightphone/light-sdk` at **≥ 0.4.5** (default expected at `./.context/light-sdk`, or pass a path).
+- A clone of `lightphone/light-sdk` at **v0.4.7** (ICY titles need ≥ 0.4.5). Default path is
+  `./.context/light-sdk`, or pass a path. `scripts/build-in-sdk.sh` clones tag `v0.4.7` when that
+  directory is missing (`LIGHT_SDK_TAG` overrides).
 - JDK 17 + Android SDK (platform 36). The SDK's `./gradlew` wrapper handles Gradle 9.
 - A GitHub Packages PAT with `read:packages` in the SDK clone's `local.properties`:
   ```
@@ -246,7 +248,7 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
 - Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`,
   or the station's current ICY title (`StreamTitle`) when the stream sends one. The player
   is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
-  lock screen (SDK ≥ 0.4.5). The queue item keeps the station name; a blank/missing ICY
+  lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). The queue item keeps the station name; a blank/missing ICY
   title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog
   treats "still not playing" as a dead stream and auto-skips.
 - Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
