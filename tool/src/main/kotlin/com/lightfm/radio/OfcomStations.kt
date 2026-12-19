@@ -37,7 +37,7 @@ object OfcomStations {
         lat: Double,
         lon: Double,
         radiusKm: Double,
-        grid: DialGrid = DialGrid.UK,
+        grid: DialGrid = DialGrid.REGION1,
     ): Map<Int, OfcomStation> {
         val box = GeoBox.around(lat, lon, radiusKm)
         val bestStation = arrayOfNulls<OfcomStation>(grid.channelCount)

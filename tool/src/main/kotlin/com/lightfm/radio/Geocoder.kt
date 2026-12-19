@@ -9,8 +9,8 @@ import kotlinx.serialization.Serializable
 
 /**
  * Location autocomplete. A 5-digit query is treated as a US ZIP (zippopotam.us); anything else is a
- * city-name search via the Light Phone cloud geocoder (the same endpoint the weather tool uses).
- * Both are keyless HTTPS and return coordinates + region so results feed straight into a station query.
+ * worldwide city-name search via the Light Phone cloud geocoder (the same endpoint the weather tool uses).
+ * City hits include ISO `country_code` so [DialGrid.forCountry] can pick the FM band. ZIP stays US-only.
  */
 class Geocoder(private val http: HttpClient) {
 
@@ -40,7 +40,7 @@ class Geocoder(private val http: HttpClient) {
     suspend fun search(query: String): List<GeoChoice> {
         val q = query.trim()
         if (q.length < 2) return emptyList()
-        return if (q.length == 5 && q.all { it.isDigit() }) zip(q) else city(q)
+        return if (isUsZipQuery(q)) zip(q) else city(q)
     }
 
     private suspend fun city(q: String): List<GeoChoice> = runCatching {
@@ -75,3 +75,7 @@ class Geocoder(private val http: HttpClient) {
         }
     }.getOrDefault(emptyList())
 }
+
+/** Five-digit queries are US ZIP only; other countries pick a city from autocomplete. */
+internal fun isUsZipQuery(query: String): Boolean =
+    query.length == 5 && query.all { it.isDigit() }

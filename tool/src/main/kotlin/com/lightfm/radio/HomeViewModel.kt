@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -85,17 +86,7 @@ class HomeViewModel(
     private val dialHaptics = DialHaptics(vibrator)
     private var lastTouchHapticChannel = -1
     private var touchScrollHapticsArmed = false
-    private var fccStations: List<FccStation> = emptyList()
-    private var ofcomStations: List<OfcomStation> = emptyList()
-    private var ieStations: List<OfcomStation> = emptyList()
-    private var usStreamCatalog: UsStreamCatalog = UsStreamCatalog.from(null, null, null, null, null, null)
-    private var bbcStreamOverrides: Map<String, StreamOverride> = emptyMap()
-    private var ukStreamOverrides: Map<String, StreamOverride> = emptyMap()
-    private var rteStreamOverrides: Map<String, StreamOverride> = emptyMap()
-    private var ieStreamOverrides: Map<String, StreamOverride> = emptyMap()
-    private var loadedUsCatalogs = false
-    private var loadedUkCatalogs = false
-    private var loadedIeCatalogs = false
+    private val overlays = ConcurrentHashMap<String, MarketOverlay>()
     /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
     private var locationEpoch = 0
     private var lastCountryCode: String? = null
@@ -233,41 +224,17 @@ class HomeViewModel(
         }
     }
 
-    /** US / UK / IE bundles are disjoint; only parse the market we need (the others load on demand). */
+    /** Bundled overlays are disjoint; only parse the market we need (the others load on demand). */
+    private fun overlayKey(countryCode: String?): String = countryCode?.uppercase() ?: "US"
+
     private fun ensureCatalogs(countryCode: String?) {
-        when (countryCode?.uppercase()) {
-            "GB" -> if (!loadedUkCatalogs) {
-                ofcomStations = OfcomStations.parse(readAsset("ofcom_fm.txt"))
-                bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt"))
-                // Map `+` keeps the right-hand entries on key collisions; pinned must be last.
-                ukStreamOverrides = StreamOverrides.parse(readAsset("bauer_uk_streams.txt")) +
-                    StreamOverrides.parse(readAsset("global_uk_streams.txt")) +
-                    StreamOverrides.parse(readAsset("community_uk_streams.generated.txt")) +
-                    StreamOverrides.parse(readAsset("community_uk_streams.pinned.txt"))
-                loadedUkCatalogs = true
-            }
-            "IE" -> if (!loadedIeCatalogs) {
-                ieStations = OfcomStations.parse(readAsset("ie_fm.txt"))
-                rteStreamOverrides = StreamOverrides.parse(readAsset("rte_ie_streams.txt"))
-                ieStreamOverrides = StreamOverrides.parse(readAsset("ie_streams.generated.txt")) +
-                    StreamOverrides.parse(readAsset("ie_streams.pinned.txt"))
-                loadedIeCatalogs = true
-            }
-            "US", null -> if (!loadedUsCatalogs) {
-                fccStations = FccStations.parse(readAsset("fcc_fm.csv"))
-                usStreamCatalog = UsStreamCatalog.from(
-                    readAsset("radiogarden_streams.txt"),
-                    readAsset("triton_streams.txt"),
-                    readAsset("npr_streams.txt"),
-                    readAsset("audacy_streams.txt"),
-                    readAsset("iheart_streams.txt"),
-                    readAsset("manual_streams.txt"),
-                    readAsset("simulcast_streams.txt"),
-                )
-                loadedUsCatalogs = true
-            }
+        overlays.computeIfAbsent(overlayKey(countryCode)) {
+            MarketCatalogs.load(countryCode, readAsset)
         }
     }
+
+    private fun overlay(countryCode: String?): MarketOverlay =
+        overlays[overlayKey(countryCode)] ?: MarketOverlay(countryCode = overlayKey(countryCode))
 
     private fun ensurePlayer(): LightAudioPlayer {
         if (::player.isInitialized) return player
@@ -286,14 +253,12 @@ class HomeViewModel(
         return player
     }
 
-    /** Ofcom/FCC dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
+    /** License-table dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
     private fun locatedUsableForDial(located: LocatedStations): Boolean {
         if (located.stations.isNotEmpty()) return true
         if (located.lat == null || located.lon == null) return false
-        return when (located.countryCode?.uppercase()) {
-            "GB", "IE", "US", null -> true
-            else -> false
-        }
+        return overlay(located.countryCode).hasLicenseTable ||
+            MarketCatalogs.hasBundledLicenseTable(located.countryCode)
     }
 
     private fun showCachedDial(dial: CachedDial, start: LaunchSnapshot) {
@@ -420,72 +385,70 @@ class HomeViewModel(
         }
     }
 
-    private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> =
-        when (countryCode?.uppercase()) {
-            "GB" -> buildDialUk(located, grid)
-            "IE" -> buildDialIe(located, grid)
-            "US", null -> buildDialUs(located, grid)
-            else -> buildDialInternational(located, grid)
+    private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> {
+        val ov = overlay(countryCode)
+        val locatedPinned = if (usesLicenseePins(ov)) located else {
+            located.copy(stations = DialAssembly.applyPins(located.stations, ov.streamOverrides))
         }
+        return when {
+            ov.fccStations.isNotEmpty() -> buildDialUs(locatedPinned, grid, ov)
+            ov.licenseStations.isNotEmpty() -> buildDialWithOverlay(locatedPinned, grid, ov)
+            else -> buildDialInternational(locatedPinned, grid)
+        }
+    }
 
-    // US: FCC-backed dial + call-sign stream catalogs + Radio Browser.
-    private fun buildDialUs(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
+    /** GB/IE/US attach pins via licensee matching; generic overlays pin Radio Browser by name. */
+    private fun usesLicenseePins(market: MarketOverlay): Boolean =
+        market.countryCode == "GB" || market.countryCode == "IE" || market.fccStations.isNotEmpty()
+
+    // US overlay: FCC-backed dial + call-sign stream catalogs + Radio Browser.
+    private fun buildDialUs(located: LocatedStations, grid: DialGrid, market: MarketOverlay): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
         val rbTokens = rbNameTokens(rb)
         val lat = located.lat
         val lon = located.lon
-        if (lat != null && lon != null && fccStations.isNotEmpty()) {
-            for ((ch, f) in FccStations.near(fccStations, lat, lon, FCC_RADIUS_KM, grid)) {
-                val ov = usStreamCatalog.overrideFor(f.callSign, f.frequency)
-                val m = if (ov == null) {
+        val catalog = market.usStreamCatalog ?: UsStreamCatalog.from(null, null, null, null, null, null)
+        if (lat != null && lon != null) {
+            for ((ch, f) in FccStations.near(market.fccStations, lat, lon, FCC_RADIUS_KM, grid)) {
+                val pin = catalog.overrideFor(f.callSign, f.frequency)
+                val m = if (pin == null) {
                     matchRbByName(f.callSign, rb, rbTokens, f.frequency)
                         ?: matchRbByFreqForFcc(f.callSign, ch, rb, grid)
                 } else {
                     null
                 }
-                dial[ch] = stationForLicensee(f.callSign, f.frequency, ov, m, f.callSign)
+                dial[ch] = stationForLicensee(f.callSign, f.frequency, pin, m, f.callSign)
             }
         }
         fillRbByFrequency(dial, rb, grid, usFmLicenseeGuard = true)
         return dial
     }
 
-    // UK: Ofcom transmitter table + Bauer/Global bundles + Radio Browser (BBC locals, community).
-    private fun buildDialUk(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
+    // Name/freq/lat/lon overlay (GB, IE, and later pin files) + Radio Browser.
+    private fun buildDialWithOverlay(
+        located: LocatedStations,
+        grid: DialGrid,
+        market: MarketOverlay,
+    ): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
         val lat = located.lat
         val lon = located.lon
-        if (lat != null && lon != null && ofcomStations.isNotEmpty()) {
-            for ((ch, t) in OfcomStations.near(ofcomStations, lat, lon, FCC_RADIUS_KM, grid)) {
-                val ov = ukStreamOverride(t.name, t.frequency)
-                val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
-                dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
+        if (lat != null && lon != null) {
+            for ((ch, t) in OfcomStations.near(market.licenseStations, lat, lon, FCC_RADIUS_KM, grid)) {
+                val pin = overlayStreamOverride(market, t.name, t.frequency)
+                val m = if (pin == null) matchRbForLicensee(t.name, ch, rb, grid) else null
+                dial[ch] = stationForLicensee(t.name, t.frequency, pin, m, callSign = null)
             }
         }
         fillRbByFrequency(dial, rb, grid)
         attachRbStreamsToLicensees(dial, rb, grid)
         if (dial.isEmpty()) return buildDialInternational(located, grid)
-        return dial
-    }
-
-    // Ireland: 2RN/CnaM-style transmitter table + RTÉ/Bauer bundles + Radio Browser.
-    private fun buildDialIe(located: LocatedStations, grid: DialGrid): Map<Int, Station> {
-        val dial = LinkedHashMap<Int, Station>()
-        val rb = located.stations
-        val lat = located.lat
-        val lon = located.lon
-        if (lat != null && lon != null && ieStations.isNotEmpty()) {
-            for ((ch, t) in OfcomStations.near(ieStations, lat, lon, FCC_RADIUS_KM, grid)) {
-                val ov = ieStreamOverride(t.name)
-                val m = if (ov == null) matchRbForLicensee(t.name, ch, rb, grid) else null
-                dial[ch] = stationForLicensee(t.name, t.frequency, ov, m, callSign = null)
-            }
+        // Sparse generic tables should augment Radio Browser, not replace the geo-fill path.
+        if (!usesLicenseePins(market)) {
+            DialAssembly.fillEmptySlots(dial, rb, grid, located.lat, located.lon)
         }
-        fillRbByFrequency(dial, rb, grid)
-        attachRbStreamsToLicensees(dial, rb, grid)
-        if (dial.isEmpty()) return buildDialInternational(located, grid)
         return dial
     }
 
@@ -495,26 +458,7 @@ class HomeViewModel(
         val dial = LinkedHashMap<Int, Station>()
         val rb = located.stations
         fillRbByFrequency(dial, rb, grid)
-        val lat = located.lat
-        val lon = located.lon
-        val ranked = rb.asSequence()
-            .filter { it.hasStream }
-            .sortedBy { s ->
-                if (lat != null && lon != null && s.lat != null && s.lon != null) {
-                    haversineKm(lat, lon, s.lat, s.lon)
-                } else Double.MAX_VALUE
-            }
-            .toList()
-        var i = 0
-        for (ch in 0..grid.lastChannel) {
-            if (ch in dial) continue
-            while (i < ranked.size) {
-                val s = ranked[i++]
-                if (s.frequency?.let(grid::channelForFrequency) != null) continue
-                dial[ch] = s.copy(frequency = grid.channelFrequency(ch))
-                break
-            }
-        }
+        DialAssembly.fillEmptySlots(dial, rb, grid, located.lat, located.lon)
         return dial
     }
 
@@ -698,10 +642,25 @@ class HomeViewModel(
     private fun isLikelyUsCallSign(key: String): Boolean =
         key.length in 3..7 && (key.startsWith("K") || key.startsWith("W")) && key.all { it.isLetterOrDigit() }
 
+    private fun overlayStreamOverride(
+        market: MarketOverlay,
+        stationName: String,
+        frequency: Double,
+    ): StreamOverride? = when (market.countryCode) {
+        "GB" -> ukStreamOverride(market, stationName, frequency)
+        "IE" -> ieStreamOverride(market, stationName)
+        else -> market.streamOverrides[StreamOverrides.matchKey(stationName)]
+    }
+
     /** Map Ofcom `Station` strings (and regional variants) onto bundled UK stream keys. */
-    private fun ukStreamOverride(stationName: String, frequency: Double): StreamOverride? {
+    private fun ukStreamOverride(
+        market: MarketOverlay,
+        stationName: String,
+        frequency: Double,
+    ): StreamOverride? {
         val key = StreamOverrides.matchKey(stationName)
-        bbcBundleKey(key)?.let { bbcStreamOverrides[it] }?.let { return it }
+        val ukStreamOverrides = market.streamOverrides
+        bbcBundleKey(key)?.let { market.bbcStreamOverrides[it] }?.let { return it }
         ukStreamOverrides[key]?.let { return it }
         val alias = when {
             key.contains("CAPITALXTRA") -> "CAPITALXTRAUK"
@@ -733,9 +692,10 @@ class HomeViewModel(
         return null
     }
 
-    private fun ieStreamOverride(stationName: String): StreamOverride? {
+    private fun ieStreamOverride(market: MarketOverlay, stationName: String): StreamOverride? {
         val key = StreamOverrides.matchKey(stationName)
-        rteBundleKey(key)?.let { rteStreamOverrides[it] }?.let { return it }
+        val ieStreamOverrides = market.streamOverrides
+        rteBundleKey(key)?.let { market.rteStreamOverrides[it] }?.let { return it }
         ieStreamOverrides[key]?.let { return it }
         val alias = when {
             key.contains("SPINSOUTHWEST") || key.contains("SPINSW") -> "SPINSOUTHWEST"

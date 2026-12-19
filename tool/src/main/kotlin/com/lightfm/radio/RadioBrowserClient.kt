@@ -36,24 +36,54 @@ private data class StationDto(
     }
 }
 
-// A real FM frequency embedded in the station name ("88.5 KQED", "KALX 90.7FM"). Requires a decimal
-// so "Live 105" and other bare integers don't produce false hits.
-private val FREQ_RE = Regex("""(?<!\d)(8[7-9]|9\d|10[0-7])\.(\d)(?!\d)""")
+// A real FM frequency embedded in the station name ("88.5 KQED", "NHK 82.5FM", "95.0").
+// Requires a decimal so "Live 105" and other bare integers don't produce false hits.
+private val FREQ_RE = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.(\d)(?!\d)""")
 
-private fun parseFrequency(name: String): Double? {
-    val m = FREQ_RE.find(name) ?: return null
-    val f = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
-    return if (f in 87.5..108.0) f else null
+/**
+ * Merge a nationwide Radio Browser pool after a state filter when:
+ * - GB/IE (and any market with extra name queries) always need nationals alongside locals, or
+ * - a 0.1 MHz dial got too few *streamable* state hits to cover the band (Tokyo ≈ 40 HTTPS
+ *   streams packed from 76.0, so 80.0 is empty/static). Raw Radio Browser rows include HTTP
+ *   Icecast that [normalizeStreamUrl] drops — those must not inflate the threshold. US 200 kHz
+ *   markets stay state-only.
+ */
+internal fun shouldAbsorbCountryPool(
+    state: String?,
+    extraQueries: Boolean,
+    streamableCount: Int,
+    dialCap: Int,
+    stepMhz: Double,
+): Boolean {
+    if (state.isNullOrBlank()) return false
+    if (extraQueries) return true
+    return streamableCount < dialCap && stepMhz <= 0.1
 }
 
-/** BBC/Akamai HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
+internal fun parseFrequency(name: String): Double? {
+    val m = FREQ_RE.find(name) ?: return null
+    val f = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
+    return if (f in 76.0..108.0) f else null
+}
+
+/** Icecast/HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
 private val HTTP_UPGRADE_SUFFIXES = listOf(
+    "abc.net.au",
     "akamaized.net",
     "audioxi.com",
     "bbcmedia.co.uk",
     "bbci.co.uk",
+    "laut.fm",
+    "nhk.or.jp",
+    "radiojar.com",
     "rte.ie",
     "sharp-stream.com",
+    "streamabc.net",
+    "streamguys.com",
+    "streamguys.net",
+    "streamguys1.com",
+    "streamtheworld.com",
+    "tritondigital.com",
 )
 
 internal fun normalizeStreamUrl(raw: String): String? {
@@ -77,7 +107,8 @@ internal fun normalizeStreamUrl(raw: String): String? {
 
 /**
  * Radio Browser (radio-browser.info) — free, no key. Resolves a mirror once, sends a
- * descriptive User-Agent (set on the shared [HttpClient]), and returns HTTPS-only stations.
+ * descriptive User-Agent (set on the shared [HttpClient]), and returns stations whose URLs
+ * upgrade to HTTPS (or already are).
  */
 class RadioBrowserClient(private val http: HttpClient) {
 
@@ -97,9 +128,9 @@ class RadioBrowserClient(private val http: HttpClient) {
     }
 
     /**
-     * Local stations for a country/state, non-broken + HTTPS. Fetches a popularity-ordered pool,
-     * then — when the user's coordinates are known — reorders nearest-first (stations with geo)
-     * so results are actually local, not just statewide-popular. Capped to [DIAL_CAP].
+     * Local stations for a country/state. Fetches a popularity-ordered pool (including HTTP
+     * Icecast that [normalizeStreamUrl] can upgrade), then — when the user's coordinates are
+     * known — reorders nearest-first. Optional extra name queries per ISO2 (BBC, RTÉ, …).
      */
     suspend fun stations(
         countryCode: String?,
@@ -108,19 +139,11 @@ class RadioBrowserClient(private val http: HttpClient) {
         userLon: Double? = null,
         limit: Int = POOL_LIMIT,
     ): List<Station> {
-        if (countryCode.equals("GB", ignoreCase = true)) {
-            return stationsGb(state, userLat, userLon)
-        }
-        if (countryCode.equals("IE", ignoreCase = true)) {
-            return stationsIe(state, userLat, userLon)
-        }
-        val pool = searchPool(countryCode, state, limit, httpsOnly = true)
-            .mapNotNull { it.toStationOrNull() }
-        return localFirst(pool, userLat, userLon).take(DIAL_CAP)
-    }
+        val cc = countryCode?.uppercase()
+        val extra = EXTRA_QUERIES[cc].orEmpty()
+        val poolLimit = if (extra.isNotEmpty()) NAME_QUERY_POOL_LIMIT else limit
+        val dialCap = if (DialGrid.forCountry(cc).step <= 0.1) FINE_DIAL_CAP else DIAL_CAP
 
-    /** GB pool: include HTTP BBC HLS (upgraded to HTTPS) and explicit national service lookups. */
-    private suspend fun stationsGb(state: String?, userLat: Double?, userLon: Double?): List<Station> {
         val merged = LinkedHashMap<String, StationDto>()
         fun absorb(batch: List<StationDto>) {
             for (s in batch) {
@@ -135,38 +158,28 @@ class RadioBrowserClient(private val http: HttpClient) {
             } catch (_: Exception) {
             }
         }
-        safeAbsorb { searchPool("GB", state, GB_POOL_LIMIT, httpsOnly = false) }
-        if (state != null) safeAbsorb { searchPool("GB", null, GB_POOL_LIMIT, httpsOnly = false) }
-        for (query in BBC_NATIONAL_QUERIES + GB_COMMUNITY_QUERIES) {
-            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false) }
+        // HTTPS-first so un-upgradable Icecast cannot consume the whole popularity cap.
+        // Then HTTP for CDNs we can rewrite. Extra-query markets also pull a national pool.
+        suspend fun absorbPool(stateFilter: String?) {
+            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true) }
+            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false) }
+        }
+        absorbPool(state)
+        if (shouldAbsorbCountryPool(
+                state,
+                extraQueries = extra.isNotEmpty(),
+                streamableCount = merged.values.count { it.toStationOrNull() != null },
+                dialCap = dialCap,
+                stepMhz = DialGrid.forCountry(cc).step,
+            )
+        ) {
+            absorbPool(null)
+        }
+        for (query in extra) {
+            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
         }
         val pool = merged.values.mapNotNull { it.toStationOrNull() }
-        return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
-    }
-
-    /** IE pool: include HTTP RTÉ Icecast (upgraded to HTTPS) and national service lookups. */
-    private suspend fun stationsIe(state: String?, userLat: Double?, userLon: Double?): List<Station> {
-        val merged = LinkedHashMap<String, StationDto>()
-        fun absorb(batch: List<StationDto>) {
-            for (s in batch) {
-                if (s.stationuuid.isNotBlank()) merged.putIfAbsent(s.stationuuid, s)
-            }
-        }
-        suspend fun safeAbsorb(fetch: suspend () -> List<StationDto>) {
-            try {
-                absorb(fetch())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
-        safeAbsorb { searchPool("IE", state, GB_POOL_LIMIT, httpsOnly = false) }
-        if (state != null) safeAbsorb { searchPool("IE", null, GB_POOL_LIMIT, httpsOnly = false) }
-        for (query in IE_NATIONAL_QUERIES) {
-            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = "IE") }
-        }
-        val pool = merged.values.mapNotNull { it.toStationOrNull() }
-        return localFirst(pool, userLat, userLon).take(GB_DIAL_CAP)
+        return localFirst(pool, userLat, userLon).take(dialCap)
     }
 
     private suspend fun searchPool(
@@ -218,16 +231,16 @@ class RadioBrowserClient(private val http: HttpClient) {
 
     /** Free-text station name search — the typed-location fallback path. */
     suspend fun searchByName(name: String, limit: Int = DIAL_CAP): List<Station> =
-        searchByNameRaw(name, limit, httpsOnly = true).mapNotNull { it.toStationOrNull() }
+        searchByNameRaw(name, limit, httpsOnly = false).mapNotNull { it.toStationOrNull() }
 
     private fun enc(s: String) = URLEncoder.encode(s.trim(), "UTF-8")
 
     companion object {
         private const val FALLBACK_MIRROR = "https://de1.api.radio-browser.info"
         private const val POOL_LIMIT = 400   // fetch a wide pool, then reorder locally
-        private const val DIAL_CAP = 120     // stations shown on the dial
-        private const val GB_POOL_LIMIT = 500
-        private const val GB_DIAL_CAP = 220
+        private const val DIAL_CAP = 120     // stations shown on a 200 kHz dial
+        private const val NAME_QUERY_POOL_LIMIT = 500
+        private const val FINE_DIAL_CAP = 220 // 0.1 MHz dials have ~2× the slots
         private const val EARTH_RADIUS_KM = 6371.0
 
         private val BBC_NATIONAL_QUERIES = listOf(
@@ -238,10 +251,6 @@ class RadioBrowserClient(private val http: HttpClient) {
             "BBC Radio 5 live",
             "BBC Radio 6 Music",
             "BBC World Service",
-        )
-
-        /** Community / independent — often missing from the popularity-ordered GB pool. */
-        private val GB_COMMUNITY_QUERIES = listOf(
             "Resonance FM",
         )
 
@@ -256,6 +265,12 @@ class RadioBrowserClient(private val http: HttpClient) {
             "Newstalk",
             "SPIN 1038",
             "SPIN South West",
+        )
+
+        /** Extra Radio Browser name lookups; the next country is a list, not a new fetch path. */
+        private val EXTRA_QUERIES = mapOf(
+            "GB" to BBC_NATIONAL_QUERIES,
+            "IE" to IE_NATIONAL_QUERIES,
         )
     }
 }

@@ -83,10 +83,7 @@ class StationRepository(
             else -> fetched
         }
         return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode, q.state).also {
-            if (stations.isNotEmpty() || q.countryCode.equals("GB", ignoreCase = true) ||
-                q.countryCode.equals("IE", ignoreCase = true) ||
-                q.countryCode.equals("US", ignoreCase = true)
-            ) {
+            if (stations.isNotEmpty() || MarketCatalogs.hasBundledLicenseTable(q.countryCode)) {
                 cache(it)
             }
         }
