@@ -10,9 +10,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
 /**
- * Maps location → stations, caches the last dial for offline relaunch, and owns
- * per-location preset read/write. DataStore keys share the tool's single
- * "DEFAULT_DATASTORE" so they're namespaced.
+ * Maps location → stations, caches the last dial for offline relaunch, and owns preset
+ * read/write. DataStore keys share the tool's single "DEFAULT_DATASTORE" so they're namespaced.
  */
 class StationRepository(
     private val dataStore: DataStore<Preferences>,
@@ -51,26 +50,20 @@ class StationRepository(
             }
         }
         val banks = decodeBanks(p[K_PRESET_BANKS])
-        val legacy = p[K_PRESETS]?.let {
+        val savedPresets = p[K_PRESETS]?.let {
             runCatching { LightFmJson.decodeFromString<List<RadioPreset>>(it) }.getOrDefault(emptyList())
         }.orEmpty()
-        val place = saved ?: dial?.toQuery()
-        val effectiveBanks = if (p[K_PRESET_BANKS] == null && legacy.isNotEmpty() && place != null) {
-            migrateLegacyPresets(banks, legacy, place.lat, place.lon, place.label, place.countryCode).also { migrated ->
-                runCatching { persistBanks(migrated, clearLegacy = true) }
+        val presets = if (banks.isNotEmpty()) {
+            flattenPresetBanks(banks).also { flat ->
+                runCatching { persistPresets(flat, clearBanks = true) }
             }
         } else {
-            banks
-        }
-        val presets = if (place != null) {
-            presetsAt(effectiveBanks, place.lat, place.lon, place.label)
-        } else {
-            emptyPresetSlots()
+            savedPresets
         }
         return LaunchSnapshot(
             cachedDial = dial,
             hapticFeedback = p[K_HAPTICS] ?: true,
-            presets = presets,
+            presets = padPresetSlots(presets),
             saved = saved,
             seed = seed,
             snapToStations = p[K_SNAP] ?: false,
@@ -139,22 +132,8 @@ class StationRepository(
         runCatching { dataStore.edit { it[K_DIAL] = LightFmJson.encodeToString(dial) } }
     }
 
-    suspend fun presetsFor(lat: Double?, lon: Double?, label: String): List<RadioPreset?> {
-        val p = dataStore.data.first()
-        return presetsAt(decodeBanks(p[K_PRESET_BANKS]), lat, lon, label)
-    }
-
-    suspend fun savePresets(
-        presets: List<RadioPreset?>,
-        lat: Double?,
-        lon: Double?,
-        label: String,
-        countryCode: String?,
-    ) {
-        runCatching {
-            val banks = decodeBanks(dataStore.data.first()[K_PRESET_BANKS])
-            persistBanks(upsertPresetBank(banks, lat, lon, label, countryCode, presets), clearLegacy = true)
-        }
+    suspend fun savePresets(presets: List<RadioPreset?>) {
+        runCatching { persistPresets(presets.filterNotNull(), clearBanks = true) }
     }
 
     private fun decodeBanks(json: String?): List<PresetBank> {
@@ -162,10 +141,10 @@ class StationRepository(
         return runCatching { LightFmJson.decodeFromString<List<PresetBank>>(json) }.getOrDefault(emptyList())
     }
 
-    private suspend fun persistBanks(banks: List<PresetBank>, clearLegacy: Boolean) {
+    private suspend fun persistPresets(presets: List<RadioPreset>, clearBanks: Boolean) {
         dataStore.edit {
-            it[K_PRESET_BANKS] = LightFmJson.encodeToString(banks)
-            if (clearLegacy) it.remove(K_PRESETS)
+            it[K_PRESETS] = LightFmJson.encodeToString(presets)
+            if (clearBanks) it.remove(K_PRESET_BANKS)
         }
     }
 

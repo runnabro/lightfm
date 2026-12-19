@@ -2,20 +2,15 @@ package com.lightfm.radio
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PresetBanksTest {
 
-    private val kqed = RadioPreset(
-        0,
-        Station("kqed", "KQED", "https://example/kqed", frequency = 88.5, callSign = "KQED"),
-    )
-    private val bbc = RadioPreset(
-        0,
-        Station("bbc", "BBC Radio 1", "https://example/bbc", frequency = 98.5),
-    )
+    private val kqed = Station("kqed", "KQED", "https://example/kqed", frequency = 88.5, callSign = "KQED")
+    private val bbc = Station("bbc", "BBC Radio 1", "https://example/bbc", frequency = 98.5)
+    private val sf = StationQuery("US", "California", "San Francisco", SF_LAT, SF_LON)
+    private val london = StationQuery("GB", "England", "London", LDN_LAT, LDN_LON)
 
     @Test
     fun sanFranciscoAndLondonAreDifferentPlaces() {
@@ -23,63 +18,43 @@ class PresetBanksTest {
     }
 
     @Test
-    fun nearbyCoordinatesShareABank() {
+    fun nearbyCoordinatesShareAPlace() {
         assertTrue(placesMatch(SF_LAT, SF_LON, "San Francisco", SF_LAT + 0.01, SF_LON + 0.01, "Mission"))
     }
 
     @Test
-    fun missingCoordinatesFallBackToLabel() {
-        assertTrue(placesMatch(null, null, "London", null, null, "London"))
-        assertTrue(!placesMatch(null, null, "London", null, null, "San Francisco"))
+    fun tappingAnSfPresetFromLondonReturnsTheSfQuery() {
+        val preset = RadioPreset(0, kqed, sf)
+        assertEquals(sf, recallLocation(preset, LDN_LAT, LDN_LON, "London"))
+        assertNull(recallLocation(preset, SF_LAT, SF_LON, "San Francisco"))
     }
 
     @Test
-    fun presetsSavedInSfAreEmptyInLondon() {
-        val banks = upsertPresetBank(emptyList(), SF_LAT, SF_LON, "San Francisco", "US", padPresetSlots(listOf(kqed)))
-        val london = presetsAt(banks, LDN_LAT, LDN_LON, "London")
-        assertTrue(london.all { it == null })
-        assertEquals(PRESET_COUNT, london.size)
-        assertEquals("KQED", presetsAt(banks, SF_LAT, SF_LON, "San Francisco")[0]?.station?.callSign)
+    fun legacyPresetsWithoutALocationStayOnTheCurrentDial() {
+        val preset = RadioPreset(0, kqed, location = null)
+        assertNull(recallLocation(preset, LDN_LAT, LDN_LON, "London"))
     }
 
     @Test
-    fun recallingLondonDoesNotSurfaceTheSfStation() {
-        var banks = upsertPresetBank(emptyList(), SF_LAT, SF_LON, "San Francisco", "US", padPresetSlots(listOf(kqed)))
-        banks = upsertPresetBank(banks, LDN_LAT, LDN_LON, "London", "GB", padPresetSlots(listOf(bbc)))
-        assertEquals("BBC Radio 1", presetsAt(banks, LDN_LAT, LDN_LON, "London")[0]?.station?.name)
-        assertNotEquals("KQED", presetsAt(banks, LDN_LAT, LDN_LON, "London")[0]?.station?.callSign)
-    }
-
-    @Test
-    fun upsertReplacesTheMatchingCityInsteadOfAppending() {
-        val first = upsertPresetBank(emptyList(), SF_LAT, SF_LON, "San Francisco", "US", padPresetSlots(listOf(kqed)))
-        val wild = RadioPreset(1, Station("wild", "Wild 94.9", "https://example/wild", frequency = 94.9))
-        val second = upsertPresetBank(first, SF_LAT + 0.002, SF_LON, "SF", "US", padPresetSlots(listOf(kqed, wild)))
-        assertEquals(1, second.size)
-        assertEquals(2, second[0].presets.size)
-        assertEquals("SF", second[0].label)
-    }
-
-    @Test
-    fun legacyGlobalPresetsAttachToTheCurrentCityOnly() {
-        val migrated = migrateLegacyPresets(
-            emptyList(),
-            listOf(kqed),
-            SF_LAT,
-            SF_LON,
-            "San Francisco",
-            "US",
+    fun flattenKeepsPresetsFromEveryCityOnOneList() {
+        val banks = listOf(
+            PresetBank("US", "San Francisco", SF_LAT, SF_LON, listOf(RadioPreset(0, kqed))),
+            PresetBank("GB", "London", LDN_LAT, LDN_LON, listOf(RadioPreset(0, bbc))),
         )
-        assertEquals("KQED", presetsAt(migrated, SF_LAT, SF_LON, "San Francisco")[0]?.station?.callSign)
-        assertNull(presetsAt(migrated, LDN_LAT, LDN_LON, "London")[0])
+        val flat = flattenPresetBanks(banks)
+        assertEquals(2, flat.size)
+        assertEquals("KQED", flat[0].station.callSign)
+        assertEquals("San Francisco", flat[0].location?.label)
+        assertEquals("BBC Radio 1", flat[1].station.name)
+        assertEquals("London", flat[1].location?.label)
     }
 
     @Test
-    fun padGrowsToAtLeastSixSlots() {
-        val padded = padPresetSlots(listOf(kqed))
-        assertEquals(PRESET_COUNT, padded.size)
-        assertEquals(kqed, padded[0])
-        assertTrue(padded.drop(1).all { it == null })
+    fun oldPresetJsonStillDecodes() {
+        val json = """[{"slot":0,"station":{"uuid":"kqed","name":"KQED","url":"https://example/kqed"}}]"""
+        val decoded = LightFmJson.decodeFromString<List<RadioPreset>>(json)
+        assertEquals("KQED", decoded.single().station.name)
+        assertNull(decoded.single().location)
     }
 
     companion object {

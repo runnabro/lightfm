@@ -333,11 +333,6 @@ class HomeViewModel(
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned &&
             placesMatch(lastLat, lastLon, prior.label, located.lat, located.lon, located.label)
-        val presets = if (samePlace) {
-            prior.presets
-        } else {
-            withContext(Dispatchers.IO) { repo.presetsFor(located.lat, located.lon, located.label) }
-        }
         if (samePlace && sameDialSlots(prior.stationByChannel, map)) {
             val metadataChanged =
                 lastCountryCode != located.countryCode ||
@@ -379,7 +374,6 @@ class HomeViewModel(
                 currentChannel = initial,
                 displayChannel = keepDisplay ?: initial,
                 error = null,
-                presets = presets,
                 activePresetSlot = if (samePlace) it.activePresetSlot else null,
             )
         }
@@ -1007,6 +1001,15 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
+        val dest = recallLocation(preset, lastLat, lastLon, _ui.value.label)
+        if (dest != null) {
+            viewModelScope.launch { retuneTo(dest, playSlot = slot) }
+            return
+        }
+        recallPresetOnCurrentDial(slot, preset)
+    }
+
+    private fun recallPresetOnCurrentDial(slot: Int, preset: RadioPreset) {
         val channel = preset.station.frequency?.let(_ui.value.dialGrid::channelForFrequency)
         if (channel != null) {
             _ui.update {
@@ -1029,14 +1032,14 @@ class HomeViewModel(
     /** Save the currently tuned station into a memory slot (only real, streamable stations). */
     fun savePreset(slot: Int) {
         val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
-        persistPresetSlots(_ui.value.presets.toMutableList().also { it[slot] = RadioPreset(slot, station) })
+        persistPresetSlots(_ui.value.presets.toMutableList().also { it[slot] = RadioPreset(slot, station, currentQuery()) })
     }
 
     /** Append the tuned station as a new memory slot (the "+" button, once all slots are filled). */
     fun addPreset() {
         val station = stationAtDisplay()?.takeIf { it.hasStream } ?: return
         val slot = _ui.value.presets.size
-        persistPresetSlots(_ui.value.presets + RadioPreset(slot, station))
+        persistPresetSlots(_ui.value.presets + RadioPreset(slot, station, currentQuery()))
     }
 
     /** Clear a memory slot (the "keep holding to remove" gesture), trimming any trailing empties. */
@@ -1048,17 +1051,22 @@ class HomeViewModel(
         persistPresetSlots(list)
     }
 
-    private fun persistPresetSlots(updated: List<RadioPreset?>) {
-        val epoch = locationEpoch
-        val lat = lastLat
-        val lon = lastLon
+    private fun currentQuery(): StationQuery? {
         val label = _ui.value.label
-        val country = lastCountryCode
-        _ui.update { if (locationEpoch != epoch) it else it.copy(presets = updated) }
+        if (label.isBlank() && lastLat == null && lastLon == null) return null
+        return StationQuery(
+            countryCode = lastCountryCode,
+            label = label,
+            lat = lastLat,
+            lon = lastLon,
+            state = lastState,
+        )
+    }
+
+    private fun persistPresetSlots(updated: List<RadioPreset?>) {
+        _ui.update { it.copy(presets = updated) }
         viewModelScope.launch {
-            persistMutex.withLock {
-                repo.savePresets(updated, lat, lon, label, country)
-            }
+            persistMutex.withLock { repo.savePresets(updated) }
         }
     }
 
@@ -1095,29 +1103,32 @@ class HomeViewModel(
     // ---- Location (from autocomplete) ----
 
     fun applyLocation(query: StationQuery) {
-        viewModelScope.launch {
-            val epoch = ++locationEpoch
-            stopPlayback()
-            val presets = withContext(Dispatchers.IO) {
-                persistMutex.withLock {
-                    repo.saveQuery(query)
-                    repo.presetsFor(query.lat, query.lon, query.label)
-                }.also { ensureCatalogs(query.countryCode) }
-            }
-            if (epoch != locationEpoch) return@launch
-            _ui.update {
-                it.copy(
-                    mode = HomeMode.Loading,
-                    sheetOpen = false,
-                    presets = presets,
-                    activePresetSlot = null,
-                )
-            }
-            val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
-            if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
-            val located = withContext(Dispatchers.IO) { repo.fetch(query) }
-            if (epoch != locationEpoch) return@launch
-            showTuned(located)
+        viewModelScope.launch { retuneTo(query, playSlot = null) }
+    }
+
+    private suspend fun retuneTo(query: StationQuery, playSlot: Int?) {
+        val epoch = ++locationEpoch
+        stopPlayback()
+        withContext(Dispatchers.IO) {
+            persistMutex.withLock { repo.saveQuery(query) }
+            ensureCatalogs(query.countryCode)
+        }
+        if (epoch != locationEpoch) return
+        _ui.update {
+            it.copy(
+                mode = HomeMode.Loading,
+                sheetOpen = false,
+                activePresetSlot = playSlot,
+            )
+        }
+        val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
+        if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
+        val located = withContext(Dispatchers.IO) { repo.fetch(query) }
+        if (epoch != locationEpoch) return
+        showTuned(located)
+        if (playSlot != null && epoch == locationEpoch) {
+            val preset = _ui.value.presets.getOrNull(playSlot) ?: return
+            recallPresetOnCurrentDial(playSlot, preset)
         }
     }
 

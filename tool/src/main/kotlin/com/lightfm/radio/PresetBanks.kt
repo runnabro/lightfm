@@ -1,21 +1,8 @@
 package com.lightfm.radio
 
-import kotlinx.serialization.Serializable
 import kotlin.math.max
 
-/** One city's memory slots. Matched by coordinates (~5 km) or, if those are missing, by label. */
-@Serializable
-data class PresetBank(
-    val countryCode: String? = null,
-    val label: String,
-    val lat: Double? = null,
-    val lon: Double? = null,
-    val presets: List<RadioPreset> = emptyList(),
-)
-
 const val PRESET_PLACE_RADIUS_KM = 5.0
-
-fun emptyPresetSlots(): List<RadioPreset?> = List(PRESET_COUNT) { null }
 
 fun padPresetSlots(saved: List<RadioPreset>): List<RadioPreset?> {
     val size = max(PRESET_COUNT, (saved.maxOfOrNull { it.slot } ?: -1) + 1)
@@ -37,56 +24,49 @@ fun placesMatch(
     return aLabel == bLabel
 }
 
-fun findPresetBank(
-    banks: List<PresetBank>,
-    lat: Double?,
-    lon: Double?,
-    label: String,
-): PresetBank? = banks.firstOrNull { placesMatch(it.lat, it.lon, it.label, lat, lon, label) }
-
-fun presetsAt(
-    banks: List<PresetBank>,
-    lat: Double?,
-    lon: Double?,
-    label: String,
-): List<RadioPreset?> {
-    val bank = findPresetBank(banks, lat, lon, label) ?: return emptyPresetSlots()
-    return padPresetSlots(bank.presets)
-}
-
-fun upsertPresetBank(
-    banks: List<PresetBank>,
-    lat: Double?,
-    lon: Double?,
-    label: String,
-    countryCode: String?,
-    slots: List<RadioPreset?>,
-): List<PresetBank> {
-    val bank = PresetBank(
-        countryCode = countryCode,
-        label = label,
-        lat = lat,
-        lon = lon,
-        presets = slots.filterNotNull(),
-    )
-    val idx = banks.indexOfFirst { placesMatch(it.lat, it.lon, it.label, lat, lon, label) }
-    if (idx < 0) return banks + bank
-    return banks.toMutableList().also { it[idx] = bank }
+/** If this memory was saved in another city, the query to retune to before playing it. */
+fun recallLocation(
+    preset: RadioPreset,
+    currentLat: Double?,
+    currentLon: Double?,
+    currentLabel: String,
+): StationQuery? {
+    val dest = preset.location ?: return null
+    if (placesMatch(currentLat, currentLon, currentLabel, dest.lat, dest.lon, dest.label)) return null
+    return dest
 }
 
 /**
- * First launch of per-location memories: attach the old global slot list to the current city
- * so existing presets stay on that dial instead of following the user worldwide.
+ * Collapse the short-lived per-city banks back into one global list, stamping each slot
+ * with the city it was saved in so a tap can retune there.
  */
-fun migrateLegacyPresets(
-    banks: List<PresetBank>,
-    legacy: List<RadioPreset>,
-    lat: Double?,
-    lon: Double?,
-    label: String,
-    countryCode: String?,
-): List<PresetBank> {
-    if (legacy.isEmpty()) return banks
-    if (findPresetBank(banks, lat, lon, label) != null) return banks
-    return upsertPresetBank(banks, lat, lon, label, countryCode, padPresetSlots(legacy))
+fun flattenPresetBanks(banks: List<PresetBank>): List<RadioPreset> {
+    val out = ArrayList<RadioPreset>()
+    for (bank in banks) {
+        val query = StationQuery(
+            countryCode = bank.countryCode,
+            label = bank.label,
+            lat = bank.lat,
+            lon = bank.lon,
+            state = null,
+        )
+        for (preset in bank.presets.sortedBy { it.slot }) {
+            out += RadioPreset(
+                location = preset.location ?: query,
+                slot = out.size,
+                station = preset.station,
+            )
+        }
+    }
+    return out
 }
+
+/** One city's memory slots, from the brief per-location storage format. */
+@kotlinx.serialization.Serializable
+data class PresetBank(
+    val countryCode: String? = null,
+    val label: String,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val presets: List<RadioPreset> = emptyList(),
+)
