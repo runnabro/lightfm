@@ -5,7 +5,7 @@ package com.lightfm.radio
  * mounts stuff extra key=value fields into the same string (`iTunesTrackId="0"`, `song_spot="M"`,
  * `StreamUrl='…'`). Those should not marquee.
  */
-internal fun displayIcyTitle(raw: String?): String? {
+internal fun displayIcyTitle(raw: String?, station: Station? = null): String? {
     if (raw.isNullOrBlank()) return null
     val source = raw.trim()
     val extracted = quotedField(source, "StreamTitle")
@@ -18,7 +18,7 @@ internal fun displayIcyTitle(raw: String?): String? {
         .trim(*TITLE_TRIM_CHARS)
         .trim()
     if (cleaned.isEmpty() || isJunkToken(cleaned)) return null
-    return cleaned
+    return dropStationBranding(cleaned, station)
 }
 
 private val WHITESPACE = Regex("""\s+""")
@@ -50,6 +50,41 @@ private fun artistAndTitle(source: String): String? {
 }
 
 private fun stripKeyValues(source: String): String = source.replace(KEY_VALUE, " ")
+
+/**
+ * The queue item's metadata title is the station name, and a lot of mounts also send that
+ * same string as StreamTitle until a song cue. Neither should marquee.
+ */
+private fun dropStationBranding(title: String, station: Station?): String? {
+    if (station == null) return title
+    val brands = listOfNotNull(
+        station.name.takeIf { it.isNotBlank() },
+        station.callSign?.takeIf { it.isNotBlank() },
+    )
+    var current = title
+    for (brand in brands) {
+        val foldedBrand = foldIcy(brand)
+        if (foldedBrand.isEmpty()) continue
+        if (foldIcy(current) == foldedBrand) return null
+        val rest = stripBrandPrefix(current, brand) ?: continue
+        val next = rest.trim().trim(*TITLE_TRIM_CHARS).trim()
+        if (next.isEmpty() || foldIcy(next) == foldedBrand) return null
+        current = next
+    }
+    return current
+}
+
+private fun stripBrandPrefix(title: String, brand: String): String? {
+    if (!title.startsWith(brand, ignoreCase = true)) return null
+    val rest = title.substring(brand.length)
+    if (rest.isEmpty()) return ""
+    val first = rest.first()
+    if (!first.isWhitespace() && first !in TITLE_TRIM_CHARS) return null
+    return rest
+}
+
+private fun foldIcy(value: String): String =
+    value.filter { it.isLetterOrDigit() }.lowercase()
 
 private fun isJunkToken(value: String): Boolean {
     val compact = value.filter { it.isLetterOrDigit() }

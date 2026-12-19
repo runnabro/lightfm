@@ -264,7 +264,7 @@ class HomeViewModel(
                     val next = when {
                         meta == null -> null
                         icyTitle == null -> current.streamTitle
-                        else -> displayIcyTitle(icyTitle)
+                        else -> displayIcyTitle(icyTitle, current.current)
                     }
                     current.copy(streamTitle = next)
                 }
@@ -940,7 +940,7 @@ class HomeViewModel(
 
     private fun playStation(station: Station) {
         playIntent = true
-        _ui.update { it.copy(tuning = true, error = null) }
+        _ui.update { it.copy(tuning = true, error = null, streamTitle = null) }
         val playback = ensurePlayer()
         playback.setMediaQueue(
             listOf(LightAudioItem(LightAudioSource.UrlSource(station.url), LightMediaMetadata(title = station.name))),

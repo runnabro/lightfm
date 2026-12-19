@@ -66,4 +66,37 @@ class IcyTitleTest {
         )
         assertNull(displayIcyTitle("""StreamTitle='iTunesTrackId="0"';"""))
     }
+
+    @Test
+    fun stationNameAloneIsDropped() {
+        val station = Station(uuid = "1", name = "Wild 94.9", url = "https://example/live")
+        assertNull(displayIcyTitle("Wild 94.9", station))
+        assertNull(displayIcyTitle("wild 94.9", station))
+    }
+
+    @Test
+    fun callSignAloneIsDropped() {
+        val station = Station(
+            uuid = "1",
+            name = "KQED",
+            url = "https://example/live",
+            callSign = "KQED",
+        )
+        assertNull(displayIcyTitle("KQED", station))
+    }
+
+    @Test
+    fun stationPrefixIsStrippedOffARealTrack() {
+        val station = Station(uuid = "1", name = "Wild 94.9", url = "https://example/live")
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("Wild 94.9 - The Beatles - Help!", station),
+        )
+    }
+
+    @Test
+    fun realTrackThatIsNotTheStationPassesThrough() {
+        val station = Station(uuid = "1", name = "Wild 94.9", url = "https://example/live")
+        assertEquals("The Beatles - Help!", displayIcyTitle("The Beatles - Help!", station))
+    }
 }
