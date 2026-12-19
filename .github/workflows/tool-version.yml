@@ -1,0 +1,25 @@
+name: Tool version
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+jobs:
+  lighttool:
+    name: lighttool.toml vs tags
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Fetch tags and PR base
+        run: |
+          git fetch --tags origin
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin "${{ github.base_ref }}"
+          fi
+      - name: Check versionCode and versionName
+        run: ./scripts/check-tool-version.sh
