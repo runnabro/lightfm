@@ -75,9 +75,10 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                                 state.displayChannel,
                                 state.stationByChannel[state.displayChannel],
                             ),
-                            line2 = headerSubtitle(state),
+                            line2 = headerLine2(state),
                             onTitle = { openLocationSearch() },
                             onOverflow = { viewModel.openSheet() },
+                            marqueeLine2 = headerMarqueeTitle(state) != null,
                         )
                         is HomeMode.Empty -> RadioHeader("Set location", null, onTitle = { openLocationSearch() }, onOverflow = null)
                         else -> RadioHeader("LightFM", null, onTitle = null, onOverflow = null)
@@ -130,7 +131,13 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
 
 // Top header, L-Message style: big first line (Copy) + dim subheading (Detail), overflow on the right.
 @Composable
-private fun RadioHeader(line1: String, line2: String?, onTitle: (() -> Unit)?, onOverflow: (() -> Unit)?) {
+private fun RadioHeader(
+    line1: String,
+    line2: String?,
+    onTitle: (() -> Unit)?,
+    onOverflow: (() -> Unit)?,
+    marqueeLine2: Boolean = false,
+) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.6f.gridUnitsAsDp())) {
         Column(
             Modifier.align(Alignment.Center)
@@ -146,7 +153,12 @@ private fun RadioHeader(line1: String, line2: String?, onTitle: (() -> Unit)?, o
                     lighten = true,
                     align = TextAlign.Center,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = if (marqueeLine2) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    modifier = if (marqueeLine2) {
+                        Modifier.fillMaxWidth().clipToBounds().basicMarquee()
+                    } else {
+                        Modifier
+                    },
                 )
             }
         }
@@ -161,8 +173,13 @@ private fun RadioHeader(line1: String, line2: String?, onTitle: (() -> Unit)?, o
     }
 }
 
-// Header subheading: station name • location (from the live centered channel).
-private fun headerSubtitle(state: HomeUiState): String {
+// ICY title in the header only while looking at the station that's actually playing.
+private fun headerMarqueeTitle(state: HomeUiState): String? =
+    state.streamTitle.takeIf { isLive(state) && state.displayChannel == state.currentChannel }
+
+// Header subheading: live track, else station name • location (from the centered channel).
+private fun headerLine2(state: HomeUiState): String {
+    headerMarqueeTitle(state)?.let { return it }
     val name = state.stationByChannel[state.displayChannel]?.name
     val location = state.label.takeIf { it.isNotBlank() }
     return listOfNotNull(name, location).joinToString(" • ").ifBlank { "—" }
