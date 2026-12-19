@@ -29,7 +29,7 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 
 Prereqs (one-time):
 
-- A clone of `lightphone/light-sdk` at **≥ 0.2.14** (default expected at `./.context/light-sdk`, or pass a path).
+- A clone of `lightphone/light-sdk` at **≥ 0.4.5** (default expected at `./.context/light-sdk`, or pass a path).
 - JDK 17 + Android SDK (platform 36). The SDK's `./gradlew` wrapper handles Gradle 9.
 - A GitHub Packages PAT with `read:packages` in the SDK clone's `local.properties`:
   ```
@@ -243,8 +243,11 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   screen; and under prolonged *deep* Doze (~30 min stationary) even the foreground service's network gets cut,
   so the stream would stall then. This landed in the official SDK as `feat: detached audio playback` — earlier
   we'd (correctly, at the time) documented it as impossible in the stock sandbox; the SDK bump changed that.
-- Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`.
-  The player exposes no error/buffering flow, so a ~7s watchdog treats "still not playing"
-  as a dead stream and auto-skips.
+- Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`,
+  or the station's current ICY title (`StreamTitle`) when the stream sends one. The player
+  is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
+  lock screen (SDK ≥ 0.4.5). The queue item keeps the station name; a blank/missing ICY
+  title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog
+  treats "still not playing" as a dead stream and auto-skips.
 - Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
   suggestions update as you type; SEARCH / wheel-return pick the top match.

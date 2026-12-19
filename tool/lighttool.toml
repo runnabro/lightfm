@@ -1,8 +1,8 @@
 [tool]
 id = "com.lightfm.radio"
 label = "LightFM"
-versionCode = 11
-versionName = "1.3.0"
+versionCode = 12
+versionName = "1.4.0"
 orientation = "portrait"
 permissions = ["android.permission.INTERNET"]
 # detached-audio = keep streaming with the screen off / tool backgrounded. The SDK injects the

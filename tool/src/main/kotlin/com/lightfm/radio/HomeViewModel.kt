@@ -15,6 +15,7 @@ import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.DefaultRequest
@@ -272,7 +273,11 @@ class HomeViewModel(
     private fun ensurePlayer(): LightAudioPlayer {
         if (::player.isInitialized) return player
         player = audioFactory().newPlayer(
-            LightPlayerSpec(usage = LightAudioUsage.Music, playback = LightAudioPlayback.Detached),
+            LightPlayerSpec(
+                usage = LightAudioUsage.Music,
+                playback = LightAudioPlayback.Detached,
+                streamDisplay = LightStreamDisplay.IcyTitle,
+            ),
         )
         viewModelScope.launch {
             player.isPlaying.collect { playing ->
@@ -281,6 +286,11 @@ class HomeViewModel(
                     watchdogJob?.cancel()
                     _ui.update { it.copy(error = null) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            player.streamMetadata.collect { meta ->
+                _ui.update { it.copy(streamTitle = meta?.title?.takeIf { title -> title.isNotBlank() }) }
             }
         }
         return player
@@ -974,7 +984,7 @@ class HomeViewModel(
     private fun playStatic() {
         playIntent = true
         watchdogJob?.cancel()
-        _ui.update { it.copy(tuning = false, error = null) }
+        _ui.update { it.copy(tuning = false, error = null, streamTitle = null) }
         val items = List(STATIC_LOOP) {
             LightAudioItem(LightAudioSource.AssetSource("static.bin"), LightMediaMetadata(title = "Static"))
         }
@@ -987,7 +997,7 @@ class HomeViewModel(
         playIntent = false
         watchdogJob?.cancel()
         if (::player.isInitialized) player.stop()
-        _ui.update { it.copy(tuning = false, activePresetSlot = null) }
+        _ui.update { it.copy(tuning = false, activePresetSlot = null, streamTitle = null) }
     }
 
     private fun startWatchdog() {
