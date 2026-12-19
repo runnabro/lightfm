@@ -1,5 +1,6 @@
 package com.lightfm.radio
 
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
@@ -214,7 +215,7 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
                     .weight(1f)
                     .padding(horizontal = 0.5f.gridUnitsAsDp())
                     .clipToBounds()
-                    .basicMarquee(),
+                    .basicMarquee(spacing = MarqueeSpacing.fixed(1f.gridUnitsAsDp())),
             )
         } else {
             Spacer(Modifier.weight(1f))
