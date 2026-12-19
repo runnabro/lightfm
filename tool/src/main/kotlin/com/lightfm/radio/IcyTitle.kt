@@ -4,30 +4,45 @@ package com.lightfm.radio
  * ICY `StreamTitle` is supposed to be "Artist - Track". A lot of Icecast / Triton / iHeart
  * mounts stuff extra key=value fields into the same string (`iTunesTrackId="0"`, `song_spot="M"`,
  * `StreamUrl='…'`). Those should not marquee.
+ *
+ * Artist often lives in a sibling field (`artist="…"` / ID3 on the queue item) while `text` /
+ * `title` is only the song. Join those so the bar does not drop the artist the lock screen shows.
  */
-internal fun displayIcyTitle(raw: String?, station: Station? = null): String? {
-    if (raw.isNullOrBlank()) return null
-    val source = raw.trim()
-    val extracted = quotedField(source, "StreamTitle")
-        ?: quotedField(source, "text")
-        ?: artistAndTitle(source)
-        ?: source
-    val cleaned = stripKeyValues(extracted)
-        .replace(WHITESPACE, " ")
-        .trim()
-        .trim(*TITLE_TRIM_CHARS)
-        .trim()
-    if (cleaned.isEmpty() || isJunkToken(cleaned)) return null
-    return dropStationBranding(cleaned, station)
+internal fun displayIcyTitle(
+    raw: String?,
+    station: Station? = null,
+    itemArtist: String? = null,
+): String? {
+    if (raw.isNullOrBlank() && itemArtist.isNullOrBlank()) return null
+    val fromIcy = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { extractedTitle(it) }
+        ?.let { stripKeyValues(it) }
+        ?.replace(WHITESPACE, " ")
+        ?.trim()
+        ?.trim(*TITLE_TRIM_CHARS)
+        ?.trim()
+        ?.takeUnless { it.isEmpty() || isJunkToken(it) }
+    return mergeArtist(fromIcy, itemArtist, station)
 }
 
 private val WHITESPACE = Regex("""\s+""")
 private val TITLE_TRIM_CHARS = charArrayOf(' ', '-', '–', '—', '|', ';', ',', ':', '/', '\\')
 
-/** `StreamTitle='…';` / `itunesTrackId="0"` / `artist=Beatles` */
+/** `StreamTitle='…';` / `itunesTrackId="0"` / leftover machine fields after artist/title are taken. */
 private val KEY_VALUE = Regex(
     """(?i)\b[A-Za-z_][\w.]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s;]+)[;\s]*""",
 )
+
+private fun extractedTitle(source: String): String {
+    val body = quotedField(source, "StreamTitle") ?: source
+    val artist = quotedField(body, "artist")
+    val song = quotedField(body, "title") ?: quotedField(body, "text")
+    return when {
+        !artist.isNullOrBlank() && !song.isNullOrBlank() -> "$artist - $song"
+        !song.isNullOrBlank() -> song
+        !artist.isNullOrBlank() -> artist
+        else -> body
+    }
+}
 
 private fun quotedField(source: String, name: String): String? {
     val match = Regex(
@@ -38,18 +53,21 @@ private fun quotedField(source: String, name: String): String? {
     return value.ifEmpty { null }
 }
 
-private fun artistAndTitle(source: String): String? {
-    val artist = quotedField(source, "artist")
-    val title = quotedField(source, "title")
+private fun stripKeyValues(source: String): String = source.replace(KEY_VALUE, " ")
+
+private fun mergeArtist(title: String?, artist: String?, station: Station?): String? {
+    val cleanedTitle = title?.let { dropStationBranding(it, station) }
+        ?.takeUnless { isJunkToken(it) }
+    val cleanedArtist = artist?.trim()?.takeIf { it.isNotBlank() }
+        ?.let { dropStationBranding(it, station) }
+        ?.takeUnless { isJunkToken(it) }
     return when {
-        !artist.isNullOrBlank() && !title.isNullOrBlank() -> "$artist - $title"
-        !title.isNullOrBlank() -> title
-        !artist.isNullOrBlank() -> artist
-        else -> null
+        cleanedArtist.isNullOrBlank() -> cleanedTitle
+        cleanedTitle.isNullOrBlank() -> null
+        foldIcy(cleanedTitle).contains(foldIcy(cleanedArtist)) -> cleanedTitle
+        else -> "$cleanedArtist - $cleanedTitle"
     }
 }
-
-private fun stripKeyValues(source: String): String = source.replace(KEY_VALUE, " ")
 
 /**
  * The queue item's metadata title is the station name, and a lot of mounts also send that

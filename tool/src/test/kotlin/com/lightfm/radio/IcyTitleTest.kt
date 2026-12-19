@@ -59,6 +59,42 @@ class IcyTitleTest {
     }
 
     @Test
+    fun artistFieldIsNotDroppedWhenTextIsOnlyTheSong() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle(
+                """text="Help!" artist="The Beatles" song_spot="M" itunesTrackId="0"""",
+            ),
+        )
+    }
+
+    @Test
+    fun queueItemArtistIsMergedWhenIcyTitleIsOnlyTheSong() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("Help!", itemArtist = "The Beatles"),
+        )
+    }
+
+    @Test
+    fun queueItemArtistIsNotDuplicated() {
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("The Beatles - Help!", itemArtist = "The Beatles"),
+        )
+    }
+
+    @Test
+    fun stationNameAsQueueArtistIsDropped() {
+        val station = Station(uuid = "1", name = "Wild 94.9", url = "https://example/live")
+        assertEquals(
+            "Help!",
+            displayIcyTitle("Help!", station, itemArtist = "Wild 94.9"),
+        )
+        assertNull(displayIcyTitle(null, station, itemArtist = "Wild 94.9"))
+    }
+
+    @Test
     fun nestedJunkInsideStreamTitleIsStillStripped() {
         assertEquals(
             "Song Name",

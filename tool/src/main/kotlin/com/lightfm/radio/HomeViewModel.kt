@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -256,19 +257,26 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            player.streamMetadata.collect { meta ->
-                _ui.update { current ->
-                    // URL-only ICY updates have a non-null snapshot with a null title; the SDK
-                    // keeps the lock-screen title in that case, so the bottom bar should too.
-                    val icyTitle = meta?.title
-                    val next = when {
-                        meta == null -> null
-                        icyTitle == null -> current.streamTitle
-                        else -> displayIcyTitle(icyTitle, current.current)
+            combine(
+                player.streamMetadata,
+                player.queue,
+                player.currentMediaItemIndex,
+            ) { meta, queue, index -> Triple(meta, queue, index) }
+                .collect { (meta, queue, index) ->
+                    val itemArtist = queue.getOrNull(index)?.metadata?.artist
+                    _ui.update { current ->
+                        // URL-only ICY updates have a non-null snapshot with a null title; keep
+                        // the last title and re-merge artist so ID3/lock-screen artist is not lost.
+                        val icyTitle = meta?.title
+                        val next = when {
+                            meta == null -> null
+                            icyTitle == null ->
+                                displayIcyTitle(current.streamTitle, current.current, itemArtist)
+                            else -> displayIcyTitle(icyTitle, current.current, itemArtist)
+                        }
+                        current.copy(streamTitle = next)
                     }
-                    current.copy(streamTitle = next)
                 }
-            }
         }
         return player
     }

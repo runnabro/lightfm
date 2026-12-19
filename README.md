@@ -262,10 +262,13 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   with the play/stop control pinned on the right. When the station sends an ICY title
   (`StreamTitle`) it marquees in the gap between those two. Machine fields
   stuffed into the same string (`iTunesTrackId`, `StreamUrl`, Triton `song_spot`, …)
-  are stripped first; a title that is only that junk is treated as missing.
+  are stripped first; a title that is only that junk is treated as missing. A
+  sibling `artist=` / ID3 artist is kept and joined as `Artist - Track`.
   The player
   is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
-  lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). The queue item keeps the station name; a blank/missing ICY
+  lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). That path still uses the raw
+  `StreamTitle` (junk included); the tool cannot rewrite lock-screen metadata without
+  restarting the stream. The queue item keeps the station name; a blank/missing ICY
   title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog
   treats "still not playing" as a dead stream and auto-skips.
 - Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
