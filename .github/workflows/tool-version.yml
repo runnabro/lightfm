@@ -22,4 +22,15 @@ jobs:
             git fetch origin "${{ github.base_ref }}"
           fi
       - name: Check versionCode and versionName
-        run: ./scripts/check-tool-version.sh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ "$PUSH_REF" = "refs/heads/main" ] &&
+             [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            git fetch origin "$PUSH_BEFORE" || true
+            ./scripts/check-tool-version.sh --base "$PUSH_BEFORE"
+          else
+            ./scripts/check-tool-version.sh
+          fi

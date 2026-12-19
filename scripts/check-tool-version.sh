@@ -127,7 +127,7 @@ changed="$(git diff --name-only "${base_ref}...${head_ref}")"
 shipping=0
 while IFS= read -r path; do
   case "$path" in
-    tool/src/main/*|tool/build.gradle.kts) shipping=1 ;;
+    tool/src/main/*|tool/build.gradle.kts|tool/lighttool.toml) shipping=1 ;;
   esac
 done <<< "$changed"
 
