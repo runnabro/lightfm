@@ -104,6 +104,7 @@ class IcyTitleTest {
         assertEquals(true, isIcyAd("""text="Spot Block" song_spot="T""""))
         assertNull(displayIcyTitle("""text="Spot Block" song_spot="T""""))
         assertNull(displayIcyTitle("Advertisement"))
+        assertEquals(true, isIcyAd("Advertisement"))
         assertEquals(false, isIcyAd("Addicted"))
     }
 

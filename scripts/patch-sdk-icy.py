@@ -42,7 +42,7 @@ STREAM_METADATA_FN_PATCHED = '''internal fun Metadata.toLightStreamMetadata(
     val url = icyUrl ?: previous?.url
     if (incoming == null && url == null && id3Artist == null) return previous
     if (icyIsAd(incoming)) {
-        return LightStreamMetadata(title = null, url = url)
+        return LightStreamMetadata(title = "Advertisement", url = url)
     }
     val raw = incoming ?: previous?.title
     if (raw == null && url == null && id3Artist == null) return null
@@ -108,33 +108,47 @@ def main() -> int:
         )
     if STREAM_METADATA_FN in text:
         text = text.replace(STREAM_METADATA_FN, STREAM_METADATA_FN_PATCHED, 1)
-    elif "val raw = icyTitle ?: id3Title ?: previous?.title" in text:
-        text = text.replace(
+    else:
+        if "title = line ?: raw" in text:
+            text = text.replace(
+                "return LightStreamMetadata(title = line ?: raw, url = url)",
+                "return LightStreamMetadata(title = line ?: previous?.title, url = url)",
+                1,
+            )
+        STREAM_METADATA_KEEP = (
             "    val raw = icyTitle ?: id3Title ?: previous?.title\n"
             "    val url = icyUrl ?: previous?.url\n"
             "    if (raw == null && url == null && id3Artist == null) return null\n"
             "    val line = icyNowPlayingLine(raw, id3Artist)\n"
-            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n",
+            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n"
+        )
+        STREAM_METADATA_AD_NULL = (
+            "        return LightStreamMetadata(title = null, url = url)\n"
+        )
+        STREAM_METADATA_AD_MARKER = (
+            "        return LightStreamMetadata(title = \"Advertisement\", url = url)\n"
+        )
+        STREAM_METADATA_INCOMING = (
             "    val incoming = icyTitle ?: id3Title\n"
             "    val url = icyUrl ?: previous?.url\n"
             "    if (incoming == null && url == null && id3Artist == null) return previous\n"
             "    if (icyIsAd(incoming)) {\n"
-            "        return LightStreamMetadata(title = null, url = url)\n"
+            "        return LightStreamMetadata(title = \"Advertisement\", url = url)\n"
             "    }\n"
             "    val raw = incoming ?: previous?.title\n"
             "    if (raw == null && url == null && id3Artist == null) return null\n"
             "    val line = icyNowPlayingLine(raw, id3Artist)\n"
-            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n",
-            1,
+            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n"
         )
-    elif "title = line ?: raw" in text:
-        text = text.replace(
-            "return LightStreamMetadata(title = line ?: raw, url = url)",
-            "return LightStreamMetadata(title = line ?: previous?.title, url = url)",
-            1,
-        )
-    elif MARKER not in text:
-        print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
+        if STREAM_METADATA_KEEP in text:
+            text = text.replace(STREAM_METADATA_KEEP, STREAM_METADATA_INCOMING, 1)
+        elif STREAM_METADATA_AD_NULL in text:
+            text = text.replace(STREAM_METADATA_AD_NULL, STREAM_METADATA_AD_MARKER, 1)
+        elif 'title = "Advertisement"' not in text:
+            print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
+            return 1
+    if 'title = "Advertisement"' not in text:
+        print("error: StreamMetadata.kt ad marker missing after patch", file=sys.stderr)
         return 1
     if ON_METADATA_OLD in text:
         text = text.replace(ON_METADATA_OLD, ON_METADATA_NEW, 1)
