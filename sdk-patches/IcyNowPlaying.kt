@@ -5,6 +5,7 @@ package com.thelightphone.sdk.audio
  * Strips Triton/iHeart machine fields and joins artist + song so those surfaces cannot diverge.
  */
 internal fun icyNowPlayingLine(raw: String?, itemArtist: String? = null): String? {
+    if (icyIsAd(raw)) return null
     if (raw.isNullOrBlank() && itemArtist.isNullOrBlank()) return null
     val fromIcy = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { extractedTitle(it) }
         ?.let { stripKeyValues(it) }
@@ -20,6 +21,33 @@ private val ICY_WHITESPACE = Regex("""\s+""")
 private val ICY_TRIM = charArrayOf(' ', '-', '–', '—', '|', ';', ',', ':', '/', '\\')
 private val ICY_KEY_VALUE = Regex(
     """(?i)\b[A-Za-z_][\w.]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s;]+)[;\s]*""",
+)
+
+internal fun icyIsAd(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    val spot = icyField(raw, "song_spot") ?: icyField(raw, "songtype")
+    if (spot.equals("A", ignoreCase = true)) return true
+    val song = icyField(raw, "title") ?: icyField(raw, "text")
+    val artist = icyField(raw, "artist")
+    return isIcyAdLabel(song) || isIcyAdLabel(artist) || isIcyAdLabel(extractedTitle(raw))
+}
+
+private fun isIcyAdLabel(value: String?): Boolean {
+    val folded = value?.let(::foldIcy)?.takeIf { it.isNotEmpty() } ?: return false
+    return folded in ICY_AD_LABELS
+}
+
+private val ICY_AD_LABELS = setOf(
+    "ad",
+    "adbreak",
+    "adbreakend",
+    "adbreakstart",
+    "advert",
+    "advertisement",
+    "commercial",
+    "endbreak",
+    "spotblock",
+    "spotblockend",
 )
 
 private fun extractedTitle(source: String): String {

@@ -13,6 +13,7 @@ internal fun displayIcyTitle(
     station: Station? = null,
     itemArtist: String? = null,
 ): String? {
+    if (isIcyAd(raw)) return null
     if (raw.isNullOrBlank() && itemArtist.isNullOrBlank()) return null
     val fromIcy = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { extractedTitle(it) }
         ?.let { stripKeyValues(it) }
@@ -30,6 +31,34 @@ private val TITLE_TRIM_CHARS = charArrayOf(' ', '-', '–', '—', '|', ';', ','
 /** `StreamTitle='…';` / `itunesTrackId="0"` / leftover machine fields after artist/title are taken. */
 private val KEY_VALUE = Regex(
     """(?i)\b[A-Za-z_][\w.]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s;]+)[;\s]*""",
+)
+
+/** Triton/iHeart cart: `song_spot="A"`, `songtype=A`, or a title that is only an ad label. */
+internal fun isIcyAd(raw: String?): Boolean {
+    if (raw.isNullOrBlank()) return false
+    val spot = icyField(raw, "song_spot") ?: icyField(raw, "songtype")
+    if (spot.equals("A", ignoreCase = true)) return true
+    val song = icyField(raw, "title") ?: icyField(raw, "text")
+    val artist = icyField(raw, "artist")
+    return isAdLabel(song) || isAdLabel(artist) || isAdLabel(extractedTitle(raw))
+}
+
+private fun isAdLabel(value: String?): Boolean {
+    val folded = value?.let(::foldIcy)?.takeIf { it.isNotEmpty() } ?: return false
+    return folded in AD_LABELS
+}
+
+private val AD_LABELS = setOf(
+    "ad",
+    "adbreak",
+    "adbreakend",
+    "adbreakstart",
+    "advert",
+    "advertisement",
+    "commercial",
+    "endbreak",
+    "spotblock",
+    "spotblockend",
 )
 
 private fun extractedTitle(source: String): String {

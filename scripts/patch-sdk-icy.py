@@ -38,8 +38,13 @@ STREAM_METADATA_FN_PATCHED = '''internal fun Metadata.toLightStreamMetadata(
             }
         }
     }
-    val raw = icyTitle ?: id3Title ?: previous?.title
+    val incoming = icyTitle ?: id3Title
     val url = icyUrl ?: previous?.url
+    if (incoming == null && url == null && id3Artist == null) return previous
+    if (icyIsAd(incoming)) {
+        return LightStreamMetadata(title = null, url = url)
+    }
+    val raw = incoming ?: previous?.title
     if (raw == null && url == null && id3Artist == null) return null
     val line = icyNowPlayingLine(raw, id3Artist)
     return LightStreamMetadata(title = line ?: previous?.title, url = url)
@@ -54,11 +59,23 @@ GET_STATE_OLD = '''        val title = icyTitle.title.takeIf { trackedItem === i
         val projected = base.buildUpon().setTitle(title).setArtist(artist).build()
 '''
 
-GET_STATE_NEW = '''        val rawTitle = icyTitle.title.takeIf { trackedItem === item } ?: return state
+GET_STATE_KEEP = '''        val rawTitle = icyTitle.title.takeIf { trackedItem === item } ?: return state
         val timedArtist = state.currentMetadata.artist?.toString()
         val title = icyNowPlayingLine(rawTitle, timedArtist) ?: return state // LightFM-icy
         val base = state.currentMetadata
         if (base.title == title && base.artist.isNullOrEmpty()) return state
+
+        val projected = base.buildUpon().setTitle(title).setArtist("").build()
+'''
+
+GET_STATE_NEW = '''        val rawTitle = icyTitle.title.takeIf { trackedItem === item } ?: return state
+        val timedArtist = state.currentMetadata.artist?.toString()
+        val title = when {
+            icyIsAd(rawTitle) -> item.mediaMetadata.title?.toString().orEmpty()
+            else -> icyNowPlayingLine(rawTitle, timedArtist) ?: return state
+        } // LightFM-icy
+        val base = state.currentMetadata
+        if (base.title == title && (title.isEmpty() || base.artist.isNullOrEmpty())) return state
 
         val projected = base.buildUpon().setTitle(title).setArtist("").build()
 '''
@@ -91,6 +108,25 @@ def main() -> int:
         )
     if STREAM_METADATA_FN in text:
         text = text.replace(STREAM_METADATA_FN, STREAM_METADATA_FN_PATCHED, 1)
+    elif "val raw = icyTitle ?: id3Title ?: previous?.title" in text:
+        text = text.replace(
+            "    val raw = icyTitle ?: id3Title ?: previous?.title\n"
+            "    val url = icyUrl ?: previous?.url\n"
+            "    if (raw == null && url == null && id3Artist == null) return null\n"
+            "    val line = icyNowPlayingLine(raw, id3Artist)\n"
+            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n",
+            "    val incoming = icyTitle ?: id3Title\n"
+            "    val url = icyUrl ?: previous?.url\n"
+            "    if (incoming == null && url == null && id3Artist == null) return previous\n"
+            "    if (icyIsAd(incoming)) {\n"
+            "        return LightStreamMetadata(title = null, url = url)\n"
+            "    }\n"
+            "    val raw = incoming ?: previous?.title\n"
+            "    if (raw == null && url == null && id3Artist == null) return null\n"
+            "    val line = icyNowPlayingLine(raw, id3Artist)\n"
+            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n",
+            1,
+        )
     elif "title = line ?: raw" in text:
         text = text.replace(
             "return LightStreamMetadata(title = line ?: raw, url = url)",
@@ -109,6 +145,8 @@ def main() -> int:
     exo_text = exo.read_text()
     if GET_STATE_OLD in exo_text:
         exo.write_text(exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1))
+    elif GET_STATE_KEEP in exo_text:
+        exo.write_text(exo_text.replace(GET_STATE_KEEP, GET_STATE_NEW, 1))
     elif "?: rawTitle // LightFM-icy" in exo_text:
         exo.write_text(
             exo_text.replace(

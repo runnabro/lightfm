@@ -83,6 +83,37 @@ class IcyTitleTest {
     }
 
     @Test
+    fun songSpotADropsTheTitle() {
+        assertEquals(true, isIcyAd("""text="Ford" artist="Spot" song_spot="A" itunesTrackId="0""""))
+        assertNull(
+            displayIcyTitle("""text="Ford" artist="Spot" song_spot="A" itunesTrackId="0""""),
+        )
+    }
+
+    @Test
+    fun songSpotMusicIsNotAnAd() {
+        assertEquals(false, isIcyAd("""text="Help!" artist="The Beatles" song_spot="M""""))
+        assertEquals(
+            "The Beatles - Help!",
+            displayIcyTitle("""text="Help!" artist="The Beatles" song_spot="M""""),
+        )
+    }
+
+    @Test
+    fun spotBlockLabelIsAnAd() {
+        assertEquals(true, isIcyAd("""text="Spot Block" song_spot="T""""))
+        assertNull(displayIcyTitle("""text="Spot Block" song_spot="T""""))
+        assertNull(displayIcyTitle("Advertisement"))
+        assertEquals(false, isIcyAd("Addicted"))
+    }
+
+    @Test
+    fun junkOnlyCueIsNotAnAd() {
+        assertEquals(false, isIcyAd("""iTunesTrackId="0""""))
+        assertNull(displayIcyTitle("""iTunesTrackId="0""""))
+    }
+
+    @Test
     fun shortArtistIsNotTreatedAsSubstringOfTheSong() {
         assertEquals(
             "Yes - Yesterday and Today",

@@ -270,6 +270,7 @@ class HomeViewModel(
                         val icyTitle = meta?.title
                         val next = when {
                             meta == null -> null
+                            isIcyAd(icyTitle) -> null
                             icyTitle == null ->
                                 displayIcyTitle(current.streamTitle, current.current, itemArtist)
                             else -> displayIcyTitle(icyTitle, current.current, itemArtist)
