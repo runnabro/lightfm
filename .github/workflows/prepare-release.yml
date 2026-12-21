@@ -51,6 +51,8 @@ jobs:
           fi
           git commit -m "Bump tool version to ${NAME} (versionCode ${CODE}) for library submission."
           git push -u origin "$branch" --force
+          compare="https://github.com/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+          echo "branch pushed: ${compare}"
           {
             echo "## Summary"
             echo "- generated ${BUMP} bump for Light library submission: \`versionName\` ${NAME}, \`versionCode\` ${CODE}"
@@ -63,6 +65,10 @@ jobs:
           if [[ -n "$existing" ]]; then
             gh pr edit "$existing" --title "Release v${NAME}" --body-file /tmp/lightfm-release/body.md
             echo "updated PR #${existing}"
-          else
-            gh pr create --base main --head "$branch" --title "Release v${NAME}" --body-file /tmp/lightfm-release/body.md
+            exit 0
           fi
+          if gh pr create --base main --head "$branch" --title "Release v${NAME}" --body-file /tmp/lightfm-release/body.md; then
+            exit 0
+          fi
+          echo "::error::GITHUB_TOKEN cannot open PRs until Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests is on. No PAT needed. Open ${compare} or re-run after enabling it."
+          exit 1

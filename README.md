@@ -22,7 +22,7 @@ Feature PRs do **not** bump `versionName` / `versionCode`. Light's library prefl
 
 When you are ready to submit:
 
-1. Run **Actions → Prepare release → Run workflow** (`patch` / `minor` / `major`). That opens a PR which only updates `tool/lighttool.toml`.
+1. Run **Actions → Prepare release → Run workflow** (`patch` / `minor` / `major`). That opens a PR which only updates `tool/lighttool.toml`. One-time: **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** (no extra secrets).
 2. Merge the PR.
 3. Create a GitHub Release tagged `vX.Y.Z` matching that `versionName`.
 
