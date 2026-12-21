@@ -6,7 +6,7 @@ package com.lightfm.radio
  * `StreamUrl='…'`). Those should not marquee.
  *
  * Artist often lives in a sibling field (`artist="…"` / ID3 on the queue item) while `text` /
- * `title` is only the song. Join those so the bar does not drop the artist the lock screen shows.
+ * `title` is only the song. Join those so the bar does not drop the artist.
  */
 internal fun displayIcyTitle(
     raw: String?,
