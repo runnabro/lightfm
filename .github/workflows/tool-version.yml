@@ -21,7 +21,7 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch origin "${{ github.base_ref }}"
           fi
-      - name: Check versionCode and versionName
+      - name: Check version fields (tags must match; PRs must not drop versionCode)
         env:
           EVENT_NAME: ${{ github.event_name }}
           PUSH_BEFORE: ${{ github.event.before }}

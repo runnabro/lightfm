@@ -6,6 +6,13 @@ on:
     branches: [main]
 
 jobs:
+  release-scripts:
+    name: Release scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test version / release scripts
+        run: ./scripts/test-release-scripts.sh
   jvm:
     name: JVM (region grid, HTTPS, overlays)
     runs-on: ubuntu-latest

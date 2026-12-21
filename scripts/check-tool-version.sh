@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Fail library releases that reuse the last successful versionCode, or tag a
-# commit whose lighttool.toml versionName does not match the tag.
+# Gate Light library tags: versionName must match the tag, and versionCode must
+# be above every prior v* tag. Feature PRs do not bump versions; use
+# ./scripts/prepare-release.sh (or the Prepare release workflow) before tagging.
 #
 # Usage: ./scripts/check-tool-version.sh [--base <ref>] [--head <ref>] [--tag vX.Y.Z]
 set -euo pipefail
@@ -68,7 +69,7 @@ if [[ -n "$tag_name" ]]; then
   expected="${tag_name#v}"
   if [[ "$head_name" != "$expected" ]]; then
     echo "error: tag ${tag_name} requires versionName \"${expected}\" in tool/lighttool.toml (found \"${head_name}\")." >&2
-    echo "Light library preflight will reject this tag." >&2
+    echo "Run the Prepare release workflow (or ./scripts/prepare-release.sh --write) so the tag commit carries the bump." >&2
     exit 1
   fi
 fi
@@ -96,7 +97,7 @@ require_code_above_tags() {
     echo "highest tagged versionCode: ${max_tag_code} (${max_tag})"
     if (( head_code <= max_tag_code )); then
       echo "error: versionCode ${head_code} is not above ${max_tag} (versionCode ${max_tag_code})." >&2
-      echo "Bump versionCode (and versionName) in tool/lighttool.toml before tagging a library build." >&2
+      echo "Run the Prepare release workflow so versionCode is above the last library submit." >&2
       exit 1
     fi
   fi
@@ -109,7 +110,6 @@ if [[ -n "$tag_name" ]]; then
 fi
 
 if [[ -z "$base_ref" ]] || ! git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
-  require_code_above_tags
   exit 0
 fi
 
@@ -123,30 +123,5 @@ if [[ "$base_code" =~ ^[0-9]+$ ]] && (( head_code < base_code )); then
   exit 1
 fi
 
-changed="$(git diff --name-only "${base_ref}...${head_ref}")"
-shipping=0
-while IFS= read -r path; do
-  case "$path" in
-    tool/src/main/*|tool/build.gradle.kts|tool/lighttool.toml) shipping=1 ;;
-  esac
-done <<< "$changed"
-
-if (( shipping == 0 )); then
-  exit 0
-fi
-
-require_code_above_tags
-
-bumped=0
-if [[ "$base_code" =~ ^[0-9]+$ ]] && (( head_code > base_code )); then
-  bumped=1
-fi
-if [[ "$head_name" != "$base_name" && "$bumped" == 1 ]]; then
-  echo "shipping tool changes include a version bump (${base_name}/${base_code} -> ${head_name}/${head_code})."
-  exit 0
-fi
-echo "error: shipping files under tool/ changed without bumping both versionName and versionCode in tool/lighttool.toml." >&2
-echo "Library builds require versionCode above the last successful submit; bump it in this PR so a tag of main can ship." >&2
-echo "changed:" >&2
-printf '%s\n' "$changed" | sed -n 's/^/  /p' >&2
-exit 1
+echo "version fields are well-formed; shipping PRs do not require a bump (use Prepare release before tagging)."
+exit 0
