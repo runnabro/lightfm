@@ -115,6 +115,7 @@ class HomeViewModel(
         wheelGestureActive = false
         touchScrollHapticsArmed = true
         lastTouchHapticChannel = -1
+        if (!_ui.value.dialPreviewing) _ui.update { it.copy(dialPreviewing = true) }
     }
 
     init {
@@ -848,6 +849,7 @@ class HomeViewModel(
         if (next == base) return true // at band edge — consume wheel, no tune / haptic
         wheelGestureActive = true
         wheelTarget = next
+        if (!_ui.value.dialPreviewing) _ui.update { it.copy(dialPreviewing = true) }
         dialHaptics.pulseWheel()
         _dialCommands.tryEmit(DialCommand.To(wheelTarget, userGesture = true))
         return true
@@ -904,6 +906,7 @@ class HomeViewModel(
         }
         val userWantsDial = fromUserGesture || takeNextSettleAsUserDial
         takeNextSettleAsUserDial = false
+        if (_ui.value.dialPreviewing) _ui.update { it.copy(dialPreviewing = false) }
         if (channel == _ui.value.currentChannel &&
             !(userWantsDial && _ui.value.activePresetSlot != null)
         ) {

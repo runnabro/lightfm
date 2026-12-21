@@ -130,6 +130,7 @@ data class HomeUiState(
     val stationByChannel: Map<Int, Station> = emptyMap(),
     val currentChannel: Int = 0,
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
+    val dialPreviewing: Boolean = false, // finger/wheel still moving; header follows the tick even on the original channel
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
     val playbackStation: Station? = null, // what's in the player; not the preview tick or an editable slot
@@ -151,7 +152,7 @@ data class HomeUiState(
      */
     val heardStation: Station?
         get() {
-            if (displayChannel != currentChannel) return stationByChannel[displayChannel]
+            if (dialPreviewing) return stationByChannel[displayChannel]
             return playbackStation ?: stationByChannel[displayChannel]
         }
     // Offer "+" (add another slot) only once every existing slot is filled.

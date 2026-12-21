@@ -22,12 +22,14 @@ class HeardStationTest {
 
     private fun londonDial(
         activeSlot: Int? = null,
+        dialPreviewing: Boolean = false,
         display: Int = 1,
         playback: Station? = null,
         presets: List<RadioPreset?> = listOf(RadioPreset(0, kyld)),
     ) = HomeUiState(
         activePresetSlot = activeSlot,
         currentChannel = 1,
+        dialPreviewing = dialPreviewing,
         displayChannel = display,
         playbackStation = playback,
         presets = presets,
@@ -46,7 +48,15 @@ class HeardStationTest {
 
     @Test
     fun scrollingTheDialPreviewsTheTickUnderTheNeedle() {
-        assertNull(londonDial(activeSlot = 0, display = 0, playback = kyld).heardStation)
+        assertNull(londonDial(activeSlot = 0, dialPreviewing = true, display = 0, playback = kyld).heardStation)
+    }
+
+    @Test
+    fun crossingTheOriginalTickStillPreviewsTheLocalStation() {
+        assertEquals(
+            london,
+            londonDial(activeSlot = 0, dialPreviewing = true, display = 1, playback = kyld).heardStation,
+        )
     }
 
     @Test
