@@ -58,21 +58,29 @@ object OfcomStations {
     }
 
     /** Match a saved GB/IE memory to its transmitter (name + frequency when we have it). */
-    fun find(all: List<OfcomStation>, name: String, frequency: Double?): OfcomStation? {
+    fun find(
+        all: List<OfcomStation>,
+        name: String,
+        frequency: Double?,
+        hintLat: Double? = null,
+        hintLon: Double? = null,
+    ): OfcomStation? {
         val want = StreamOverrides.matchKey(name)
         if (want.isEmpty()) return null
-        var best: OfcomStation? = null
-        var bestDiff = Double.POSITIVE_INFINITY
+        val matches = ArrayList<OfcomStation>()
         for (s in all) {
             if (StreamOverrides.matchKey(s.name) != want) continue
-            if (frequency == null) return s
-            val d = kotlin.math.abs(s.frequency - frequency)
-            if (d < bestDiff) {
-                bestDiff = d
-                best = s
-            }
+            if (frequency != null && kotlin.math.abs(s.frequency - frequency) > 0.06) continue
+            matches += s
         }
-        if (frequency != null && best != null && bestDiff > 0.06) return null
-        return best
+        if (matches.isEmpty()) return null
+        if (hintLat != null && hintLon != null) {
+            return matches.minBy { haversineKm(hintLat, hintLon, it.lat, it.lon) }
+        }
+        val first = matches[0]
+        if (matches.any { haversineKm(first.lat, first.lon, it.lat, it.lon) >= PRESET_PLACE_RADIUS_KM }) {
+            return null
+        }
+        return first
     }
 }

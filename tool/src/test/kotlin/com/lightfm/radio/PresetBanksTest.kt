@@ -57,6 +57,9 @@ class PresetBanksTest {
         assertTrue(!isUsablePlaceLabel("KQED"))
         assertTrue(isUsablePlaceLabel("San Francisco"))
         assertTrue(isUsablePlaceLabel("London, England, United Kingdom"))
+        assertTrue(isUsablePlaceLabel("Warsaw, Poland"))
+        assertTrue(isUsablePlaceLabel("Kyoto, Japan"))
+        assertTrue(isUsablePlaceLabel("Waco, TX"))
     }
 
     @Test
@@ -72,6 +75,15 @@ class PresetBanksTest {
         assertEquals(SF_LAT, fix?.lat)
         assertEquals(SF_LON, fix?.lon)
         assertEquals("US", fix?.countryCode)
+    }
+
+    @Test
+    fun ofcomRejectsAmbiguousTransmittersUnlessCoordsHint() {
+        val london = OfcomStation("BBC Radio 1", 98.5, LDN_LAT, LDN_LON)
+        val manchester = OfcomStation("BBC Radio 1", 98.5, 53.4808, -2.2426)
+        val all = listOf(london, manchester)
+        assertNull(OfcomStations.find(all, "BBC Radio 1", 98.5))
+        assertEquals(london, OfcomStations.find(all, "BBC Radio 1", 98.5, LDN_LAT, LDN_LON))
     }
 
     @Test

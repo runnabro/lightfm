@@ -13,7 +13,9 @@ fun padPresetSlots(saved: List<RadioPreset>): List<RadioPreset?> {
 fun isUsablePlaceLabel(label: String): Boolean {
     val t = label.substringBefore(",").trim()
     if (t.isEmpty()) return false
-    val key = t.uppercase().replace("-FM", "").replace(" ", "")
+    // Legacy stamps were ALL CAPS (KYLD). Title-case cities (Warsaw, Kyoto, Waco) must pass.
+    if (t.any { it.isLowerCase() }) return true
+    val key = t.replace("-FM", "", ignoreCase = true).replace(" ", "")
     val looksLikeCall =
         key.length in 3..7 &&
             (key.startsWith("K") || key.startsWith("W")) &&
@@ -74,8 +76,12 @@ fun lookupTransmitter(
     if (!call.isNullOrBlank()) {
         FccStations.find(fcc, call, freq)?.let { return TransmitterFix("US", it.lat, it.lon) }
     }
-    OfcomStations.find(gb, station.name, freq)?.let { return TransmitterFix("GB", it.lat, it.lon) }
-    OfcomStations.find(ie, station.name, freq)?.let { return TransmitterFix("IE", it.lat, it.lon) }
+    OfcomStations.find(gb, station.name, freq, station.lat, station.lon)?.let {
+        return TransmitterFix("GB", it.lat, it.lon)
+    }
+    OfcomStations.find(ie, station.name, freq, station.lat, station.lon)?.let {
+        return TransmitterFix("IE", it.lat, it.lon)
+    }
     val lat = station.lat
     val lon = station.lon
     if (lat == null || lon == null) return null

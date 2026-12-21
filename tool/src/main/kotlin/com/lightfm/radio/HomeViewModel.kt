@@ -91,6 +91,8 @@ class HomeViewModel(
     private val overlays = ConcurrentHashMap<String, MarketOverlay>()
     /** Bumped on an explicit location pick so a stale Radio Browser refresh cannot clobber it. */
     private var locationEpoch = 0
+    /** Bumped on a new preset tap, user tune, or stop so a slower recall cannot clobber it. */
+    private var playGeneration = 0
     private var lastCountryCode: String? = null
     private var lastLat: Double? = null
     private var lastLon: Double? = null
@@ -861,6 +863,7 @@ class HomeViewModel(
     fun togglePlayStop() {
         if (_ui.value.mode is HomeMode.Loading) return
         if (_ui.value.isPlaying || _ui.value.tuning) {
+            playGeneration++
             stopPlayback()
         } else {
             val channel = _ui.value.displayChannel
@@ -931,6 +934,7 @@ class HomeViewModel(
     /** Tap a channel on the dial: tune to it and play. */
     fun tuneAndPlay(channel: Int) {
         if (channel !in 0.._ui.value.dialGrid.lastChannel) return
+        playGeneration++
         commitChannel(channel)
         playChannel(channel)
     }
@@ -1007,11 +1011,13 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
+        val generation = ++playGeneration
         viewModelScope.launch {
             val dest = destinationForPreset(preset)
+            if (generation != playGeneration) return@launch
             if (dest != null) {
                 stampPresetLocation(slot, dest)
-                retuneTo(dest, playSlot = slot)
+                retuneTo(dest, playSlot = slot, generation = generation)
             } else {
                 recallPresetOnCurrentDial(slot, preset)
             }
@@ -1056,14 +1062,27 @@ class HomeViewModel(
         val lat = lastLat ?: return
         val lon = lastLon ?: return
         val country = lastCountryCode
-        val map = _ui.value.stationByChannel
-        val channel = _ui.value.currentChannel
+        val epoch = locationEpoch
         viewModelScope.launch {
             val q = reverseLabel(TransmitterFix(country ?: "US", lat, lon)) ?: return@launch
-            _ui.update { it.copy(label = q.label) }
-            lastState = q.state
-            persistDial(q.label, lat, lon, country, map, channel, q.state)
-            persistMutex.withLock { repo.saveQuery(q) }
+            if (epoch != locationEpoch || lastLat != lat || lastLon != lon) return@launch
+            val labeled = q.copy(
+                countryCode = country ?: q.countryCode,
+                lat = lat,
+                lon = lon,
+            )
+            _ui.update { it.copy(label = labeled.label) }
+            lastState = labeled.state
+            persistDial(
+                labeled.label,
+                lat,
+                lon,
+                country,
+                _ui.value.stationByChannel,
+                _ui.value.currentChannel,
+                labeled.state,
+            )
+            persistMutex.withLock { repo.saveQuery(labeled) }
         }
     }
 
@@ -1176,17 +1195,18 @@ class HomeViewModel(
     // ---- Location (from autocomplete) ----
 
     fun applyLocation(query: StationQuery) {
-        viewModelScope.launch { retuneTo(query, playSlot = null) }
+        playGeneration++
+        viewModelScope.launch { retuneTo(query, playSlot = null, generation = playGeneration) }
     }
 
-    private suspend fun retuneTo(query: StationQuery, playSlot: Int?) {
+    private suspend fun retuneTo(query: StationQuery, playSlot: Int?, generation: Int) {
         val epoch = ++locationEpoch
         stopPlayback()
         withContext(Dispatchers.IO) {
             persistMutex.withLock { repo.saveQuery(query) }
             ensureCatalogs(query.countryCode)
         }
-        if (epoch != locationEpoch) return
+        if (epoch != locationEpoch || generation != playGeneration) return
         _ui.update {
             it.copy(
                 mode = HomeMode.Loading,
@@ -1197,12 +1217,35 @@ class HomeViewModel(
         }
         val coordsOnly = LocatedStations(query.label, emptyList(), query.lat, query.lon, query.countryCode, query.state)
         if (locatedUsableForDial(coordsOnly)) showTuned(coordsOnly)
+        if (playSlot != null && epoch == locationEpoch && generation == playGeneration) {
+            val preset = _ui.value.presets.getOrNull(playSlot) ?: return
+            ensurePresetDial(preset, query)
+            recallPresetOnCurrentDial(playSlot, preset)
+        }
         val located = withContext(Dispatchers.IO) { repo.fetch(query) }
         if (epoch != locationEpoch) return
         showTuned(located)
-        if (playSlot != null && epoch == locationEpoch) {
-            val preset = _ui.value.presets.getOrNull(playSlot) ?: return
-            recallPresetOnCurrentDial(playSlot, preset)
+    }
+
+    /** Directory miss / no license table: still show a dial so recall isn't playing into Empty. */
+    private fun ensurePresetDial(preset: RadioPreset, query: StationQuery) {
+        if (_ui.value.mode is HomeMode.Tuned) return
+        val grid = DialGrid.forCountry(query.countryCode)
+        val channel = preset.station.frequency?.let(grid::channelForFrequency) ?: 0
+        lastCountryCode = query.countryCode
+        lastLat = query.lat
+        lastLon = query.lon
+        lastState = query.state
+        _ui.update {
+            it.copy(
+                mode = HomeMode.Tuned(query.label),
+                currentChannel = channel,
+                dialGrid = grid,
+                displayChannel = channel,
+                error = null,
+                label = query.label,
+                stationByChannel = mapOf(channel to preset.station),
+            )
         }
     }
 
