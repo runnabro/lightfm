@@ -265,12 +265,10 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   stuffed into the same string (`iTunesTrackId`, `StreamUrl`, Triton `song_spot`, …)
   are stripped first; a title that is only that junk is treated as missing. A
   sibling `artist=` / ID3 artist is kept and joined as `Artist - Track`.
-  The player
-  is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
-  lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). `install-into-sdk.sh` overlays
-  the same sanitizer onto the SDK player so lock/home now-playing and the bottom bar
-  share one `Artist - Track` line. The queue item keeps the station name; a blank/missing ICY
-  title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog
+  Lock/home stay the **station name** (`LightStreamDisplay.Off`): stock SDK
+  would otherwise project raw `StreamTitle` onto now-playing, and a tool cannot
+  sanitize that path. `player.streamMetadata` still feeds the in-app bar
+  (SDK ≥ 0.4.5; build against **v0.4.7**). The player exposes no error/buffering flow, so a ~7s watchdog
   treats "still not playing" as a dead stream and auto-skips.
 - Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
   suggestions update as you type; SEARCH / wheel-return pick the top match.

@@ -244,9 +244,11 @@ class HomeViewModel(
         if (::player.isInitialized) return player
         player = audioFactory().newPlayer(
             LightPlayerSpec(
-                usage = LightAudioUsage.Music,
                 playback = LightAudioPlayback.Detached,
-                streamDisplay = LightStreamDisplay.IcyTitle,
+                // Off: lock/home keep the queue item (station name). IcyTitle would project
+                // raw StreamTitle (iTunesTrackId, ad carts) and the tool cannot rewrite it.
+                streamDisplay = LightStreamDisplay.Off,
+                usage = LightAudioUsage.Music,
             ),
         )
         viewModelScope.launch {
