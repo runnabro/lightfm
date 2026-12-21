@@ -39,6 +39,19 @@ class PresetBanksTest {
     }
 
     @Test
+    fun leftoverCallSignLabelAtTheSameTowerStillGetsACity() {
+        val preset = RadioPreset(0, kqed, location = StationQuery("US", null, "KYLD", SF_LAT, SF_LON))
+        val city = StationQuery("US", "California", "San Francisco, CA", SF_LAT, SF_LON)
+        assertEquals(city, recallLocation(preset, SF_LAT, SF_LON, "KYLD", city))
+    }
+
+    @Test
+    fun kyldTransmitterMapsToSanFrancisco() {
+        val q = nearestMetro(37.6894, -122.4372)
+        assertEquals("San Francisco, CA", q?.label)
+    }
+
+    @Test
     fun callSignsAreNotUsablePlaceLabels() {
         assertTrue(!isUsablePlaceLabel("KYLD"))
         assertTrue(!isUsablePlaceLabel("KQED"))

@@ -316,6 +316,7 @@ class HomeViewModel(
             )
         }
         syncDialHapticsEnabled()
+        relabelCallSignIfNeeded()
     }
 
     private suspend fun showTuned(located: LocatedStations) {
@@ -378,6 +379,7 @@ class HomeViewModel(
             )
         }
         persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial, located.state)
+        relabelCallSignIfNeeded()
         if (playIntent && samePlace && prior.activePresetSlot == null) {
             val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
             if (nowUrl != priorUrl) playChannel(initial)
@@ -1049,7 +1051,24 @@ class HomeViewModel(
         return recallLocation(preset, lat, lon, label, inferred)
     }
 
+    private fun relabelCallSignIfNeeded() {
+        if (isUsablePlaceLabel(_ui.value.label)) return
+        val lat = lastLat ?: return
+        val lon = lastLon ?: return
+        val country = lastCountryCode
+        val map = _ui.value.stationByChannel
+        val channel = _ui.value.currentChannel
+        viewModelScope.launch {
+            val q = reverseLabel(TransmitterFix(country ?: "US", lat, lon)) ?: return@launch
+            _ui.update { it.copy(label = q.label) }
+            lastState = q.state
+            persistDial(q.label, lat, lon, country, map, channel, q.state)
+            persistMutex.withLock { repo.saveQuery(q) }
+        }
+    }
+
     private suspend fun reverseLabel(fix: TransmitterFix): StationQuery? {
+        nearestMetro(fix.lat, fix.lon)?.let { return it }
         val choice = withContext(Dispatchers.IO) { Geocoder(ensureHttp()).reverse(fix.lat, fix.lon) } ?: return null
         return choice.toQuery().copy(countryCode = choice.countryCode ?: fix.countryCode)
     }

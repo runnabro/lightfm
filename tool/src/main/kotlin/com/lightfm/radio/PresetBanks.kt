@@ -45,8 +45,11 @@ fun recallLocation(
     currentLabel: String,
     inferred: StationQuery? = null,
 ): StationQuery? {
-    val dest = preset.location ?: inferred ?: return null
-    if (placesMatch(currentLat, currentLon, currentLabel, dest.lat, dest.lon, dest.label)) return null
+    val dest = preset.location?.takeIf { isUsablePlaceLabel(it.label) } ?: inferred ?: return null
+    val samePlace = placesMatch(currentLat, currentLon, currentLabel, dest.lat, dest.lon, dest.label)
+    // Same tower coords with a leftover call-sign label still needs a city rename.
+    if (samePlace && isUsablePlaceLabel(currentLabel)) return null
+    if (!isUsablePlaceLabel(dest.label)) return null
     return dest
 }
 
