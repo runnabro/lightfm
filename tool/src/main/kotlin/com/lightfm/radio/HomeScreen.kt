@@ -75,7 +75,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                             line1 = tunedFrequencyLabel(
                                 state.dialGrid,
                                 state.displayChannel,
-                                state.stationByChannel[state.displayChannel],
+                                state.heardStation,
                             ),
                             line2 = headerLine2(state),
                             onTitle = { openLocationSearch() },
@@ -170,7 +170,7 @@ private fun RadioHeader(
 
 // Header subheading: station name only. City lives in the options sheet; ICY title is the bottom bar.
 private fun headerLine2(state: HomeUiState): String =
-    state.stationByChannel[state.displayChannel]?.name?.takeIf { it.isNotBlank() } ?: "—"
+    state.heardStation?.name?.takeIf { it.isNotBlank() } ?: "—"
 
 @Composable
 private fun CenterMessage(text: String, modifier: Modifier = Modifier) {
@@ -232,13 +232,13 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
 
 // A live stream shows a circle dot (rendered in BottomBar) + LIVE; ICY title is separate.
 private fun isLive(state: HomeUiState): Boolean =
-    state.error == null && !state.tuning && state.isPlaying && state.current?.hasStream == true
+    state.error == null && !state.tuning && state.isPlaying && state.heardStation?.hasStream == true
 
 private fun statusText(state: HomeUiState): String = when {
     state.error != null -> state.error
     state.tuning -> "Tuning…"
-    state.isPlaying && state.current?.hasStream == true -> "LIVE"
-    state.isPlaying && state.current != null -> "No stream"
+    state.isPlaying && state.heardStation?.hasStream == true -> "LIVE"
+    state.isPlaying && state.heardStation != null -> "No stream"
     state.isPlaying -> "Static"
     else -> "" // stopped: the play button already conveys it
 }

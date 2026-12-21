@@ -272,8 +272,8 @@ class HomeViewModel(
                             meta == null -> null
                             isIcyAd(icyTitle) -> null
                             icyTitle == null ->
-                                displayIcyTitle(current.streamTitle, current.current, itemArtist)
-                            else -> displayIcyTitle(icyTitle, current.current, itemArtist)
+                                displayIcyTitle(current.streamTitle, current.heardStation, itemArtist)
+                            else -> displayIcyTitle(icyTitle, current.heardStation, itemArtist)
                                 ?: current.streamTitle
                         }
                         current.copy(streamTitle = next)
@@ -999,22 +999,8 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
-        val channel = preset.station.frequency?.let(_ui.value.dialGrid::channelForFrequency)
-        if (channel != null) {
-            _ui.update {
-                it.copy(
-                    activePresetSlot = slot,
-                    currentChannel = channel,
-                    stationByChannel = it.stationByChannel + (channel to preset.station),
-                )
-            }
-            persistCurrentDial(channel)
-            _dialCommands.tryEmit(DialCommand.To(channel)) // move the dial (map may be content-equal → no auto-scroll)
-        } else if (!preset.station.hasStream) {
-            return
-        } else {
-            _ui.update { it.copy(activePresetSlot = slot) }
-        }
+        if (!preset.station.hasStream) return
+        _ui.update { it.copy(activePresetSlot = slot) }
         playStation(preset.station)
     }
 

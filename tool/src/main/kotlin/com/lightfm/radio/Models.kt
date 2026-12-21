@@ -144,6 +144,18 @@ data class HomeUiState(
 ) {
     val current: Station? get() = stationByChannel[currentChannel]
     val hasStations: Boolean get() = stationByChannel.isNotEmpty()
+    /**
+     * What the header / LIVE state should show. A memory plays without moving the dial, so while
+     * that slot is active (and you're not scrolling) this is the saved station, not the tick
+     * under the needle.
+     */
+    val heardStation: Station?
+        get() {
+            if (displayChannel == currentChannel) {
+                activePresetSlot?.let { presets.getOrNull(it)?.station }?.let { return it }
+            }
+            return stationByChannel[displayChannel]
+        }
     // Offer "+" (add another slot) only once every existing slot is filled.
     val canAddPreset: Boolean get() = presets.isNotEmpty() && presets.all { it != null }
 }
