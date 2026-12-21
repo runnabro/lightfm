@@ -38,15 +38,13 @@ STREAM_METADATA_FN_PATCHED = '''internal fun Metadata.toLightStreamMetadata(
             }
         }
     }
-    val incoming = icyTitle ?: id3Title
     val url = icyUrl ?: previous?.url
-    if (incoming == null && url == null && id3Artist == null) return previous
-    if (icyIsAd(incoming)) {
+    if (icyTitle == null && id3Title == null && url == null && id3Artist == null) return previous
+    if (icyIsAd(icyTitle) || icyIsAd(id3Title)) {
         return LightStreamMetadata(title = "Advertisement", url = url)
     }
-    val raw = incoming ?: previous?.title
-    if (raw == null && url == null && id3Artist == null) return null
-    val line = icyNowPlayingLine(raw, id3Artist)
+    val line = icyNowPlayingLine(icyTitle, id3Artist)
+        ?: icyNowPlayingLine(id3Title, id3Artist)
     return LightStreamMetadata(title = line ?: previous?.title, url = url)
 }
 '''
@@ -128,7 +126,7 @@ def main() -> int:
         STREAM_METADATA_AD_MARKER = (
             "        return LightStreamMetadata(title = \"Advertisement\", url = url)\n"
         )
-        STREAM_METADATA_INCOMING = (
+        STREAM_METADATA_INCOMING_OLD = (
             "    val incoming = icyTitle ?: id3Title\n"
             "    val url = icyUrl ?: previous?.url\n"
             "    if (incoming == null && url == null && id3Artist == null) return previous\n"
@@ -140,11 +138,23 @@ def main() -> int:
             "    val line = icyNowPlayingLine(raw, id3Artist)\n"
             "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n"
         )
+        STREAM_METADATA_INCOMING = (
+            "    val url = icyUrl ?: previous?.url\n"
+            "    if (icyTitle == null && id3Title == null && url == null && id3Artist == null) return previous\n"
+            "    if (icyIsAd(icyTitle) || icyIsAd(id3Title)) {\n"
+            "        return LightStreamMetadata(title = \"Advertisement\", url = url)\n"
+            "    }\n"
+            "    val line = icyNowPlayingLine(icyTitle, id3Artist)\n"
+            "        ?: icyNowPlayingLine(id3Title, id3Artist)\n"
+            "    return LightStreamMetadata(title = line ?: previous?.title, url = url)\n"
+        )
         if STREAM_METADATA_KEEP in text:
             text = text.replace(STREAM_METADATA_KEEP, STREAM_METADATA_INCOMING, 1)
+        elif STREAM_METADATA_INCOMING_OLD in text:
+            text = text.replace(STREAM_METADATA_INCOMING_OLD, STREAM_METADATA_INCOMING, 1)
         elif STREAM_METADATA_AD_NULL in text:
             text = text.replace(STREAM_METADATA_AD_NULL, STREAM_METADATA_AD_MARKER, 1)
-        elif 'title = "Advertisement"' not in text:
+        elif 'icyNowPlayingLine(id3Title, id3Artist)' not in text:
             print("error: StreamMetadata.kt toLightStreamMetadata() did not match", file=sys.stderr)
             return 1
     if 'title = "Advertisement"' not in text:
@@ -158,23 +168,22 @@ def main() -> int:
     exo = audio / "SdkExoPlayer.kt"
     exo_text = exo.read_text()
     if GET_STATE_OLD in exo_text:
-        exo.write_text(exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1))
-    elif GET_STATE_KEEP in exo_text:
-        exo.write_text(exo_text.replace(GET_STATE_KEEP, GET_STATE_NEW, 1))
+        exo_text = exo_text.replace(GET_STATE_OLD, GET_STATE_NEW, 1)
     elif "?: rawTitle // LightFM-icy" in exo_text:
-        exo.write_text(
-            exo_text.replace(
-                "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: rawTitle // LightFM-icy",
-                "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: return state // LightFM-icy",
-                1,
-            )
+        exo_text = exo_text.replace(
+            "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: rawTitle // LightFM-icy",
+            "val title = icyNowPlayingLine(rawTitle, timedArtist) ?: return state // LightFM-icy",
+            1,
         )
-    elif MARKER not in exo_text:
-        print("error: SdkExoPlayer.kt getState() did not match", file=sys.stderr)
+    if GET_STATE_KEEP in exo_text:
+        exo_text = exo_text.replace(GET_STATE_KEEP, GET_STATE_NEW, 1)
+    if GET_STATE_NEW not in exo_text:
+        if MARKER not in exo_text:
+            print("error: SdkExoPlayer.kt getState() did not match", file=sys.stderr)
+            return 1
+        print("error: SdkExoPlayer.kt ad getState branch missing after patch", file=sys.stderr)
         return 1
-    else:
-        print("SdkExoPlayer.kt ICY patch already present")
-        return 0
+    exo.write_text(exo_text)
     print("patched SdkExoPlayer.kt")
     return 0
 
