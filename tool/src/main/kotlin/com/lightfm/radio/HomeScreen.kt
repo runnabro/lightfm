@@ -232,13 +232,13 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
 
 // A live stream shows a circle dot (rendered in BottomBar) + LIVE; ICY title is separate.
 private fun isLive(state: HomeUiState): Boolean =
-    state.error == null && !state.tuning && state.isPlaying && state.heardStation?.hasStream == true
+    state.error == null && !state.tuning && state.isPlaying && state.playbackStation?.hasStream == true
 
 private fun statusText(state: HomeUiState): String = when {
     state.error != null -> state.error
     state.tuning -> "Tuning…"
-    state.isPlaying && state.heardStation?.hasStream == true -> "LIVE"
-    state.isPlaying && state.heardStation != null -> "No stream"
+    state.isPlaying && state.playbackStation?.hasStream == true -> "LIVE"
+    state.isPlaying && state.playbackStation != null -> "No stream"
     state.isPlaying -> "Static"
     else -> "" // stopped: the play button already conveys it
 }

@@ -7,39 +7,56 @@ import kotlin.test.assertNull
 class HeardStationTest {
 
     private val london = Station(
-        uuid = "bbc",
+        frequency = 97.3,
         name = "BBC Radio 1",
         url = "https://example.com/radio1",
-        frequency = 97.3,
+        uuid = "bbc",
     )
     private val kyld = Station(
-        uuid = "kyld",
+        callSign = "KYLD",
+        frequency = 94.9,
         name = "KYLD",
         url = "https://example.com/kyld",
-        frequency = 94.9,
-        callSign = "KYLD",
+        uuid = "kyld",
     )
 
-    private fun londonDial(activeSlot: Int? = null, display: Int = 1) = HomeUiState(
+    private fun londonDial(
+        activeSlot: Int? = null,
+        display: Int = 1,
+        playback: Station? = null,
+        presets: List<RadioPreset?> = listOf(RadioPreset(0, kyld)),
+    ) = HomeUiState(
         activePresetSlot = activeSlot,
         currentChannel = 1,
         displayChannel = display,
-        presets = listOf(RadioPreset(0, kyld)),
+        playbackStation = playback,
+        presets = presets,
         stationByChannel = mapOf(1 to london),
     )
 
     @Test
-    fun idlePresetShowsSavedStationNotTheNeedle() {
-        assertEquals(kyld, londonDial(activeSlot = 0).heardStation)
+    fun idlePlaybackShowsSavedStationNotTheNeedle() {
+        assertEquals(kyld, londonDial(activeSlot = 0, playback = kyld).heardStation)
     }
 
     @Test
-    fun idleWithoutPresetShowsTheNeedle() {
+    fun idleWithoutPlaybackShowsTheNeedle() {
         assertEquals(london, londonDial().heardStation)
     }
 
     @Test
     fun scrollingTheDialPreviewsTheTickUnderTheNeedle() {
-        assertNull(londonDial(activeSlot = 0, display = 0).heardStation)
+        assertNull(londonDial(activeSlot = 0, display = 0, playback = kyld).heardStation)
+    }
+
+    @Test
+    fun overwritingTheActiveSlotDoesNotChangeHeardStation() {
+        val overwritten = londonDial(
+            activeSlot = 0,
+            playback = kyld,
+            presets = listOf(RadioPreset(0, london)),
+        )
+        assertEquals(kyld, overwritten.heardStation)
+        assertEquals(kyld, overwritten.playbackStation)
     }
 }

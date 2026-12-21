@@ -132,6 +132,7 @@ data class HomeUiState(
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
+    val playbackStation: Station? = null, // what's in the player; not the preview tick or an editable slot
     val presets: List<RadioPreset?> = List(PRESET_COUNT) { null },
     val activePresetSlot: Int? = null, // which preset was recalled (highlight only that one, not dupes)
     val error: String? = null,
@@ -145,16 +146,13 @@ data class HomeUiState(
     val current: Station? get() = stationByChannel[currentChannel]
     val hasStations: Boolean get() = stationByChannel.isNotEmpty()
     /**
-     * What the header / LIVE state should show. A memory plays without moving the dial, so while
-     * that slot is active (and you're not scrolling) this is the saved station, not the tick
-     * under the needle.
+     * Header readout: the preview tick while scrolling, otherwise the station actually playing
+     * (a memory can play without moving the needle).
      */
     val heardStation: Station?
         get() {
-            if (displayChannel == currentChannel) {
-                activePresetSlot?.let { presets.getOrNull(it)?.station }?.let { return it }
-            }
-            return stationByChannel[displayChannel]
+            if (displayChannel != currentChannel) return stationByChannel[displayChannel]
+            return playbackStation ?: stationByChannel[displayChannel]
         }
     // Offer "+" (add another slot) only once every existing slot is filled.
     val canAddPreset: Boolean get() = presets.isNotEmpty() && presets.all { it != null }

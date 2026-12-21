@@ -79,6 +79,8 @@ class HomeViewModel(
     val dialCommands: SharedFlow<DialCommand> = _dialCommands.asSharedFlow()
 
     private var playIntent = false
+    /** User fling that snap redirected; next settle should still leave preset playback. */
+    private var takeNextSettleAsUserDial = false
     private var sessionCounter = 0
     private var watchdogJob: Job? = null
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
@@ -272,8 +274,8 @@ class HomeViewModel(
                             meta == null -> null
                             isIcyAd(icyTitle) -> null
                             icyTitle == null ->
-                                displayIcyTitle(current.streamTitle, current.heardStation, itemArtist)
-                            else -> displayIcyTitle(icyTitle, current.heardStation, itemArtist)
+                                displayIcyTitle(current.streamTitle, current.playbackStation, itemArtist)
+                            else -> displayIcyTitle(icyTitle, current.playbackStation, itemArtist)
                                 ?: current.streamTitle
                         }
                         current.copy(streamTitle = next)
@@ -891,12 +893,20 @@ class HomeViewModel(
             if (snap.isNotEmpty() && channel !in snap) {
                 val nearest = snap.minByOrNull { abs(it - channel) }!!
                 if (nearest != channel) {
+                    // Snap's follow-up settle is programmatic; keep the user's intent to take the dial.
+                    takeNextSettleAsUserDial = _ui.value.activePresetSlot != null
                     _dialCommands.tryEmit(DialCommand.To(nearest, userGesture = false))
                     return
                 }
             }
         }
-        if (channel == _ui.value.currentChannel) return
+        val userWantsDial = fromUserGesture || takeNextSettleAsUserDial
+        takeNextSettleAsUserDial = false
+        if (channel == _ui.value.currentChannel &&
+            !(userWantsDial && _ui.value.activePresetSlot != null)
+        ) {
+            return
+        }
         commitChannel(channel)
         if (playIntent) playChannel(channel) // only retune if actively listening
     }
@@ -945,12 +955,19 @@ class HomeViewModel(
 
     private fun playChannel(channel: Int) {
         val station = _ui.value.stationByChannel[channel]
-        if (station != null && station.hasStream) playStation(station) else playStatic()
+        if (station != null && station.hasStream) playStation(station) else playStatic(station)
     }
 
     private fun playStation(station: Station) {
         playIntent = true
-        _ui.update { it.copy(tuning = true, error = null, streamTitle = null) }
+        _ui.update {
+            it.copy(
+                error = null,
+                playbackStation = station,
+                streamTitle = null,
+                tuning = true,
+            )
+        }
         val playback = ensurePlayer()
         playback.setMediaQueue(
             listOf(LightAudioItem(LightAudioSource.UrlSource(station.url), LightMediaMetadata(title = station.name))),
@@ -961,10 +978,17 @@ class HomeViewModel(
     }
 
     // Empty channel → local static loop. Plays instantly (no network), so no watchdog.
-    private fun playStatic() {
+    private fun playStatic(station: Station? = null) {
         playIntent = true
         watchdogJob?.cancel()
-        _ui.update { it.copy(tuning = false, error = null, streamTitle = null) }
+        _ui.update {
+            it.copy(
+                error = null,
+                playbackStation = station,
+                streamTitle = null,
+                tuning = false,
+            )
+        }
         val items = List(STATIC_LOOP) {
             LightAudioItem(LightAudioSource.AssetSource("static.bin"), LightMediaMetadata(title = "Static"))
         }
@@ -977,7 +1001,14 @@ class HomeViewModel(
         playIntent = false
         watchdogJob?.cancel()
         if (::player.isInitialized) player.stop()
-        _ui.update { it.copy(tuning = false, activePresetSlot = null, streamTitle = null) }
+        _ui.update {
+            it.copy(
+                activePresetSlot = null,
+                playbackStation = null,
+                streamTitle = null,
+                tuning = false,
+            )
+        }
     }
 
     private fun startWatchdog() {
