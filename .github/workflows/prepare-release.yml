@@ -21,6 +21,7 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+          ref: main
       - name: Fetch tags
         run: git fetch --tags origin
       - name: Bump lighttool.toml
