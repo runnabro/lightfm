@@ -16,6 +16,18 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 [`lightphone/light-sdk`](https://github.com/lightphone/light-sdk)'s `tool/` module to build
 (same pattern as L-Message).
 
+## Releasing (Light library)
+
+Feature PRs do **not** bump `versionName` / `versionCode`. Light's library preflight still requires a unique `versionCode` and a tag whose name matches `versionName`.
+
+When you are ready to submit:
+
+1. Run **Actions → Prepare release → Run workflow** (`patch` / `minor` / `major`). That opens a PR which only updates `tool/lighttool.toml`.
+2. Merge the PR.
+3. Create a GitHub Release tagged `vX.Y.Z` matching that `versionName`.
+
+Locally: `./scripts/prepare-release.sh --bump patch --write`. CI still fails a `v*` tag whose toml does not match, or whose `versionCode` is not above prior tags.
+
 ## Layout
 
 - `tool/src/main/kotlin/com/lightfm/radio/` — the Kotlin/Compose tool (one screen).

@@ -1,0 +1,68 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Semver bump for versionName (versionCode always +1)
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+jobs:
+  prepare:
+    name: Open version bump PR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          ref: main
+      - name: Fetch tags
+        run: git fetch --tags origin
+      - name: Bump lighttool.toml
+        id: bump
+        run: |
+          mkdir -p /tmp/lightfm-release
+          ./scripts/prepare-release.sh --bump "${{ inputs.bump }}" --write --notes-file /tmp/lightfm-release/notes.md
+          name="$(sed -n 's/^versionName = "\(.*\)"/\1/p' tool/lighttool.toml | head -1)"
+          code="$(sed -n 's/^versionCode = //p' tool/lighttool.toml | head -1)"
+          echo "name=${name}" >>"$GITHUB_OUTPUT"
+          echo "code=${code}" >>"$GITHUB_OUTPUT"
+      - name: Open or update release PR
+        env:
+          BUMP: ${{ inputs.bump }}
+          CODE: ${{ steps.bump.outputs.code }}
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.bump.outputs.name }}
+        run: |
+          branch="release/v${NAME}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add tool/lighttool.toml
+          if git diff --cached --quiet; then
+            echo "error: prepare-release wrote no changes" >&2
+            exit 1
+          fi
+          git commit -m "Bump tool version to ${NAME} (versionCode ${CODE}) for library submission."
+          git push -u origin "$branch" --force
+          {
+            echo "## Summary"
+            echo "- generated ${BUMP} bump for Light library submission: \`versionName\` ${NAME}, \`versionCode\` ${CODE}"
+            echo "- after merge, tag \`v${NAME}\` (GitHub Release) so preflight matches \`tool/lighttool.toml\`"
+            echo
+            echo "## Notes since last version"
+            cat /tmp/lightfm-release/notes.md
+          } > /tmp/lightfm-release/body.md
+          existing="$(gh pr list --head "$branch" --base main --json number --jq '.[0].number // empty')"
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --title "Release v${NAME}" --body-file /tmp/lightfm-release/body.md
+            echo "updated PR #${existing}"
+          else
+            gh pr create --base main --head "$branch" --title "Release v${NAME}" --body-file /tmp/lightfm-release/body.md
+          fi
