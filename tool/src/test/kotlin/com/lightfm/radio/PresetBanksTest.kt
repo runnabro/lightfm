@@ -30,9 +30,21 @@ class PresetBanksTest {
     }
 
     @Test
-    fun legacyPresetsWithoutALocationStayOnTheCurrentDial() {
+    fun legacyPresetsWithoutALocationStayOnTheCurrentDialUntilInferred() {
         val preset = RadioPreset(0, kqed, location = null)
         assertNull(recallLocation(preset, LDN_LAT, LDN_LON, "London"))
+        val inferred = StationQuery("US", null, "San Francisco", SF_LAT, SF_LON)
+        assertEquals(inferred, recallLocation(preset, LDN_LAT, LDN_LON, "London", inferred))
+        assertNull(recallLocation(preset, SF_LAT, SF_LON, "San Francisco", inferred))
+    }
+
+    @Test
+    fun kqedCallSignLooksUpTheSanFranciscoTransmitter() {
+        val fcc = listOf(FccStation("KQED", 88.5, SF_LAT, SF_LON))
+        val fix = lookupTransmitter(kqed, fcc, emptyList(), emptyList())
+        assertEquals(SF_LAT, fix?.lat)
+        assertEquals(SF_LON, fix?.lon)
+        assertEquals("US", fix?.countryCode)
     }
 
     @Test

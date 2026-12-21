@@ -450,7 +450,7 @@ class HomeViewModel(
                 } else {
                     null
                 }
-                dial[ch] = stationForLicensee(f.callSign, f.frequency, pin, m, f.callSign)
+                dial[ch] = stationForLicensee(f.callSign, f.frequency, pin, m, f.callSign, f.lat, f.lon)
             }
         }
         fillRbByFrequency(dial, rb, grid, usFmLicenseeGuard = true)
@@ -471,7 +471,7 @@ class HomeViewModel(
             for ((ch, t) in OfcomStations.near(market.licenseStations, lat, lon, FCC_RADIUS_KM, grid)) {
                 val pin = overlayStreamOverride(market, t.name, t.frequency)
                 val m = if (pin == null) matchRbForLicensee(t.name, ch, rb, grid) else null
-                dial[ch] = stationForLicensee(t.name, t.frequency, pin, m, callSign = null)
+                dial[ch] = stationForLicensee(t.name, t.frequency, pin, m, callSign = null, t.lat, t.lon)
             }
         }
         fillRbByFrequency(dial, rb, grid)
@@ -663,12 +663,16 @@ class HomeViewModel(
         override: StreamOverride?,
         rb: Station?,
         callSign: String?,
+        lat: Double?,
+        lon: Double?,
     ): Station = Station(
         uuid = override?.let { "ov_${StreamOverrides.streamKey(displayName)}" } ?: rb?.uuid ?: displayName,
         name = override?.name ?: rb?.name ?: displayName,
         url = override?.url ?: rb?.url.orEmpty(),
-        frequency = frequency,
         callSign = callSign,
+        frequency = frequency,
+        lat = lat ?: rb?.lat,
+        lon = lon ?: rb?.lon,
     )
 
     private fun isLikelyUsCallSign(key: String): Boolean =
@@ -1001,12 +1005,54 @@ class HomeViewModel(
 
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
-        val dest = recallLocation(preset, lastLat, lastLon, _ui.value.label)
-        if (dest != null) {
-            viewModelScope.launch { retuneTo(dest, playSlot = slot) }
-            return
+        viewModelScope.launch {
+            val dest = destinationForPreset(preset)
+            if (dest != null) {
+                stampPresetLocation(slot, dest)
+                retuneTo(dest, playSlot = slot)
+            } else {
+                recallPresetOnCurrentDial(slot, preset)
+            }
         }
-        recallPresetOnCurrentDial(slot, preset)
+    }
+
+    private suspend fun destinationForPreset(preset: RadioPreset): StationQuery? {
+        val lat = lastLat
+        val lon = lastLon
+        val label = _ui.value.label
+        preset.location?.let { return recallLocation(preset, lat, lon, label) }
+        val fix = withContext(Dispatchers.IO) {
+            ensureCatalogs("US")
+            ensureCatalogs("GB")
+            ensureCatalogs("IE")
+            lookupTransmitter(
+                preset.station,
+                overlay("US").fccStations,
+                overlay("GB").licenseStations,
+                overlay("IE").licenseStations,
+            )
+        } ?: return null
+        val inferred = reverseLabel(fix) ?: StationQuery(
+            countryCode = fix.countryCode,
+            label = preset.station.callSign ?: preset.station.name,
+            lat = fix.lat,
+            lon = fix.lon,
+            state = null,
+        )
+        return recallLocation(preset, lat, lon, label, inferred)
+    }
+
+    private suspend fun reverseLabel(fix: TransmitterFix): StationQuery? {
+        val choice = withContext(Dispatchers.IO) { Geocoder(ensureHttp()).reverse(fix.lat, fix.lon) } ?: return null
+        return choice.toQuery().copy(countryCode = choice.countryCode ?: fix.countryCode)
+    }
+
+    private fun stampPresetLocation(slot: Int, dest: StationQuery) {
+        val list = _ui.value.presets.toMutableList()
+        val current = list.getOrNull(slot) ?: return
+        if (current.location != null) return
+        list[slot] = current.copy(location = dest)
+        persistPresetSlots(list)
     }
 
     private fun recallPresetOnCurrentDial(slot: Int, preset: RadioPreset) {
@@ -1117,6 +1163,7 @@ class HomeViewModel(
         _ui.update {
             it.copy(
                 mode = HomeMode.Loading,
+                label = query.label,
                 sheetOpen = false,
                 activePresetSlot = playSlot,
             )

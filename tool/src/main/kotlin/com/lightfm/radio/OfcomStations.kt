@@ -56,4 +56,23 @@ object OfcomStations {
         }
         return map
     }
+
+    /** Match a saved GB/IE memory to its transmitter (name + frequency when we have it). */
+    fun find(all: List<OfcomStation>, name: String, frequency: Double?): OfcomStation? {
+        val want = StreamOverrides.matchKey(name)
+        if (want.isEmpty()) return null
+        var best: OfcomStation? = null
+        var bestDiff = Double.POSITIVE_INFINITY
+        for (s in all) {
+            if (StreamOverrides.matchKey(s.name) != want) continue
+            if (frequency == null) return s
+            val d = kotlin.math.abs(s.frequency - frequency)
+            if (d < bestDiff) {
+                bestDiff = d
+                best = s
+            }
+        }
+        if (frequency != null && best != null && bestDiff > 0.06) return null
+        return best
+    }
 }

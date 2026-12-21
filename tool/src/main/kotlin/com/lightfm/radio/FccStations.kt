@@ -62,6 +62,30 @@ object FccStations {
         }
         return map
     }
+
+    /** Match a saved US memory to its transmitter (call sign, preferring the saved frequency). */
+    fun find(all: List<FccStation>, callSign: String, frequency: Double?): FccStation? {
+        val want = normalizeCallSign(callSign) ?: return null
+        var best: FccStation? = null
+        var bestDiff = Double.POSITIVE_INFINITY
+        for (s in all) {
+            if (normalizeCallSign(s.callSign) != want) continue
+            if (frequency == null) return s
+            val d = kotlin.math.abs(s.frequency - frequency)
+            if (d < bestDiff) {
+                bestDiff = d
+                best = s
+            }
+        }
+        if (frequency != null && best != null && bestDiff > 0.06) return null
+        return best
+    }
+}
+
+internal fun normalizeCallSign(raw: String): String? {
+    val t = raw.trim().uppercase()
+    if (t.isEmpty()) return null
+    return t.removeSuffix("-FM")
 }
 
 internal class GeoBox(

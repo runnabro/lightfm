@@ -74,7 +74,42 @@ class Geocoder(private val http: HttpClient) {
             )
         }
     }.getOrDefault(emptyList())
+
+    /** City label for transmitter coordinates so a recalled memory can retune the header. */
+    suspend fun reverse(lat: Double, lon: Double): GeoChoice? = runCatching {
+        val dto = http.get("https://nominatim.openstreetmap.org/reverse") {
+            parameter("format", "json")
+            parameter("lat", lat.toString())
+            parameter("lon", lon.toString())
+            parameter("zoom", "10")
+        }.body<NominatimReverse>()
+        val addr = dto.address ?: return@runCatching null
+        val name = addr.city ?: addr.town ?: addr.village ?: addr.municipality ?: return@runCatching null
+        val cc = addr.countryCode?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        GeoChoice(
+            countryCode = cc,
+            label = listOfNotNull(name, addr.state, addr.country?.takeIf { cc != "US" })
+                .joinToString(", "),
+            lat = lat,
+            lon = lon,
+            state = addr.state?.takeIf { it.isNotBlank() },
+        )
+    }.getOrNull()
 }
+
+@Serializable
+private data class NominatimReverse(val address: NominatimAddress? = null)
+
+@Serializable
+private data class NominatimAddress(
+    val city: String? = null,
+    val country: String? = null,
+    @SerialName("country_code") val countryCode: String? = null,
+    val municipality: String? = null,
+    val state: String? = null,
+    val town: String? = null,
+    val village: String? = null,
+)
 
 /** Five-digit queries are US ZIP only; other countries pick a city from autocomplete. */
 internal fun isUsZipQuery(query: String): Boolean =

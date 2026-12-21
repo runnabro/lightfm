@@ -24,16 +24,52 @@ fun placesMatch(
     return aLabel == bLabel
 }
 
-/** If this memory was saved in another city, the query to retune to before playing it. */
+/** If this memory belongs to another city, the query to retune to before playing it. */
 fun recallLocation(
     preset: RadioPreset,
     currentLat: Double?,
     currentLon: Double?,
     currentLabel: String,
+    inferred: StationQuery? = null,
 ): StationQuery? {
-    val dest = preset.location ?: return null
+    val dest = preset.location ?: inferred ?: return null
     if (placesMatch(currentLat, currentLon, currentLabel, dest.lat, dest.lon, dest.label)) return null
     return dest
+}
+
+data class TransmitterFix(
+    val countryCode: String,
+    val lat: Double,
+    val lon: Double,
+)
+
+/**
+ * Old memories have no city stamp. Recover the market from the bundled license table
+ * (US call sign, or GB/IE name) or the station's own coordinates.
+ */
+fun lookupTransmitter(
+    station: Station,
+    fcc: List<FccStation>,
+    gb: List<OfcomStation>,
+    ie: List<OfcomStation>,
+): TransmitterFix? {
+    val freq = station.frequency
+    val call = station.callSign
+    if (!call.isNullOrBlank()) {
+        FccStations.find(fcc, call, freq)?.let { return TransmitterFix("US", it.lat, it.lon) }
+    }
+    OfcomStations.find(gb, station.name, freq)?.let { return TransmitterFix("GB", it.lat, it.lon) }
+    OfcomStations.find(ie, station.name, freq)?.let { return TransmitterFix("IE", it.lat, it.lon) }
+    val lat = station.lat
+    val lon = station.lon
+    if (lat == null || lon == null) return null
+    val cc = when {
+        lon < -30.0 -> "US"
+        lat in 51.0..56.5 && lon in -11.0..2.0 -> "GB"
+        lat in 51.2..55.5 && lon in -10.8..-5.3 -> "IE"
+        else -> "US"
+    }
+    return TransmitterFix(cc, lat, lon)
 }
 
 /**
