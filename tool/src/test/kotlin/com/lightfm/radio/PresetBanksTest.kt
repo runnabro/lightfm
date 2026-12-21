@@ -39,6 +39,20 @@ class PresetBanksTest {
     }
 
     @Test
+    fun callSignsAreNotUsablePlaceLabels() {
+        assertTrue(!isUsablePlaceLabel("KYLD"))
+        assertTrue(!isUsablePlaceLabel("KQED"))
+        assertTrue(isUsablePlaceLabel("San Francisco"))
+        assertTrue(isUsablePlaceLabel("London, England, United Kingdom"))
+    }
+
+    @Test
+    fun nominatimFallsBackToCountyWhenCityIsMissing() {
+        val addr = NominatimAddress(county = "San Mateo County", state = "California", countryCode = "us")
+        assertEquals("San Mateo County", nominatimPlaceName(addr, null))
+    }
+
+    @Test
     fun kqedCallSignLooksUpTheSanFranciscoTransmitter() {
         val fcc = listOf(FccStation("KQED", 88.5, SF_LAT, SF_LON))
         val fix = lookupTransmitter(kqed, fcc, emptyList(), emptyList())

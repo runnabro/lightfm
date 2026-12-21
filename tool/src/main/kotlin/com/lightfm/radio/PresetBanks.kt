@@ -9,6 +9,19 @@ fun padPresetSlots(saved: List<RadioPreset>): List<RadioPreset?> {
     return List(size) { slot -> saved.firstOrNull { it.slot == slot } }
 }
 
+/** Call signs like KYLD/KQED are not city names (we used to stamp those as the location). */
+fun isUsablePlaceLabel(label: String): Boolean {
+    val t = label.substringBefore(",").trim()
+    if (t.isEmpty()) return false
+    val key = t.uppercase().replace("-FM", "").replace(" ", "")
+    val looksLikeCall =
+        key.length in 3..7 &&
+            (key.startsWith("K") || key.startsWith("W")) &&
+            key.all { it.isLetterOrDigit() } &&
+            key.any { it.isLetter() }
+    return !looksLikeCall
+}
+
 fun placesMatch(
     aLat: Double?,
     aLon: Double?,

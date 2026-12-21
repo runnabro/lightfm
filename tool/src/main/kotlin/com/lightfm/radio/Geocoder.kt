@@ -3,7 +3,9 @@ package com.lightfm.radio
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.http.HttpHeaders
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -76,40 +78,93 @@ class Geocoder(private val http: HttpClient) {
     }.getOrDefault(emptyList())
 
     /** City label for transmitter coordinates so a recalled memory can retune the header. */
-    suspend fun reverse(lat: Double, lon: Double): GeoChoice? = runCatching {
+    suspend fun reverse(lat: Double, lon: Double): GeoChoice? =
+        nominatimReverse(lat, lon) ?: bigDataCloudReverse(lat, lon)
+
+    private suspend fun nominatimReverse(lat: Double, lon: Double): GeoChoice? = runCatching {
         val dto = http.get("https://nominatim.openstreetmap.org/reverse") {
+            header(HttpHeaders.Accept, "application/json")
+            header(HttpHeaders.UserAgent, "LightFM/1.0 (https://github.com/runnabro/lightfm)")
             parameter("format", "json")
             parameter("lat", lat.toString())
             parameter("lon", lon.toString())
             parameter("zoom", "10")
         }.body<NominatimReverse>()
-        val addr = dto.address ?: return@runCatching null
-        val name = addr.city ?: addr.town ?: addr.village ?: addr.municipality ?: return@runCatching null
-        val cc = addr.countryCode?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        val name = nominatimPlaceName(dto.address, dto.displayName) ?: return@runCatching null
+        val cc = dto.address?.countryCode?.trim()?.uppercase()?.takeIf { it.length == 2 }
         GeoChoice(
             countryCode = cc,
-            label = listOfNotNull(name, addr.state, addr.country?.takeIf { cc != "US" })
+            label = listOfNotNull(name, dto.address?.state, dto.address?.country?.takeIf { cc != "US" })
                 .joinToString(", "),
             lat = lat,
             lon = lon,
-            state = addr.state?.takeIf { it.isNotBlank() },
+            state = dto.address?.state?.takeIf { it.isNotBlank() },
+        )
+    }.getOrNull()
+
+    private suspend fun bigDataCloudReverse(lat: Double, lon: Double): GeoChoice? = runCatching {
+        val dto = http.get("https://api.bigdatacloud.net/data/reverse-geocode-client") {
+            parameter("latitude", lat.toString())
+            parameter("localityLanguage", "en")
+            parameter("longitude", lon.toString())
+        }.body<BigDataCloudReverse>()
+        val name = dto.city?.takeIf { it.isNotBlank() }
+            ?: dto.locality?.takeIf { it.isNotBlank() }
+            ?: return@runCatching null
+        val cc = dto.countryCode?.trim()?.uppercase()?.takeIf { it.length == 2 }
+        GeoChoice(
+            countryCode = cc,
+            label = listOfNotNull(name, dto.principalSubdivision, dto.countryName?.takeIf { cc != "US" })
+                .joinToString(", "),
+            lat = lat,
+            lon = lon,
+            state = dto.principalSubdivision?.takeIf { it.isNotBlank() },
         )
     }.getOrNull()
 }
 
 @Serializable
-private data class NominatimReverse(val address: NominatimAddress? = null)
+internal data class NominatimReverse(
+    val address: NominatimAddress? = null,
+    @SerialName("display_name") val displayName: String? = null,
+)
 
 @Serializable
-private data class NominatimAddress(
+internal data class NominatimAddress(
     val city: String? = null,
     val country: String? = null,
     @SerialName("country_code") val countryCode: String? = null,
+    val county: String? = null,
+    val hamlet: String? = null,
     val municipality: String? = null,
     val state: String? = null,
+    val suburb: String? = null,
     val town: String? = null,
     val village: String? = null,
 )
+
+@Serializable
+private data class BigDataCloudReverse(
+    val city: String? = null,
+    val countryCode: String? = null,
+    val countryName: String? = null,
+    val locality: String? = null,
+    val principalSubdivision: String? = null,
+)
+
+internal fun nominatimPlaceName(address: NominatimAddress?, displayName: String?): String? {
+    val fromAddr = address?.city
+        ?: address?.town
+        ?: address?.village
+        ?: address?.municipality
+        ?: address?.suburb
+        ?: address?.hamlet
+        ?: address?.county
+    if (!fromAddr.isNullOrBlank()) return fromAddr
+    return displayName?.split(",")
+        ?.map { it.trim() }
+        ?.firstOrNull { it.length > 2 && it.any { ch -> ch.isLetter() } && !it.any { ch -> ch.isDigit() } }
+}
 
 /** Five-digit queries are US ZIP only; other countries pick a city from autocomplete. */
 internal fun isUsZipQuery(query: String): Boolean =

@@ -1020,21 +1020,28 @@ class HomeViewModel(
         val lat = lastLat
         val lon = lastLon
         val label = _ui.value.label
-        preset.location?.let { return recallLocation(preset, lat, lon, label) }
-        val fix = withContext(Dispatchers.IO) {
-            ensureCatalogs("US")
-            ensureCatalogs("GB")
-            ensureCatalogs("IE")
-            lookupTransmitter(
-                preset.station,
-                overlay("US").fccStations,
-                overlay("GB").licenseStations,
-                overlay("IE").licenseStations,
-            )
+        val stamped = preset.location
+        if (stamped != null && isUsablePlaceLabel(stamped.label)) {
+            return recallLocation(preset, lat, lon, label)
+        }
+        val fix = if (stamped?.lat != null && stamped.lon != null) {
+            TransmitterFix(stamped.countryCode ?: "US", stamped.lat, stamped.lon)
+        } else {
+            withContext(Dispatchers.IO) {
+                ensureCatalogs("US")
+                ensureCatalogs("GB")
+                ensureCatalogs("IE")
+                lookupTransmitter(
+                    preset.station,
+                    overlay("US").fccStations,
+                    overlay("GB").licenseStations,
+                    overlay("IE").licenseStations,
+                )
+            }
         } ?: return null
         val inferred = reverseLabel(fix) ?: StationQuery(
             countryCode = fix.countryCode,
-            label = preset.station.callSign ?: preset.station.name,
+            label = "",
             lat = fix.lat,
             lon = fix.lon,
             state = null,
@@ -1048,9 +1055,10 @@ class HomeViewModel(
     }
 
     private fun stampPresetLocation(slot: Int, dest: StationQuery) {
+        if (!isUsablePlaceLabel(dest.label)) return
         val list = _ui.value.presets.toMutableList()
         val current = list.getOrNull(slot) ?: return
-        if (current.location != null) return
+        if (current.location != null && isUsablePlaceLabel(current.location.label)) return
         list[slot] = current.copy(location = dest)
         persistPresetSlots(list)
     }
