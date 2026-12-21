@@ -32,7 +32,9 @@ enforces its API allowlist. Sources live here and are copied into a clone of
 
 Prereqs (one-time):
 
-- A clone of `lightphone/light-sdk` at **≥ 0.2.14** (default expected at `./.context/light-sdk`, or pass a path).
+- A clone of `lightphone/light-sdk` at **v0.4.7** (ICY titles need ≥ 0.4.5). Default path is
+  `./.context/light-sdk`, or pass a path. `scripts/build-in-sdk.sh` clones tag `v0.4.7` when that
+  directory is missing (`LIGHT_SDK_TAG` overrides).
 - JDK 17 + Android SDK (platform 36). The SDK's `./gradlew` wrapper handles Gradle 9.
 - A GitHub Packages PAT with `read:packages` in the SDK clone's `local.properties`:
   ```
@@ -88,7 +90,8 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   (317/318) or swipe to browse; tapping a channel (or pressing the wheel, 319) plays it. It starts
   **stopped** and stopping fully ends the stream (no data use when you're not listening). The
   **header** (centered, L-Message two-line style) shows the tuned **frequency** big on top and
-  **station name · city** below — both flipping live as you scroll. Tap it to change location.
+  **station name** below — flipping as you scroll. Tap it to change location; the city is in the ⋯
+  sheet. The live ICY title marquees in the bottom bar, not the header.
 - **Play / stop:** a permanent **bottom bar** shows the current status on the left and a play/stop
   button on the right (also the wheel press, 319) that starts or fully stops the stream — so it isn't
   streaming when you're not listening.
@@ -255,8 +258,18 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   screen; and under prolonged *deep* Doze (~30 min stationary) even the foreground service's network gets cut,
   so the stream would stall then. This landed in the official SDK as `feat: detached audio playback` — earlier
   we'd (correctly, at the time) documented it as impossible in the stock sandbox; the SDK bump changed that.
-- Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`.
-  The player exposes no error/buffering flow, so a ~7s watchdog treats "still not playing"
-  as a dead stream and auto-skips.
+- Live streams report `durationMs == 0`, so there's no seek bar — status shows `● LIVE`
+  with the play/stop control pinned on the right. When the station sends an ICY title
+  (`StreamTitle`) it marquees in the gap between those two. Machine fields
+  stuffed into the same string (`iTunesTrackId`, `StreamUrl`, Triton `song_spot`, …)
+  are stripped first; a title that is only that junk is treated as missing. A
+  sibling `artist=` / ID3 artist is kept and joined as `Artist - Track`.
+  The player
+  is created with `LightStreamDisplay.IcyTitle` so that title also appears on the LightOS
+  lock screen (SDK ≥ 0.4.5; build against **v0.4.7**). `install-into-sdk.sh` overlays
+  the same sanitizer onto the SDK player so lock/home now-playing and the bottom bar
+  share one `Artist - Track` line. The queue item keeps the station name; a blank/missing ICY
+  title falls back to it. The player exposes no error/buffering flow, so a ~7s watchdog
+  treats "still not playing" as a dead stream and auto-skips.
 - Location search uses `LightEmbeddedLp3Keyboard` + `TextFieldKeyboardCallback` (SDK ≥ 0.2.14) so geocode
   suggestions update as you type; SEARCH / wheel-return pick the top match.

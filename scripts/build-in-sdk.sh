@@ -4,15 +4,19 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
+# ICY lock-screen titles need ≥ 0.4.5; pin fresh clones to the current SDK release.
+LIGHT_SDK_TAG="${LIGHT_SDK_TAG:-v0.4.7}"
 sdk="${1:-$here/.context/light-sdk}"
 if [[ $# -gt 0 ]]; then
   shift
 fi
 
 if [[ ! -d "$sdk/tool" ]]; then
-  echo "Cloning light-sdk into $sdk…" >&2
+  echo "Cloning light-sdk ${LIGHT_SDK_TAG} into $sdk…" >&2
   mkdir -p "$(dirname "$sdk")"
-  git clone --depth 1 https://github.com/lightphone/light-sdk.git "$sdk"
+  git clone --depth 1 --branch "$LIGHT_SDK_TAG" https://github.com/lightphone/light-sdk.git "$sdk"
+else
+  echo "Using existing SDK clone at $sdk (build against ${LIGHT_SDK_TAG} or later; ICY titles need ≥ v0.4.5)" >&2
 fi
 
 "$here/install-into-sdk.sh" "$sdk"

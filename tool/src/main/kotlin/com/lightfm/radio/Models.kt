@@ -137,6 +137,7 @@ data class HomeUiState(
     val error: String? = null,
     val hapticFeedback: Boolean = true,
     val snapToStations: Boolean = false,
+    val streamTitle: String? = null, // live ICY StreamTitle while a station is playing
     val wheelTunes: Boolean = true,
     val verticalDial: Boolean = false,
     val sheetOpen: Boolean = false,

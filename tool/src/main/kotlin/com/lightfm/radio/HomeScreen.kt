@@ -1,6 +1,8 @@
 package com.lightfm.radio
 
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.Composable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.thelightphone.sdk.InitialScreen
@@ -73,7 +77,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                                 state.displayChannel,
                                 state.stationByChannel[state.displayChannel],
                             ),
-                            line2 = headerSubtitle(state),
+                            line2 = headerLine2(state),
                             onTitle = { openLocationSearch() },
                             onOverflow = { viewModel.openSheet() },
                         )
@@ -128,7 +132,12 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
 
 // Top header, L-Message style: big first line (Copy) + dim subheading (Detail), overflow on the right.
 @Composable
-private fun RadioHeader(line1: String, line2: String?, onTitle: (() -> Unit)?, onOverflow: (() -> Unit)?) {
+private fun RadioHeader(
+    line1: String,
+    line2: String?,
+    onTitle: (() -> Unit)?,
+    onOverflow: (() -> Unit)?,
+) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.6f.gridUnitsAsDp())) {
         Column(
             Modifier.align(Alignment.Center)
@@ -159,12 +168,9 @@ private fun RadioHeader(line1: String, line2: String?, onTitle: (() -> Unit)?, o
     }
 }
 
-// Header subheading: station name • location (from the live centered channel).
-private fun headerSubtitle(state: HomeUiState): String {
-    val name = state.stationByChannel[state.displayChannel]?.name
-    val location = state.label.takeIf { it.isNotBlank() }
-    return listOfNotNull(name, location).joinToString(" • ").ifBlank { "—" }
-}
+// Header subheading: station name only. City lives in the options sheet; ICY title is the bottom bar.
+private fun headerLine2(state: HomeUiState): String =
+    state.stationByChannel[state.displayChannel]?.name?.takeIf { it.isNotBlank() } ?: "—"
 
 @Composable
 private fun CenterMessage(text: String, modifier: Modifier = Modifier) {
@@ -179,19 +185,42 @@ private fun CenterMessage(text: String, modifier: Modifier = Modifier) {
 }
 
 // L-Message-style scrim half-sheet docked at the top.
-// Permanent bottom bar: status on the left, play/stop button on the right.
+// Permanent bottom bar: LIVE (or other status) fixed on the left, play/stop fixed on the
+// right, ICY title marquees in the leftover gap so it cannot shove either control.
 @Composable
 private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
+    val live = isLive(state)
+    val title = state.streamTitle.takeIf { live }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            if (isLive(state)) {
-                Box(Modifier.size(0.5f.gridUnitsAsDp()).background(LightThemeTokens.colors.contentSecondary, CircleShape))
-                Spacer(Modifier.width(0.4f.gridUnitsAsDp()))
-            }
-            LightText(statusText(state), variant = LightTextVariant.Detail, lighten = true)
+        if (live) {
+            Box(Modifier.size(0.5f.gridUnitsAsDp()).background(LightThemeTokens.colors.contentSecondary, CircleShape))
+            Spacer(Modifier.width(0.4f.gridUnitsAsDp()))
+        }
+        LightText(
+            statusText(state),
+            variant = LightTextVariant.Detail,
+            lighten = true,
+            maxLines = 1,
+        )
+        if (title != null) {
+            val marqueeGapPx = with(LocalDensity.current) { 1f.gridUnitsAsDp().roundToPx() }
+            LightText(
+                title,
+                variant = LightTextVariant.Detail,
+                lighten = true,
+                maxLines = 1,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 0.5f.gridUnitsAsDp())
+                    .clipToBounds()
+                    .basicMarquee(spacing = MarqueeSpacing { _, _ -> marqueeGapPx }),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
         }
         LightIcon(
             icon = if (state.isPlaying || state.tuning) LightIcons.STOP else LightIcons.PLAY,
@@ -201,7 +230,7 @@ private fun BottomBar(state: HomeUiState, onPlayStop: () -> Unit) {
     }
 }
 
-// A live stream shows a circle dot (rendered in BottomBar) + this text.
+// A live stream shows a circle dot (rendered in BottomBar) + LIVE; ICY title is separate.
 private fun isLive(state: HomeUiState): Boolean =
     state.error == null && !state.tuning && state.isPlaying && state.current?.hasStream == true
 

@@ -15,6 +15,7 @@ import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
+import com.thelightphone.sdk.audio.LightStreamDisplay
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.DefaultRequest
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -239,7 +241,11 @@ class HomeViewModel(
     private fun ensurePlayer(): LightAudioPlayer {
         if (::player.isInitialized) return player
         player = audioFactory().newPlayer(
-            LightPlayerSpec(usage = LightAudioUsage.Music, playback = LightAudioPlayback.Detached),
+            LightPlayerSpec(
+                usage = LightAudioUsage.Music,
+                playback = LightAudioPlayback.Detached,
+                streamDisplay = LightStreamDisplay.IcyTitle,
+            ),
         )
         viewModelScope.launch {
             player.isPlaying.collect { playing ->
@@ -249,6 +255,30 @@ class HomeViewModel(
                     _ui.update { it.copy(error = null) }
                 }
             }
+        }
+        viewModelScope.launch {
+            combine(
+                player.streamMetadata,
+                player.queue,
+                player.currentMediaItemIndex,
+            ) { meta, queue, index -> Triple(meta, queue, index) }
+                .collect { (meta, queue, index) ->
+                    val itemArtist = queue.getOrNull(index)?.metadata?.artist
+                    _ui.update { current ->
+                        // URL-only ICY updates have a non-null snapshot with a null title; keep
+                        // the last title and re-merge artist so ID3/lock-screen artist is not lost.
+                        val icyTitle = meta?.title
+                        val next = when {
+                            meta == null -> null
+                            isIcyAd(icyTitle) -> null
+                            icyTitle == null ->
+                                displayIcyTitle(current.streamTitle, current.current, itemArtist)
+                            else -> displayIcyTitle(icyTitle, current.current, itemArtist)
+                                ?: current.streamTitle
+                        }
+                        current.copy(streamTitle = next)
+                    }
+                }
         }
         return player
     }
@@ -920,7 +950,7 @@ class HomeViewModel(
 
     private fun playStation(station: Station) {
         playIntent = true
-        _ui.update { it.copy(tuning = true, error = null) }
+        _ui.update { it.copy(tuning = true, error = null, streamTitle = null) }
         val playback = ensurePlayer()
         playback.setMediaQueue(
             listOf(LightAudioItem(LightAudioSource.UrlSource(station.url), LightMediaMetadata(title = station.name))),
@@ -934,7 +964,7 @@ class HomeViewModel(
     private fun playStatic() {
         playIntent = true
         watchdogJob?.cancel()
-        _ui.update { it.copy(tuning = false, error = null) }
+        _ui.update { it.copy(tuning = false, error = null, streamTitle = null) }
         val items = List(STATIC_LOOP) {
             LightAudioItem(LightAudioSource.AssetSource("static.bin"), LightMediaMetadata(title = "Static"))
         }
@@ -947,7 +977,7 @@ class HomeViewModel(
         playIntent = false
         watchdogJob?.cancel()
         if (::player.isInitialized) player.stop()
-        _ui.update { it.copy(tuning = false, activePresetSlot = null) }
+        _ui.update { it.copy(tuning = false, activePresetSlot = null, streamTitle = null) }
     }
 
     private fun startWatchdog() {
