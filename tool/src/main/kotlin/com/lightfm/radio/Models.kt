@@ -26,10 +26,35 @@ data class Station(
 // install-into-sdk.sh. Guarding here keeps a stray unsupported URL (e.g. from Radio Browser) from
 // crashing the player — it just shows the call sign and plays static instead.
 private val UNPLAYABLE_STREAM = Regex("""\.(pls|m3u|mpd|ism|isml)(\?.*)?$""", RegexOption.IGNORE_CASE)
+private val PRESET_FREQ_IN_NAME = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.\d(?!\d)""")
+private val PRESET_SKIP_WORDS = setOf("AM", "FM", "MHZ", "THE")
+private val PRESET_WHITESPACE = Regex("""\s+""")
 
 /** Whether this dial entry has a playable stream (vs a real station we know of but can't stream). */
 val Station.hasStream: Boolean
     get() = url.startsWith("https://") && !UNPLAYABLE_STREAM.containsMatchIn(url)
+
+/**
+ * Compact preset-tile caption. Frequency is a poor discriminator across countries (88.5
+ * everywhere); a call sign or the first 3–4 letters of the name reads as the station.
+ */
+fun Station.presetLabel(): String {
+    callSign?.trim()?.takeIf { it.isNotEmpty() }?.let { sign ->
+        val core = sign.substringBefore('-').filter { it.isLetterOrDigit() }
+        if (core.length >= 3) return core.take(4)
+    }
+    val stripped = name.replace(PRESET_FREQ_IN_NAME, " ").replace(PRESET_WHITESPACE, " ").trim()
+    for (token in stripped.split(' ')) {
+        val core = token.filter { it.isLetterOrDigit() }
+        if (core.none { it.isLetter() }) continue
+        if (core.uppercase() in PRESET_SKIP_WORDS) continue
+        return if (core.length <= 4) core else core.take(4)
+    }
+    frequency?.let { return "%.1f".format(it) }
+    return stripped.take(4).ifBlank { "—" }
+}
+
+fun Station.presetFrequencyLabel(): String? = frequency?.let { "%.1f".format(it) }
 
 /** A saved memory slot (0..5) holding a whole station so it plays even off the current dial. */
 @Serializable
