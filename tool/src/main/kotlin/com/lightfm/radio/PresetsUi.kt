@@ -114,11 +114,8 @@ private fun PresetCell(
         preset != null -> colors.content       // saved/playing: bright text
         else -> colors.contentSecondary        // empty: dim
     }
-    val subLabel = when {
-        preset == null -> "—"
-        preset.station.frequency != null -> "%.1f".format(preset.station.frequency)
-        else -> preset.station.name
-    }
+    val nameLabel = preset?.station?.presetLabel()
+    val freqLabel = preset?.station?.presetFrequencyLabel()?.takeUnless { it == nameLabel }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -152,7 +149,7 @@ private fun PresetCell(
     ) {
         LightText(text = "${slot + 1}", variant = LightTextVariant.Copy, color = textColor)
         LightText(
-            text = subLabel,
+            text = nameLabel ?: "—",
             variant = LightTextVariant.Superfine,
             align = TextAlign.Center,
             maxLines = 1,
@@ -160,6 +157,17 @@ private fun PresetCell(
             color = textColor,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (freqLabel != null) {
+            LightText(
+                text = freqLabel,
+                variant = LightTextVariant.Superfine,
+                align = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = colors.contentSecondary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
