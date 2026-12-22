@@ -45,10 +45,10 @@ fun Station.presetLabel(): String {
     }
     val stripped = name.replace(PRESET_FREQ_IN_NAME, " ").replace(PRESET_WHITESPACE, " ").trim()
     for (token in stripped.split(' ')) {
-        val letters = token.filter { it.isLetter() }
-        if (letters.length < 3) continue
-        if (letters.uppercase() in PRESET_SKIP_WORDS) continue
-        return if (letters.length <= 4) letters else letters.take(4)
+        val core = token.filter { it.isLetterOrDigit() }
+        if (core.none { it.isLetter() }) continue
+        if (core.uppercase() in PRESET_SKIP_WORDS) continue
+        return if (core.length <= 4) core else core.take(4)
     }
     frequency?.let { return "%.1f".format(it) }
     return stripped.take(4).ifBlank { "—" }

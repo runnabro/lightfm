@@ -32,6 +32,13 @@ class PresetLabelTest {
     }
 
     @Test
+    fun keepsAlphanumericBrands() {
+        assertEquals("FM10", station("FM104").presetLabel())
+        assertEquals("Q102", station("Q102").presetLabel())
+        assertEquals("C103", station("C103 West").presetLabel())
+    }
+
+    @Test
     fun frequencyWhenNameHasNoLetters() {
         assertEquals("95.8", station(name = "95.8", frequency = 95.8).presetLabel())
     }
