@@ -27,7 +27,7 @@ data class Station(
 // crashing the player — it just shows the call sign and plays static instead.
 private val UNPLAYABLE_STREAM = Regex("""\.(pls|m3u|mpd|ism|isml)(\?.*)?$""", RegexOption.IGNORE_CASE)
 private val PRESET_FREQ_IN_NAME = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.\d(?!\d)""")
-private val PRESET_SKIP_WORDS = setOf("AM", "FM", "THE")
+private val PRESET_SKIP_WORDS = setOf("AM", "FM", "MHZ", "THE")
 private val PRESET_WHITESPACE = Regex("""\s+""")
 
 /** Whether this dial entry has a playable stream (vs a real station we know of but can't stream). */

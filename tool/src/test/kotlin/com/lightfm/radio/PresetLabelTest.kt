@@ -32,6 +32,12 @@ class PresetLabelTest {
     }
 
     @Test
+    fun skipsMhzAfterFrequency() {
+        assertEquals("Capi", station("95.8 MHz Capital FM").presetLabel())
+        assertEquals("KQED", station("88.5MHz KQED").presetLabel())
+    }
+
+    @Test
     fun keepsAlphanumericBrands() {
         assertEquals("FM10", station("FM104").presetLabel())
         assertEquals("Q102", station("Q102").presetLabel())
