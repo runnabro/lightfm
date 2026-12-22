@@ -249,7 +249,10 @@ class HomeViewModel(
                 // Off: lock/home keep the queue item (station name). IcyTitle would project
                 // raw StreamTitle (iTunesTrackId, ad carts) and the tool cannot rewrite it.
                 streamDisplay = LightStreamDisplay.Off,
-                usage = LightAudioUsage.Music,
+                // Speech, not Music: duckable interruptions (talk-to-text, nav prompts)
+                // pause and resume, matching the stock podcast tool. Music would keep
+                // mixing the stream under dictation.
+                usage = LightAudioUsage.Speech,
             ),
         )
         viewModelScope.launch {

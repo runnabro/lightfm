@@ -264,7 +264,9 @@ Pinned rows in `ie_streams.pinned.txt` are never overwritten. Review `scripts/ie
   *and* no prior location can't seed the dial (needs one online session or a hand-set location).
 - **Screen-off / background audio: works, via the SDK's `detached-audio` capability.** `lighttool.toml`
   declares `capabilities = ["detached-audio"]`, and the player is created with `LightAudioPlayback.Detached`
-  (`HomeViewModel`). The SDK then injects a foreground `MediaSessionService` and grants the foreground-service
+  and `LightAudioUsage.Speech` (`HomeViewModel`). Speech (vs Music) is the SDK's audio-focus
+  policy that **pauses for talk-to-text / other duckable interruptions and resumes after**, the same
+  as the stock podcast tool. The SDK then injects a foreground `MediaSessionService` and grants the foreground-service
   permissions, so the stream keeps playing with the screen off / the tool backgrounded. Verified on the LP3:
   the media session stays `PLAYING` through screen-off (it died in seconds before). Two caveats: the tool
   loses focus on screen-off (LightOS shows its launcher) so audio continues from the detached service, not the
