@@ -285,8 +285,9 @@ class HomeViewModel(
                 }
             }
         }
-        // Live mounts drop when paused. Speech usage pauses for dictation; ExoPlayer then
-        // unsuppresses, the HTTP/HLS connection is already dead, and we reconnect the URL.
+        // Live mounts drop when paused. playWhenReady often stays true (Media3 suppression),
+        // so this collector only sees false→true. Nav/dictation unsuppress is handled in the
+        // detached-service patch (onPlaybackSuppressionReasonChanged + mic-stop).
         viewModelScope.launch {
             player.playWhenReady.collect { ready ->
                 if (!playIntent) return@collect

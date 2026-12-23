@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Resume live radio after talk-to-text: mic-stop + replay the current item.
+"""Resume live radio after talk-to-text or other transient focus loss.
 
 Speech usage pauses on dictation, but a live mount is dead by the time focus
-returns. The detached service sees the recording session end even while the
-tool is in the background, then re-prepares the URL.
+returns. The detached service re-prepares the URL when the mic stops or when
+Media3 clears TRANSIENT_AUDIO_FOCUS_LOSS (nav prompts keep playWhenReady true).
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ FIELDS_NEW = """    private val idleHandler = Handler(Looper.getMainLooper())
     private val idleStop = Runnable { stopSelf() }
     private var hadPlayed = false // LightFM-live-resume
     private var liveRestarts = 0
+    private var focusSuppressed = false
     private var resumeAfterRecording = false
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
@@ -52,6 +53,35 @@ LISTENER_OLD = """            addListener(object : Player.Listener {
 """
 
 LISTENER_NEW = """            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    refreshIdleStop()
+                    if (isPlaying) { // LightFM-live-resume
+                        hadPlayed = true
+                        liveRestarts = 0
+                        focusSuppressed = false
+                    }
+                }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (!playWhenReady) resumeAfterRecording = false // LightFM-live-resume
+                }
+                override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                    val lost = playbackSuppressionReason ==
+                        Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+                    if (lost) {
+                        focusSuppressed = true
+                        return
+                    }
+                    if (!focusSuppressed || !hadPlayed || !player.playWhenReady) {
+                        focusSuppressed = false
+                        return
+                    }
+                    focusSuppressed = false
+                    restartCurrentItem() // LightFM-live-resume
+                }
+            })
+"""
+
+LISTENER_WITH_READY = """            addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     refreshIdleStop()
                     if (isPlaying) { // LightFM-live-resume
@@ -197,7 +227,23 @@ def patch_stock(text: str) -> str:
     return text
 
 
+FIELDS_MARKED_OLD = """    private var hadPlayed = false // LightFM-live-resume
+    private var liveRestarts = 0
+    private var resumeAfterRecording = false
+"""
+
+FIELDS_MARKED_NEW = """    private var hadPlayed = false // LightFM-live-resume
+    private var liveRestarts = 0
+    private var focusSuppressed = false
+    private var resumeAfterRecording = false
+"""
+
+
 def patch_existing(text: str) -> str:
+    if FIELDS_MARKED_OLD in text:
+        text = text.replace(FIELDS_MARKED_OLD, FIELDS_MARKED_NEW, 1)
+    if LISTENER_WITH_READY in text:
+        text = text.replace(LISTENER_WITH_READY, LISTENER_NEW, 1)
     if LISTENER_MARKED_OLD in text:
         text = text.replace(LISTENER_MARKED_OLD, LISTENER_NEW, 1)
     if ONCREATE_TAIL_MARKED_OLD in text:
@@ -221,7 +267,7 @@ def main() -> int:
     original = text
     if MARKER in text:
         text = patch_existing(text)
-        if text == original and "player.playWhenReady" in text and "?." in text:
+        if text == original and "onPlaybackSuppressionReasonChanged" in text and "?." in text:
             print("live-resume SDK patch already present")
             return 0
     else:
@@ -234,6 +280,9 @@ def main() -> int:
         return 1
     if "player.playWhenReady" not in text:
         print("error: LightAudioService.kt missing playWhenReady resume guard", file=sys.stderr)
+        return 1
+    if "onPlaybackSuppressionReasonChanged" not in text:
+        print("error: LightAudioService.kt missing suppression-restore resume", file=sys.stderr)
         return 1
     path.write_text(text)
     print("patched LightAudioService.kt")
