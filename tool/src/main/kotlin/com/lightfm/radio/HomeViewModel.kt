@@ -16,6 +16,7 @@ import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
+import com.thelightphone.sdk.audio.LightPlaybackState
 import com.thelightphone.sdk.audio.LightStreamDisplay
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -272,26 +273,37 @@ class HomeViewModel(
                     focusResumeJob?.cancel()
                     watchdogJob?.cancel()
                     _ui.update { it.copy(error = null) }
-                } else if (playIntent && audibleThisIntent && player.playWhenReady.value) {
-                    // Media3 keeps playWhenReady true during transient focus loss.
+                } else if (
+                    playIntent &&
+                    audibleThisIntent &&
+                    player.playWhenReady.value &&
+                    player.playbackState.value == LightPlaybackState.Ready
+                ) {
+                    // Transient focus loss keeps playWhenReady true and parks in Ready.
+                    // Buffering here is a stall, not dictation — don't arm recovery.
                     pausedWhileWantingPlay = true
                 }
             }
         }
-        // Live mounts drop when paused. Speech usage pauses for dictation; ExoPlayer then sets
-        // playWhenReady again, but the HTTP/HLS connection is already dead — reconnect the URL.
+        // Live mounts drop when paused. Speech usage pauses for dictation; ExoPlayer then
+        // unsuppresses, the HTTP/HLS connection is already dead, and we reconnect the URL.
         viewModelScope.launch {
             player.playWhenReady.collect { ready ->
                 if (!playIntent) return@collect
                 if (!ready) {
-                    if (audibleThisIntent) pausedWhileWantingPlay = true
+                    focusResumeJob?.cancel()
+                    if (playIntent && audibleThisIntent) pausedWhileWantingPlay = true
                     return@collect
                 }
                 if (!pausedWhileWantingPlay || player.isPlaying.value) return@collect
-                focusResumeJob?.cancel()
-                focusResumeJob = viewModelScope.launch {
-                    delay(FOCUS_RESUME_MS)
-                    if (!playIntent || !pausedWhileWantingPlay || player.isPlaying.value) return@launch
+                scheduleFocusResume()
+            }
+        }
+        viewModelScope.launch {
+            player.playbackState.collect { state ->
+                if (!pausedWhileWantingPlay || !playIntent || !player.playWhenReady.value) return@collect
+                if (player.isPlaying.value) return@collect
+                if (state == LightPlaybackState.Idle || state == LightPlaybackState.Ended) {
                     reconnectPlayback()
                 }
             }
@@ -1158,6 +1170,16 @@ class HomeViewModel(
         }
     }
 
+    private fun scheduleFocusResume() {
+        focusResumeJob?.cancel()
+        focusResumeJob = viewModelScope.launch {
+            delay(FOCUS_RESUME_MS)
+            if (!playIntent || !pausedWhileWantingPlay) return@launch
+            if (!::player.isInitialized || player.isPlaying.value || !player.playWhenReady.value) return@launch
+            reconnectPlayback()
+        }
+    }
+
     private fun reconnectPlayback() {
         val station = _ui.value.playbackStation
         if (station != null && station.hasStream) {
@@ -1168,7 +1190,13 @@ class HomeViewModel(
     }
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
-        if (playIntent && audibleThisIntent && ::player.isInitialized && !player.isPlaying.value) {
+        if (
+            playIntent &&
+            audibleThisIntent &&
+            ::player.isInitialized &&
+            player.playWhenReady.value &&
+            !player.isPlaying.value
+        ) {
             reconnectPlayback()
         }
     }

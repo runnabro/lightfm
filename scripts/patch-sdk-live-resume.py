@@ -59,6 +59,20 @@ LISTENER_NEW = """            addListener(object : Player.Listener {
                         liveRestarts = 0
                     }
                 }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (!playWhenReady) resumeAfterRecording = false // LightFM-live-resume
+                }
+            })
+"""
+
+LISTENER_MARKED_OLD = """            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    refreshIdleStop()
+                    if (isPlaying) { // LightFM-live-resume
+                        hadPlayed = true
+                        liveRestarts = 0
+                    }
+                }
             })
 """
 
@@ -74,8 +88,16 @@ ONCREATE_TAIL_NEW = """        detachedSessionState.setHandleChangedListener {
         }
         refreshIdleStop()
         getSystemService(AudioManager::class.java)
-            .registerAudioRecordingCallback(recordingCallback, idleHandler) // LightFM-live-resume
+            ?.registerAudioRecordingCallback(recordingCallback, idleHandler) // LightFM-live-resume
     }
+"""
+
+ONCREATE_TAIL_MARKED_OLD = """        getSystemService(AudioManager::class.java)
+            .registerAudioRecordingCallback(recordingCallback, idleHandler) // LightFM-live-resume
+"""
+
+ONCREATE_TAIL_MARKED_NEW = """        getSystemService(AudioManager::class.java)
+            ?.registerAudioRecordingCallback(recordingCallback, idleHandler) // LightFM-live-resume
 """
 
 ONDESTROY_OLD = """    override fun onDestroy() {
@@ -86,13 +108,21 @@ ONDESTROY_OLD = """    override fun onDestroy() {
 ONDESTROY_NEW = """    override fun onDestroy() {
         runCatching { // LightFM-live-resume
             getSystemService(AudioManager::class.java)
-                .unregisterAudioRecordingCallback(recordingCallback)
+                ?.unregisterAudioRecordingCallback(recordingCallback)
         }
         idleHandler.removeCallbacks(idleStop)
         detachedSessionState.setHandleChangedListener(null)
 """
 
-HELPERS = """
+ONDESTROY_MARKED_OLD = """            getSystemService(AudioManager::class.java)
+                .unregisterAudioRecordingCallback(recordingCallback)
+"""
+
+ONDESTROY_MARKED_NEW = """            getSystemService(AudioManager::class.java)
+                ?.unregisterAudioRecordingCallback(recordingCallback)
+"""
+
+HELPERS_OLD = """
     private fun onRecordingConfigs(configs: List<AudioRecordingConfiguration>) { // LightFM-live-resume
         if (configs.isNotEmpty()) {
             if (hadPlayed && player.mediaItemCount > 0 && player.playbackState != Player.STATE_IDLE) {
@@ -101,6 +131,44 @@ HELPERS = """
             return
         }
         if (!resumeAfterRecording) return
+        resumeAfterRecording = false
+        restartCurrentItem()
+    }
+"""
+
+HELPERS_NEW = """
+    private fun onRecordingConfigs(configs: List<AudioRecordingConfiguration>) { // LightFM-live-resume
+        if (configs.isNotEmpty()) {
+            if (hadPlayed && player.playWhenReady && player.mediaItemCount > 0 &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                resumeAfterRecording = true
+            }
+            return
+        }
+        if (!resumeAfterRecording || !player.playWhenReady) {
+            resumeAfterRecording = false
+            return
+        }
+        resumeAfterRecording = false
+        restartCurrentItem()
+    }
+"""
+
+HELPERS_FULL = """
+    private fun onRecordingConfigs(configs: List<AudioRecordingConfiguration>) { // LightFM-live-resume
+        if (configs.isNotEmpty()) {
+            if (hadPlayed && player.playWhenReady && player.mediaItemCount > 0 &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                resumeAfterRecording = true
+            }
+            return
+        }
+        if (!resumeAfterRecording || !player.playWhenReady) {
+            resumeAfterRecording = false
+            return
+        }
         resumeAfterRecording = false
         restartCurrentItem()
     }
@@ -117,6 +185,30 @@ HELPERS = """
 """
 
 
+def patch_stock(text: str) -> str:
+    text = text.replace(IMPORTS_OLD, IMPORTS_NEW, 1)
+    text = text.replace(FIELDS_OLD, FIELDS_NEW, 1)
+    text = text.replace(LISTENER_OLD, LISTENER_NEW, 1)
+    text = text.replace(ONCREATE_TAIL_OLD, ONCREATE_TAIL_NEW, 1)
+    text = text.replace(ONDESTROY_OLD, ONDESTROY_NEW, 1)
+    if "private fun onRecordingConfigs" not in text:
+        anchor = "    private inner class SessionCallback : MediaSession.Callback {"
+        text = text.replace(anchor, HELPERS_FULL + anchor, 1)
+    return text
+
+
+def patch_existing(text: str) -> str:
+    if LISTENER_MARKED_OLD in text:
+        text = text.replace(LISTENER_MARKED_OLD, LISTENER_NEW, 1)
+    if ONCREATE_TAIL_MARKED_OLD in text:
+        text = text.replace(ONCREATE_TAIL_MARKED_OLD, ONCREATE_TAIL_MARKED_NEW, 1)
+    if ONDESTROY_MARKED_OLD in text:
+        text = text.replace(ONDESTROY_MARKED_OLD, ONDESTROY_MARKED_NEW, 1)
+    if HELPERS_OLD in text:
+        text = text.replace(HELPERS_OLD, HELPERS_NEW, 1)
+    return text
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print("usage: patch-sdk-live-resume.py <sdk-root>", file=sys.stderr)
@@ -126,23 +218,22 @@ def main() -> int:
         print(f"warn: {path} missing; skipping live-resume SDK patch")
         return 0
     text = path.read_text()
-    if MARKER in text and "onRecordingConfigs" in text:
-        print("live-resume SDK patch already present")
-        return 0
     original = text
-    text = text.replace(IMPORTS_OLD, IMPORTS_NEW, 1)
-    text = text.replace(FIELDS_OLD, FIELDS_NEW, 1)
-    text = text.replace(LISTENER_OLD, LISTENER_NEW, 1)
-    text = text.replace(ONCREATE_TAIL_OLD, ONCREATE_TAIL_NEW, 1)
-    text = text.replace(ONDESTROY_OLD, ONDESTROY_NEW, 1)
-    if "private fun onRecordingConfigs" not in text:
-        anchor = "    private inner class SessionCallback : MediaSession.Callback {"
-        if anchor not in text:
-            print("error: LightAudioService.kt SessionCallback anchor missing", file=sys.stderr)
-            return 1
-        text = text.replace(anchor, HELPERS + anchor, 1)
-    if MARKER not in text or original == text:
+    if MARKER in text:
+        text = patch_existing(text)
+        if text == original and "player.playWhenReady" in text and "?." in text:
+            print("live-resume SDK patch already present")
+            return 0
+    else:
+        text = patch_stock(text)
+    if MARKER not in text or text == original:
         print("error: LightAudioService.kt live-resume patch did not apply", file=sys.stderr)
+        return 1
+    if "?.registerAudioRecordingCallback" not in text:
+        print("error: LightAudioService.kt missing safe AudioManager register", file=sys.stderr)
+        return 1
+    if "player.playWhenReady" not in text:
+        print("error: LightAudioService.kt missing playWhenReady resume guard", file=sys.stderr)
         return 1
     path.write_text(text)
     print("patched LightAudioService.kt")

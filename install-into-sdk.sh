@@ -44,15 +44,8 @@ if [[ ! -d "$source_pkg" || ! -f "$tool_source/lighttool.toml" || ! -d "$source_
 fi
 
 echo "Installing LightFM → $sdk/tool"
-echo "Replaces com/lightfm/radio and removes other tool packages (duplicate @InitialScreen)."
-# This SDK clone is shared across tools; only LightFM may remain or KSP fails.
-if [[ -d "$sdk/tool/src/main/kotlin/com" ]]; then
-  for pkg_dir in "$sdk/tool/src/main/kotlin/com"/*; do
-    [[ -d "$pkg_dir" ]] || continue
-    [[ "$(basename "$pkg_dir")" == "lightfm" ]] && continue
-    rm -rf "$pkg_dir"
-  done
-fi
+echo "Replaces com/lightfm/radio and removes the stock com/thelightphone/sample screens (duplicate @InitialScreen)."
+rm -rf "$sdk/tool/src/main/kotlin/com/thelightphone/sample"
 rm -rf "$sdk/tool/src/main/kotlin/$pkg"
 mkdir -p "$sdk/tool/src/main/kotlin/$pkg"
 cp "$source_pkg"/*.kt "$sdk/tool/src/main/kotlin/$pkg/"
