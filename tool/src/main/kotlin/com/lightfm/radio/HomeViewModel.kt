@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.LightVibrator
 import com.thelightphone.sdk.LightViewModel
+import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.audio.LightAudio
 import com.thelightphone.sdk.audio.LightAudioItem
 import com.thelightphone.sdk.audio.LightAudioPlayback
@@ -54,6 +55,8 @@ private const val WHEEL_ENGAGE_DETENTS = 2
 private const val WHEEL_PENDING_IDLE_MS = 600L
 
 private const val STREAM_WATCHDOG_MS = 12_000L // HLS mounts (BBC) can be slow to buffer; no error flow exists
+/** After talk-to-text, wait to see if ExoPlayer actually resumed before reconnecting the live URL. */
+private const val FOCUS_RESUME_MS = 1_500L
 private const val STATIC_LOOP = 120           // repeats of the ~6s static asset (~12 min)
 private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the local dial
 
@@ -79,10 +82,15 @@ class HomeViewModel(
     val dialCommands: SharedFlow<DialCommand> = _dialCommands.asSharedFlow()
 
     private var playIntent = false
+    /** Audio actually started for this playIntent (so a later pause is a resume candidate). */
+    private var audibleThisIntent = false
+    /** playWhenReady dropped after [audibleThisIntent] — typically talk-to-text / audio focus. */
+    private var pausedWhileWantingPlay = false
     /** User fling that snap redirected; next settle should still leave preset playback. */
     private var takeNextSettleAsUserDial = false
     private var sessionCounter = 0
     private var watchdogJob: Job? = null
+    private var focusResumeJob: Job? = null
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
     private var wheelPendingDetents = 0 // signed detents until [WHEEL_ENGAGE_DETENTS] before first scroll
     private var wheelPendingAtMs = 0L
@@ -259,8 +267,32 @@ class HomeViewModel(
             player.isPlaying.collect { playing ->
                 _ui.update { it.copy(isPlaying = playing, tuning = if (playing) false else it.tuning) }
                 if (playing) {
+                    audibleThisIntent = true
+                    pausedWhileWantingPlay = false
+                    focusResumeJob?.cancel()
                     watchdogJob?.cancel()
                     _ui.update { it.copy(error = null) }
+                } else if (playIntent && audibleThisIntent && player.playWhenReady.value) {
+                    // Media3 keeps playWhenReady true during transient focus loss.
+                    pausedWhileWantingPlay = true
+                }
+            }
+        }
+        // Live mounts drop when paused. Speech usage pauses for dictation; ExoPlayer then sets
+        // playWhenReady again, but the HTTP/HLS connection is already dead — reconnect the URL.
+        viewModelScope.launch {
+            player.playWhenReady.collect { ready ->
+                if (!playIntent) return@collect
+                if (!ready) {
+                    if (audibleThisIntent) pausedWhileWantingPlay = true
+                    return@collect
+                }
+                if (!pausedWhileWantingPlay || player.isPlaying.value) return@collect
+                focusResumeJob?.cancel()
+                focusResumeJob = viewModelScope.launch {
+                    delay(FOCUS_RESUME_MS)
+                    if (!playIntent || !pausedWhileWantingPlay || player.isPlaying.value) return@launch
+                    reconnectPlayback()
                 }
             }
         }
@@ -968,6 +1000,8 @@ class HomeViewModel(
 
     private fun playStation(station: Station) {
         playIntent = true
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         _ui.update {
             it.copy(
                 error = null,
@@ -988,6 +1022,8 @@ class HomeViewModel(
     // Empty channel → local static loop. Plays instantly (no network), so no watchdog.
     private fun playStatic(station: Station? = null) {
         playIntent = true
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         _ui.update {
             it.copy(
@@ -1007,6 +1043,9 @@ class HomeViewModel(
 
     private fun stopPlayback() {
         playIntent = false
+        audibleThisIntent = false
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         if (::player.isInitialized) player.stop()
         _ui.update {
@@ -1119,7 +1158,23 @@ class HomeViewModel(
         }
     }
 
+    private fun reconnectPlayback() {
+        val station = _ui.value.playbackStation
+        if (station != null && station.hasStream) {
+            playStation(station)
+        } else {
+            playChannel(_ui.value.currentChannel)
+        }
+    }
+
+    override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
+        if (playIntent && audibleThisIntent && ::player.isInitialized && !player.isPlaying.value) {
+            reconnectPlayback()
+        }
+    }
+
     override fun onCleared() {
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         if (::player.isInitialized) player.release()
         http?.close()

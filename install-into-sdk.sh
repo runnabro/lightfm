@@ -44,8 +44,15 @@ if [[ ! -d "$source_pkg" || ! -f "$tool_source/lighttool.toml" || ! -d "$source_
 fi
 
 echo "Installing LightFM → $sdk/tool"
-echo "Replaces com/lightfm/radio and removes the stock com/thelightphone/sample screens (duplicate @InitialScreen)."
-rm -rf "$sdk/tool/src/main/kotlin/com/thelightphone/sample"
+echo "Replaces com/lightfm/radio and removes other tool packages (duplicate @InitialScreen)."
+# This SDK clone is shared across tools; only LightFM may remain or KSP fails.
+if [[ -d "$sdk/tool/src/main/kotlin/com" ]]; then
+  for pkg_dir in "$sdk/tool/src/main/kotlin/com"/*; do
+    [[ -d "$pkg_dir" ]] || continue
+    [[ "$(basename "$pkg_dir")" == "lightfm" ]] && continue
+    rm -rf "$pkg_dir"
+  done
+fi
 rm -rf "$sdk/tool/src/main/kotlin/$pkg"
 mkdir -p "$sdk/tool/src/main/kotlin/$pkg"
 cp "$source_pkg"/*.kt "$sdk/tool/src/main/kotlin/$pkg/"
@@ -84,6 +91,7 @@ PY
 # ICY now-playing: sanitize StreamTitle (iTunesTrackId etc.) and join ID3/ICY artist
 # so the LightOS lock/home now-playing and the tool marquee show the same line.
 python3 "$here/scripts/patch-sdk-icy.py" "$sdk" "$here/sdk-patches/IcyNowPlaying.kt"
+python3 "$here/scripts/patch-sdk-live-resume.py" "$sdk"
 
 # (Screen-off playback is now handled by the SDK's detached-audio capability — `capabilities =
 # ["detached-audio"]` in lighttool.toml + a Detached player — so the old wake-mode patch is gone.)
