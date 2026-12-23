@@ -300,15 +300,6 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            player.playbackState.collect { state ->
-                if (!pausedWhileWantingPlay || !playIntent || !player.playWhenReady.value) return@collect
-                if (player.isPlaying.value) return@collect
-                if (state == LightPlaybackState.Idle || state == LightPlaybackState.Ended) {
-                    reconnectPlayback()
-                }
-            }
-        }
-        viewModelScope.launch {
             combine(
                 player.streamMetadata,
                 player.queue,
