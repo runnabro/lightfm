@@ -37,6 +37,7 @@ FIELDS_NEW = """    private val idleHandler = Handler(Looper.getMainLooper())
     private var hadPlayed = false // LightFM-live-resume
     private var liveRestarts = 0
     private var focusSuppressed = false
+    private var recoveredFromInterruption = false
     private var resumeAfterRecording = false
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
@@ -59,6 +60,8 @@ LISTENER_NEW = """            addListener(object : Player.Listener {
                         hadPlayed = true
                         liveRestarts = 0
                         focusSuppressed = false
+                        resumeAfterRecording = false
+                        recoveredFromInterruption = false
                     }
                 }
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -204,7 +207,11 @@ HELPERS_FULL = """
     }
 
     private fun restartCurrentItem() { // LightFM-live-resume
-        if (player.mediaItemCount == 0 || liveRestarts >= 2) return
+        resumeAfterRecording = false
+        focusSuppressed = false
+        if (recoveredFromInterruption || player.mediaItemCount == 0 || liveRestarts >= 2) return
+        if (player.isPlaying) return
+        recoveredFromInterruption = true
         liveRestarts++
         val index = player.currentMediaItemIndex.coerceAtLeast(0)
         player.seekToDefaultPosition(index)
@@ -232,16 +239,80 @@ FIELDS_MARKED_OLD = """    private var hadPlayed = false // LightFM-live-resume
     private var resumeAfterRecording = false
 """
 
-FIELDS_MARKED_NEW = """    private var hadPlayed = false // LightFM-live-resume
+FIELDS_WITH_SUPPRESSION = """    private var hadPlayed = false // LightFM-live-resume
     private var liveRestarts = 0
     private var focusSuppressed = false
     private var resumeAfterRecording = false
 """
 
+FIELDS_MARKED_NEW = """    private var hadPlayed = false // LightFM-live-resume
+    private var liveRestarts = 0
+    private var focusSuppressed = false
+    private var recoveredFromInterruption = false
+    private var resumeAfterRecording = false
+"""
+
+RESTART_OLD = """    private fun restartCurrentItem() { // LightFM-live-resume
+        if (player.mediaItemCount == 0 || liveRestarts >= 2) return
+        liveRestarts++
+        val index = player.currentMediaItemIndex.coerceAtLeast(0)
+        player.seekToDefaultPosition(index)
+        player.prepare()
+        player.play()
+    }
+"""
+
+RESTART_NEW = """    private fun restartCurrentItem() { // LightFM-live-resume
+        resumeAfterRecording = false
+        focusSuppressed = false
+        if (recoveredFromInterruption || player.mediaItemCount == 0 || liveRestarts >= 2) return
+        if (player.isPlaying) return
+        recoveredFromInterruption = true
+        liveRestarts++
+        val index = player.currentMediaItemIndex.coerceAtLeast(0)
+        player.seekToDefaultPosition(index)
+        player.prepare()
+        player.play()
+    }
+"""
+
+LISTENER_WITH_SUPPRESSION = """            addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    refreshIdleStop()
+                    if (isPlaying) { // LightFM-live-resume
+                        hadPlayed = true
+                        liveRestarts = 0
+                        focusSuppressed = false
+                    }
+                }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                    if (!playWhenReady) resumeAfterRecording = false // LightFM-live-resume
+                }
+                override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                    val lost = playbackSuppressionReason ==
+                        Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+                    if (lost) {
+                        focusSuppressed = true
+                        return
+                    }
+                    if (!focusSuppressed || !hadPlayed || !player.playWhenReady) {
+                        focusSuppressed = false
+                        return
+                    }
+                    focusSuppressed = false
+                    restartCurrentItem() // LightFM-live-resume
+                }
+            })
+"""
+
 
 def patch_existing(text: str) -> str:
+    if FIELDS_WITH_SUPPRESSION in text:
+        text = text.replace(FIELDS_WITH_SUPPRESSION, FIELDS_MARKED_NEW, 1)
     if FIELDS_MARKED_OLD in text:
         text = text.replace(FIELDS_MARKED_OLD, FIELDS_MARKED_NEW, 1)
+    if LISTENER_WITH_SUPPRESSION in text:
+        text = text.replace(LISTENER_WITH_SUPPRESSION, LISTENER_NEW, 1)
     if LISTENER_WITH_READY in text:
         text = text.replace(LISTENER_WITH_READY, LISTENER_NEW, 1)
     if LISTENER_MARKED_OLD in text:
@@ -252,6 +323,8 @@ def patch_existing(text: str) -> str:
         text = text.replace(ONDESTROY_MARKED_OLD, ONDESTROY_MARKED_NEW, 1)
     if HELPERS_OLD in text:
         text = text.replace(HELPERS_OLD, HELPERS_NEW, 1)
+    if RESTART_OLD in text:
+        text = text.replace(RESTART_OLD, RESTART_NEW, 1)
     return text
 
 
@@ -267,7 +340,7 @@ def main() -> int:
     original = text
     if MARKER in text:
         text = patch_existing(text)
-        if text == original and "onPlaybackSuppressionReasonChanged" in text and "?." in text:
+        if text == original and "recoveredFromInterruption" in text and "?." in text:
             print("live-resume SDK patch already present")
             return 0
     else:
@@ -283,6 +356,9 @@ def main() -> int:
         return 1
     if "onPlaybackSuppressionReasonChanged" not in text:
         print("error: LightAudioService.kt missing suppression-restore resume", file=sys.stderr)
+        return 1
+    if "recoveredFromInterruption" not in text:
+        print("error: LightAudioService.kt missing restart dedupe", file=sys.stderr)
         return 1
     path.write_text(text)
     print("patched LightAudioService.kt")

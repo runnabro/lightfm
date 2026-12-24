@@ -85,7 +85,7 @@ class HomeViewModel(
     private var playIntent = false
     /** Audio actually started for this playIntent (so a later pause is a resume candidate). */
     private var audibleThisIntent = false
-    /** playWhenReady dropped after [audibleThisIntent] — typically talk-to-text / audio focus. */
+    /** playWhenReady dropped after [audibleThisIntent] (lock-screen pause, not transient focus). */
     private var pausedWhileWantingPlay = false
     /** User fling that snap redirected; next settle should still leave preset playback. */
     private var takeNextSettleAsUserDial = false
@@ -273,21 +273,12 @@ class HomeViewModel(
                     focusResumeJob?.cancel()
                     watchdogJob?.cancel()
                     _ui.update { it.copy(error = null) }
-                } else if (
-                    playIntent &&
-                    audibleThisIntent &&
-                    player.playWhenReady.value &&
-                    player.playbackState.value == LightPlaybackState.Ready
-                ) {
-                    // Transient focus loss keeps playWhenReady true and parks in Ready.
-                    // Buffering here is a stall, not dictation — don't arm recovery.
-                    pausedWhileWantingPlay = true
                 }
             }
         }
-        // Live mounts drop when paused. playWhenReady often stays true (Media3 suppression),
-        // so this collector only sees false→true. Nav/dictation unsuppress is handled in the
-        // detached-service patch (onPlaybackSuppressionReasonChanged + mic-stop).
+        // Live mounts drop when paused. This collector only sees playWhenReady false→true
+        // (lock-screen play). Transient focus keeps playWhenReady true; the detached-service
+        // patch reconnects on unsuppress / mic-stop.
         viewModelScope.launch {
             player.playWhenReady.collect { ready ->
                 if (!playIntent) return@collect
