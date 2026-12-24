@@ -85,7 +85,7 @@ class HomeViewModel(
     private var playIntent = false
     /** Audio actually started for this playIntent (so a later pause is a resume candidate). */
     private var audibleThisIntent = false
-    /** playWhenReady dropped after [audibleThisIntent] (lock-screen pause, not transient focus). */
+    /** Wanted playback was interrupted (lock-screen pause or transient focus). */
     private var pausedWhileWantingPlay = false
     /** User fling that snap redirected; next settle should still leave preset playback. */
     private var takeNextSettleAsUserDial = false
@@ -276,9 +276,8 @@ class HomeViewModel(
                 }
             }
         }
-        // Live mounts drop when paused. This collector only sees playWhenReady false→true
-        // (lock-screen play). Transient focus keeps playWhenReady true; the detached-service
-        // patch reconnects on unsuppress / mic-stop.
+        // Live mounts drop when paused. playWhenReady false→true is lock-screen play.
+        // Transient focus keeps playWhenReady true; playbackSuppressed flips for dictation/nav.
         viewModelScope.launch {
             player.playWhenReady.collect { ready ->
                 if (!playIntent) return@collect
@@ -288,6 +287,22 @@ class HomeViewModel(
                     return@collect
                 }
                 if (!pausedWhileWantingPlay || player.isPlaying.value) return@collect
+                scheduleFocusResume()
+            }
+        }
+        viewModelScope.launch {
+            player.playbackSuppressed.collect { suppressed ->
+                if (!playIntent || !audibleThisIntent) return@collect
+                if (suppressed) {
+                    pausedWhileWantingPlay = true
+                    focusResumeJob?.cancel()
+                    return@collect
+                }
+                if (!pausedWhileWantingPlay || player.isPlaying.value || !player.playWhenReady.value) {
+                    return@collect
+                }
+                // Detached service already re-prepares on unsuppress; don't steal a buffering restart.
+                if (player.playbackState.value == LightPlaybackState.Buffering) return@collect
                 scheduleFocusResume()
             }
         }
@@ -1159,6 +1174,8 @@ class HomeViewModel(
             delay(FOCUS_RESUME_MS)
             if (!playIntent || !pausedWhileWantingPlay) return@launch
             if (!::player.isInitialized || player.isPlaying.value || !player.playWhenReady.value) return@launch
+            if (player.playbackSuppressed.value) return@launch
+            if (player.playbackState.value == LightPlaybackState.Buffering) return@launch
             reconnectPlayback()
         }
     }
@@ -1178,6 +1195,7 @@ class HomeViewModel(
             audibleThisIntent &&
             ::player.isInitialized &&
             player.playWhenReady.value &&
+            !player.playbackSuppressed.value &&
             !player.isPlaying.value
         ) {
             reconnectPlayback()
