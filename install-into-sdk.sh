@@ -84,6 +84,7 @@ PY
 # ICY now-playing: sanitize StreamTitle (iTunesTrackId etc.) and join ID3/ICY artist
 # so the LightOS lock/home now-playing and the tool marquee show the same line.
 python3 "$here/scripts/patch-sdk-icy.py" "$sdk" "$here/sdk-patches/IcyNowPlaying.kt"
+python3 "$here/scripts/patch-sdk-live-resume.py" "$sdk"
 
 # (Screen-off playback is now handled by the SDK's detached-audio capability — `capabilities =
 # ["detached-audio"]` in lighttool.toml + a Detached player — so the old wake-mode patch is gone.)

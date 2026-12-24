@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.viewModelScope
 import com.thelightphone.sdk.LightVibrator
 import com.thelightphone.sdk.LightViewModel
+import com.thelightphone.sdk.SimpleLightScreen
 import com.thelightphone.sdk.audio.LightAudio
 import com.thelightphone.sdk.audio.LightAudioItem
 import com.thelightphone.sdk.audio.LightAudioPlayback
@@ -15,6 +16,7 @@ import com.thelightphone.sdk.audio.LightPlayerSpec
 import com.thelightphone.sdk.audio.LightAudioSource
 import com.thelightphone.sdk.audio.LightAudioUsage
 import com.thelightphone.sdk.audio.LightMediaMetadata
+import com.thelightphone.sdk.audio.LightPlaybackState
 import com.thelightphone.sdk.audio.LightStreamDisplay
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -54,6 +57,8 @@ private const val WHEEL_ENGAGE_DETENTS = 2
 private const val WHEEL_PENDING_IDLE_MS = 600L
 
 private const val STREAM_WATCHDOG_MS = 12_000L // HLS mounts (BBC) can be slow to buffer; no error flow exists
+/** After talk-to-text, wait to see if ExoPlayer actually resumed before reconnecting the live URL. */
+private const val FOCUS_RESUME_MS = 1_500L
 private const val STATIC_LOOP = 120           // repeats of the ~6s static asset (~12 min)
 private const val FCC_RADIUS_KM = 90.0        // FM reception radius for the local dial
 
@@ -79,10 +84,15 @@ class HomeViewModel(
     val dialCommands: SharedFlow<DialCommand> = _dialCommands.asSharedFlow()
 
     private var playIntent = false
+    /** Audio actually started for this playIntent (so a later pause is a resume candidate). */
+    private var audibleThisIntent = false
+    /** Wanted playback was interrupted (lock-screen pause or transient focus). */
+    private var pausedWhileWantingPlay = false
     /** User fling that snap redirected; next settle should still leave preset playback. */
     private var takeNextSettleAsUserDial = false
     private var sessionCounter = 0
     private var watchdogJob: Job? = null
+    private var focusResumeJob: Job? = null
     private var wheelTarget = -1 // where the wheel is steering the dial; accumulates across a spin, -1 when idle
     private var wheelPendingDetents = 0 // signed detents until [WHEEL_ENGAGE_DETENTS] before first scroll
     private var wheelPendingAtMs = 0L
@@ -249,16 +259,50 @@ class HomeViewModel(
                 // Off: lock/home keep the queue item (station name). IcyTitle would project
                 // raw StreamTitle (iTunesTrackId, ad carts) and the tool cannot rewrite it.
                 streamDisplay = LightStreamDisplay.Off,
-                usage = LightAudioUsage.Music,
+                // Speech, not Music: duckable interruptions (talk-to-text, nav prompts)
+                // pause and resume, matching the stock podcast tool. Music would keep
+                // mixing the stream under dictation.
+                usage = LightAudioUsage.Speech,
             ),
         )
         viewModelScope.launch {
             player.isPlaying.collect { playing ->
                 _ui.update { it.copy(isPlaying = playing, tuning = if (playing) false else it.tuning) }
                 if (playing) {
+                    audibleThisIntent = true
+                    pausedWhileWantingPlay = false
+                    focusResumeJob?.cancel()
                     watchdogJob?.cancel()
                     _ui.update { it.copy(error = null) }
                 }
+            }
+        }
+        // Live mounts drop when paused. playWhenReady false→true is lock-screen play.
+        // Transient focus keeps playWhenReady true; playbackSuppressed flips for dictation/nav.
+        viewModelScope.launch {
+            player.playWhenReady.collect { ready ->
+                if (!playIntent) return@collect
+                if (!ready) {
+                    focusResumeJob?.cancel()
+                    if (playIntent && audibleThisIntent) pausedWhileWantingPlay = true
+                    return@collect
+                }
+                if (!pausedWhileWantingPlay || player.isPlaying.value) return@collect
+                scheduleFocusResume()
+            }
+        }
+        viewModelScope.launch {
+            player.playbackSuppressed.collect { suppressed ->
+                if (!playIntent || !audibleThisIntent) return@collect
+                if (suppressed) {
+                    pausedWhileWantingPlay = true
+                    focusResumeJob?.cancel()
+                    return@collect
+                }
+                if (!pausedWhileWantingPlay || player.isPlaying.value || !player.playWhenReady.value) {
+                    return@collect
+                }
+                scheduleFocusResume()
             }
         }
         viewModelScope.launch {
@@ -965,6 +1009,8 @@ class HomeViewModel(
 
     private fun playStation(station: Station) {
         playIntent = true
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         _ui.update {
             it.copy(
                 error = null,
@@ -985,6 +1031,8 @@ class HomeViewModel(
     // Empty channel → local static loop. Plays instantly (no network), so no watchdog.
     private fun playStatic(station: Station? = null) {
         playIntent = true
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         _ui.update {
             it.copy(
@@ -1004,6 +1052,9 @@ class HomeViewModel(
 
     private fun stopPlayback() {
         playIntent = false
+        audibleThisIntent = false
+        pausedWhileWantingPlay = false
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         if (::player.isInitialized) player.stop()
         _ui.update {
@@ -1116,7 +1167,56 @@ class HomeViewModel(
         }
     }
 
+    private fun scheduleFocusResume() {
+        focusResumeJob?.cancel()
+        focusResumeJob = viewModelScope.launch {
+            delay(FOCUS_RESUME_MS)
+            if (!canFocusResume()) return@launch
+            if (player.playbackState.value == LightPlaybackState.Buffering) {
+                // Service already re-prepared; wait it out and only steal if it dies.
+                player.playbackState.first { it != LightPlaybackState.Buffering }
+                if (!canFocusResume()) return@launch
+                if (
+                    player.playbackState.value != LightPlaybackState.Idle &&
+                    player.playbackState.value != LightPlaybackState.Ended
+                ) return@launch
+            }
+            reconnectPlayback()
+        }
+    }
+
+    private fun canFocusResume(): Boolean =
+        playIntent &&
+            pausedWhileWantingPlay &&
+            ::player.isInitialized &&
+            !player.isPlaying.value &&
+            player.playWhenReady.value &&
+            !player.playbackSuppressed.value
+
+    private fun reconnectPlayback() {
+        val station = _ui.value.playbackStation
+        if (station != null && station.hasStream) {
+            playStation(station)
+        } else {
+            playChannel(_ui.value.currentChannel)
+        }
+    }
+
+    override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
+        if (
+            playIntent &&
+            audibleThisIntent &&
+            ::player.isInitialized &&
+            player.playWhenReady.value &&
+            !player.playbackSuppressed.value &&
+            !player.isPlaying.value
+        ) {
+            reconnectPlayback()
+        }
+    }
+
     override fun onCleared() {
+        focusResumeJob?.cancel()
         watchdogJob?.cancel()
         if (::player.isInitialized) player.release()
         http?.close()
