@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -301,8 +302,6 @@ class HomeViewModel(
                 if (!pausedWhileWantingPlay || player.isPlaying.value || !player.playWhenReady.value) {
                     return@collect
                 }
-                // Detached service already re-prepares on unsuppress; don't steal a buffering restart.
-                if (player.playbackState.value == LightPlaybackState.Buffering) return@collect
                 scheduleFocusResume()
             }
         }
@@ -1172,13 +1171,27 @@ class HomeViewModel(
         focusResumeJob?.cancel()
         focusResumeJob = viewModelScope.launch {
             delay(FOCUS_RESUME_MS)
-            if (!playIntent || !pausedWhileWantingPlay) return@launch
-            if (!::player.isInitialized || player.isPlaying.value || !player.playWhenReady.value) return@launch
-            if (player.playbackSuppressed.value) return@launch
-            if (player.playbackState.value == LightPlaybackState.Buffering) return@launch
+            if (!canFocusResume()) return@launch
+            if (player.playbackState.value == LightPlaybackState.Buffering) {
+                // Service already re-prepared; wait it out and only steal if it dies.
+                player.playbackState.first { it != LightPlaybackState.Buffering }
+                if (!canFocusResume()) return@launch
+                if (
+                    player.playbackState.value != LightPlaybackState.Idle &&
+                    player.playbackState.value != LightPlaybackState.Ended
+                ) return@launch
+            }
             reconnectPlayback()
         }
     }
+
+    private fun canFocusResume(): Boolean =
+        playIntent &&
+            pausedWhileWantingPlay &&
+            ::player.isInitialized &&
+            !player.isPlaying.value &&
+            player.playWhenReady.value &&
+            !player.playbackSuppressed.value
 
     private fun reconnectPlayback() {
         val station = _ui.value.playbackStation
