@@ -40,6 +40,18 @@ private data class StationDto(
 // Requires a decimal so "Live 105" and other bare integers don't produce false hits.
 private val FREQ_RE = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.(\d)(?!\d)""")
 
+/** 3–4 digit integer not part of a decimal ("810 KSFO", not the 94 in "94.9"). */
+private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
+
+/** "AM", "kHz", "NewsRadio"; not the AM inside FAMILY / WHAM. */
+private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|NEWSRADIO)(?![A-Z])""")
+
+/** North-American K/W call signs, optional -AM/-FM ("KSFO", "KFI", "WABC-AM"). */
+private val AM_CALL_SIGN = Regex("""(?<![A-Z])[KW][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+
+private const val YEAR_MAX = 2099
+private const val YEAR_MIN = 1900
+
 /**
  * Merge a nationwide Radio Browser pool after a state filter when:
  * - GB/IE (and any market with extra name queries) always need nationals alongside locals, or
@@ -64,6 +76,60 @@ internal fun parseFrequency(name: String): Double? {
     val m = FREQ_RE.find(name) ?: return null
     val f = m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
     return if (f in 76.0..108.0) f else null
+}
+
+/**
+ * AM channel step/range for [parseAmKhz]. Local until a dedicated AmGrid type lands; same
+ * 10 kHz Americas vs 9 kHz default split. Integer kHz, never 0.61 MHz.
+ */
+internal data class AmKhzGrid(
+    val minKhz: Int,
+    val stepKhz: Int,
+    val maxKhz: Int,
+) {
+    fun contains(khz: Int): Boolean =
+        khz in minKhz..maxKhz && (khz - minKhz) % stepKhz == 0
+
+    companion object {
+        /** ITU Region 1/3: 531–1602 kHz, 9 kHz steps (AU/JP/GB/IE and the default). */
+        val REGION1 = AmKhzGrid(minKhz = 531, stepKhz = 9, maxKhz = 1602)
+
+        /** ITU Region 2 (Americas): 540–1700 kHz, 10 kHz steps. */
+        val REGION2 = AmKhzGrid(minKhz = 540, stepKhz = 10, maxKhz = 1700)
+    }
+}
+
+/**
+ * Integer kHz from an AM title ("810 KSFO", "KFI AM 640", "909 kHz").
+ * FM decimals ("94.9"), compact FM ("949"), years, and street numbers without AM / kHz /
+ * call-sign context are not AM. Does not write into [Station.frequency] (that field is MHz).
+ */
+internal fun parseAmKhz(name: String, amGrid: AmKhzGrid): Int? {
+    val n = name.uppercase()
+    val hasAmContext = AM_CONTEXT.containsMatchIn(n)
+    val callRanges = AM_CALL_SIGN.findAll(n).map { it.range }.toList()
+    for (m in AM_KHZ_TOKEN.findAll(n)) {
+        val khz = m.groupValues[1].toInt()
+        if (khz in YEAR_MIN..YEAR_MAX) continue
+        if (!amGrid.contains(khz)) continue
+        val nearCall = callRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
+        if (!hasAmContext && !nearCall) continue
+        return khz
+    }
+    return null
+}
+
+/** True when only whitespace/punctuation sits between two spans ("810 KSFO", "KSFO-AM 810"). */
+private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): Boolean {
+    val (from, to) = if (a.last < b.first) {
+        a.last + 1 to b.first
+    } else if (b.last < a.first) {
+        b.last + 1 to a.first
+    } else {
+        return true
+    }
+    if (from >= to) return true
+    return text.substring(from, to).none { it.isLetterOrDigit() }
 }
 
 /** Icecast/HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */

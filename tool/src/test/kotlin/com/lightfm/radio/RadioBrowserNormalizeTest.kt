@@ -116,4 +116,69 @@ class RadioBrowserNormalizeTest {
         assertNull(parseFrequency("Live 105"))
         assertNull(parseFrequency("no frequency here"))
     }
+
+    @Test
+    fun parseFrequencyDoesNotTreatAmOrCompactAsMhz() {
+        assertEquals(94.9, parseFrequency("94.9"))
+        assertEquals(94.9, parseFrequency("Wild 94.9"))
+        assertEquals(94.1, parseFrequency("KOA 850 AM / 94.1 FM"))
+        assertNull(parseFrequency("810 KSFO"))
+        assertNull(parseFrequency("AM 810"))
+        assertNull(parseFrequency("949"))
+        assertNull(parseFrequency("Live 105"))
+    }
+
+    @Test
+    fun parseAmKhzUsTenKhzNeedsContext() {
+        val us = AmKhzGrid.REGION2
+        assertEquals(810, parseAmKhz("810 KSFO", us))
+        assertEquals(810, parseAmKhz("KSFO 810", us))
+        assertEquals(810, parseAmKhz("KSFO-AM 810", us))
+        assertEquals(640, parseAmKhz("KFI AM 640", us))
+        assertEquals(1170, parseAmKhz("AM 1170 The Answer", us))
+        assertEquals(810, parseAmKhz("810 kHz", us))
+        assertEquals(1180, parseAmKhz("NewsRadio WHAM 1180", us))
+        assertEquals(1180, parseAmKhz("1180AM", us))
+        assertEquals(1620, parseAmKhz("AM 1620", us))
+        assertEquals(1700, parseAmKhz("AM 1700", us))
+        assertEquals(850, parseAmKhz("KOA 850 AM / 94.1 FM", us))
+        assertEquals(1010, parseAmKhz("1010 AM", us))
+        assertEquals(550, parseAmKhz("550 AM", us))
+        assertNull(parseAmKhz("94.9", us))
+        assertNull(parseAmKhz("94.9 Wild", us))
+        assertNull(parseAmKhz("94.9 AM", us))
+        assertNull(parseAmKhz("949", us))
+        assertNull(parseAmKhz("949 The End", us))
+        assertNull(parseAmKhz("949 KSFO", us))
+        assertNull(parseAmKhz("Live 105", us))
+        assertNull(parseAmKhz("1019", us))
+        assertNull(parseAmKhz("1010", us))
+        assertNull(parseAmKhz("since 1999", us))
+        assertNull(parseAmKhz("Hits of 2024", us))
+        assertNull(parseAmKhz("810 Oak Street", us))
+        assertNull(parseAmKhz("1600 Pennsylvania", us))
+        assertNull(parseAmKhz("AM 1710", us))
+        assertNull(parseAmKhz("AM 531", us))
+        assertNull(parseAmKhz("88.5 KQED", us))
+        assertNull(parseAmKhz("no frequency here", us))
+        assertNull(parseAmKhz("1089 AM", us))
+    }
+
+    @Test
+    fun parseAmKhzRegion1NineKhz() {
+        val r1 = AmKhzGrid.REGION1
+        assertEquals(909, parseAmKhz("BBC Radio 5 Live 909 AM", r1))
+        assertEquals(1089, parseAmKhz("Talksport 1089 AM", r1))
+        assertEquals(693, parseAmKhz("693 kHz NHK", r1))
+        assertEquals(531, parseAmKhz("531 AM", r1))
+        assertEquals(1602, parseAmKhz("1602 kHz", r1))
+        assertEquals(810, parseAmKhz("810 KSFO", r1))
+        assertNull(parseAmKhz("94.9", r1))
+        assertNull(parseAmKhz("949", r1))
+        assertNull(parseAmKhz("550 AM", r1))
+        assertNull(parseAmKhz("1620 AM", r1))
+        assertNull(parseAmKhz("1700 AM", r1))
+        assertNull(parseAmKhz("LBC 1152", r1))
+        assertNull(parseAmKhz("1152", r1))
+    }
 }
