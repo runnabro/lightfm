@@ -214,9 +214,9 @@ fun TunerDial(
 private val RailThickness = 1.5.dp
 /** Short axis of every tick — same on AM and FM, active and parked. */
 private val TickThickness = 1.dp
-/** Longest tick (playable). The needle is a hairline of this length on each side of the rail. */
+/** Longest tick (playable). */
 private const val MaxTickDepthGu = 1.8f
-/** Same 1.dp weight as ticks — a hairline on the live scale, not a fat bar. */
+/** Full-width 1.dp hairline across the dial (same weight as ticks). */
 private val NeedleThickness = TickThickness
 
 // Horizontal: AM labels + ticks above the rail, FM ticks + labels below. Inactive side is a parked
@@ -239,7 +239,6 @@ private fun HorizontalDualBand(
         val sidePad = ((boxMaxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 1.7f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val needleLen = MaxTickDepthGu.gridUnitsAsDp()
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 HorizontalScale(
@@ -284,19 +283,12 @@ private fun HorizontalDualBand(
                 )
             }
         }
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (state.activeBand == RadioBand.AM) {
-                Box(Modifier.width(NeedleThickness).height(needleLen).background(LightThemeTokens.colors.content))
-            } else {
-                Spacer(Modifier.height(needleLen))
-            }
-            Spacer(Modifier.height(RailThickness))
-            if (state.activeBand == RadioBand.FM) {
-                Box(Modifier.width(NeedleThickness).height(needleLen).background(LightThemeTokens.colors.content))
-            } else {
-                Spacer(Modifier.height(needleLen))
-            }
-        }
+        Box(
+            Modifier.align(Alignment.Center)
+                .fillMaxHeight()
+                .width(NeedleThickness)
+                .background(LightThemeTokens.colors.content),
+        )
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
         ScaleBandCaptions(
             amActive = state.activeBand == RadioBand.AM,
@@ -473,7 +465,6 @@ private fun VerticalDualBand(
         val sidePad = ((boxMaxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val needleLen = MaxTickDepthGu.gridUnitsAsDp()
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
                 VerticalScale(
@@ -518,19 +509,12 @@ private fun VerticalDualBand(
                 )
             }
         }
-        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-            if (state.activeBand == RadioBand.AM) {
-                Box(Modifier.width(needleLen).height(NeedleThickness).background(LightThemeTokens.colors.content))
-            } else {
-                Spacer(Modifier.width(needleLen))
-            }
-            Spacer(Modifier.width(RailThickness))
-            if (state.activeBand == RadioBand.FM) {
-                Box(Modifier.width(needleLen).height(NeedleThickness).background(LightThemeTokens.colors.content))
-            } else {
-                Spacer(Modifier.width(needleLen))
-            }
-        }
+        Box(
+            Modifier.align(Alignment.Center)
+                .fillMaxWidth()
+                .height(NeedleThickness)
+                .background(LightThemeTokens.colors.content),
+        )
         EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
         ScaleBandCaptions(
             amActive = state.activeBand == RadioBand.AM,
