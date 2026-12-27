@@ -50,6 +50,7 @@ class DualScaleDialTest {
         assertEquals(RadioBand.FM, dial.activeBand)
         assertEquals(0, dial.amChannel)
         assertEquals(34, dial.currentChannel)
+        assertTrue(dial.amSlots.isEmpty())
     }
 
     @Test
@@ -65,5 +66,32 @@ class DualScaleDialTest {
         assertEquals(27, back.amChannel)
         assertEquals(34, back.currentChannel)
         assertTrue(back.currentChannel != back.amChannel)
+    }
+
+    @Test
+    fun cachedDialRoundTripKeepsAmSlots() {
+        val ksfo = Station(
+            uuid = "ksfo",
+            name = "KSFO",
+            url = "https://example.com/ksfo",
+            frequency = 810.0,
+            frequencyKhz = 810,
+        )
+        val kyld = Station(uuid = "kyld", name = "KYLD", url = "https://example.com/kyld", frequency = 94.9)
+        val dial = CachedDial(
+            activeBand = RadioBand.AM,
+            amChannel = 27,
+            amSlots = listOf(DialSlot(27, ksfo)),
+            currentChannel = 34,
+            label = "SF",
+            slots = listOf(DialSlot(34, kyld)),
+        )
+        val back = LightFmJson.decodeFromString<CachedDial>(LightFmJson.encodeToString(dial))
+        assertEquals(ksfo, back.toAmChannelMap()[27])
+        assertEquals(kyld, back.toChannelMap()[34])
+        assertTrue(back.slotsMatchGrid(DialGrid.US))
+        assertTrue(back.amSlotsMatchGrid(DialGrid.US_AM))
+        assertTrue(back.amSlotsMatchGrid(AmGrid.forCountry("US").toDialGrid()))
+        assertTrue(!back.amSlotsMatchGrid(AmGrid.forCountry("GB").toDialGrid()))
     }
 }

@@ -98,6 +98,7 @@ data class LocatedStations(
     val lon: Double? = null,
     val countryCode: String? = null,
     val state: String? = null,
+    val amStations: List<Station> = emptyList(),
 )
 
 /** One painted dial channel, persisted so relaunch does not reparse FCC/Ofcom catalogs. */
@@ -116,6 +117,7 @@ enum class RadioBand { AM, FM }
 data class CachedDial(
     val activeBand: RadioBand = RadioBand.FM,
     val amChannel: Int = 0,
+    val amSlots: List<DialSlot> = emptyList(),
     val countryCode: String? = null,
     val currentChannel: Int = 0,
     val label: String,
@@ -124,11 +126,9 @@ data class CachedDial(
     val slots: List<DialSlot> = emptyList(),
     val state: String? = null,
 ) {
-    fun toChannelMap(): Map<Int, Station> {
-        val map = LinkedHashMap<Int, Station>(slots.size)
-        for (slot in slots) map[slot.channel] = slot.station
-        return map
-    }
+    fun toChannelMap(): Map<Int, Station> = slots.toChannelMap()
+
+    fun toAmChannelMap(): Map<Int, Station> = amSlots.toChannelMap()
 
     fun toQuery() = StationQuery(
         countryCode = countryCode,
@@ -139,16 +139,33 @@ data class CachedDial(
     )
 
     /** False when slot indices were painted on a different band (e.g. IE on the US 0.2 MHz grid). */
-    fun slotsMatchGrid(grid: DialGrid): Boolean {
-        if (currentChannel !in 0..grid.lastChannel) return false
-        for (slot in slots) {
-            if (slot.channel !in 0..grid.lastChannel) return false
-            val freq = slot.station.frequency ?: continue
-            val expected = grid.channelForFrequency(freq) ?: return false
-            if (expected != slot.channel) return false
-        }
-        return true
+    fun slotsMatchGrid(grid: DialGrid): Boolean = slotsMatch(grid, currentChannel, slots) { it.frequency }
+
+    /** Same check for the AM scale; empty [amSlots] (older snapshots) still match. */
+    fun amSlotsMatchGrid(grid: DialGrid): Boolean =
+        slotsMatch(grid, amChannel, amSlots) { it.frequencyKhz?.toDouble() ?: it.frequency }
+}
+
+private fun List<DialSlot>.toChannelMap(): Map<Int, Station> {
+    val map = LinkedHashMap<Int, Station>(size)
+    for (slot in this) map[slot.channel] = slot.station
+    return map
+}
+
+private fun slotsMatch(
+    grid: DialGrid,
+    currentChannel: Int,
+    slots: List<DialSlot>,
+    frequencyOf: (Station) -> Double?,
+): Boolean {
+    if (currentChannel !in 0..grid.lastChannel) return false
+    for (slot in slots) {
+        if (slot.channel !in 0..grid.lastChannel) return false
+        val freq = frequencyOf(slot.station) ?: continue
+        val expected = grid.channelForFrequency(freq) ?: return false
+        if (expected != slot.channel) return false
     }
+    return true
 }
 
 sealed interface HomeMode {

@@ -346,6 +346,7 @@ class HomeViewModel(
         val grid = DialGrid.forCountry(dial.countryCode)
         val amGrid = AmGrid.forCountry(dial.countryCode).toDialGrid()
         val map = dial.toChannelMap()
+        val amMap = dial.toAmChannelMap()
         val fmChannel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
         val amChannel = dial.amChannel.coerceIn(0, amGrid.lastChannel)
         val band = dial.activeBand
@@ -358,6 +359,7 @@ class HomeViewModel(
             it.copy(
                 activeBand = band,
                 amGrid = amGrid,
+                amStationByChannel = amMap,
                 currentChannel = channel,
                 dialGrid = grid,
                 displayChannel = channel,
@@ -415,6 +417,7 @@ class HomeViewModel(
                     map,
                     prior.currentChannel,
                     located.state,
+                    amMap = amMap,
                 )
             }
             return
@@ -457,7 +460,16 @@ class HomeViewModel(
                 stationByChannel = map,
             )
         }
-        persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial, located.state)
+        persistDial(
+            located.label,
+            located.lat,
+            located.lon,
+            located.countryCode,
+            map,
+            initial,
+            located.state,
+            amMap = amMap,
+        )
         if (playIntent && samePlace && prior.activePresetSlot == null && band == RadioBand.FM) {
             val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
             if (nowUrl != priorUrl) playChannel(initial)
@@ -481,14 +493,17 @@ class HomeViewModel(
         map: Map<Int, Station>,
         currentChannel: Int,
         state: String? = lastState,
+        amMap: Map<Int, Station> = _ui.value.amStationByChannel,
     ) {
-        if (!::repo.isInitialized || map.isEmpty()) return
+        if (!::repo.isInitialized) return
+        if (map.isEmpty() && amMap.isEmpty()) return
         val ui = _ui.value
         val fmChannel = if (ui.activeBand == RadioBand.FM) currentChannel else ui.parkedFmChannel
         val amChannel = if (ui.activeBand == RadioBand.AM) currentChannel else ui.parkedAmChannel
         val snapshot = CachedDial(
             activeBand = ui.activeBand,
             amChannel = amChannel,
+            amSlots = amMap.entries.map { DialSlot(it.key, it.value) },
             countryCode = countryCode,
             currentChannel = fmChannel,
             label = label,
@@ -510,7 +525,7 @@ class HomeViewModel(
         val ov = overlay(countryCode)
         val pins = ov.streamOverrides + ov.bbcStreamOverrides + ov.rteStreamOverrides
         return DialAssembly.buildAmDial(
-            rb = located.stations,
+            rb = located.amStations,
             grid = grid,
             lat = located.lat,
             lon = located.lon,
@@ -1087,6 +1102,7 @@ class HomeViewModel(
             lastCountryCode,
             _ui.value.stationByChannel,
             channel,
+            amMap = _ui.value.amStationByChannel,
         )
     }
 

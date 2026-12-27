@@ -234,6 +234,16 @@ class RadioBrowserNormalizeTest {
     }
 
     @Test
+    fun amRadioBrowserPoolIsParsedKhzNotFmLeftovers() {
+        assertEquals(810, parseAmKhz("810 KSFO", "US"))
+        assertEquals(909, parseAmKhz("BBC Radio 5 Live 909 AM", "GB"))
+        assertNull(parseAmKhz("FluxFM", "DE"))
+        assertNull(parseAmKhz("SomaFM Groove Salad", "US"))
+        assertNull(parseAmKhz("Internet Radio", "US"))
+        assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("US", am = true))
+    }
+
+    @Test
     fun gbAmStillMergesNationalsViaExtraQueries() {
         assertTrue(
             shouldAbsorbCountryPool(

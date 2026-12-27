@@ -34,9 +34,8 @@ private data class StationDto(
         if (stationuuid.isBlank() || title.isBlank()) return null
         val blob = "$title ${tags.orEmpty()}"
         if (am) {
-            val khz = parseAmKhz(blob, countryCode) ?: return Station(
-                stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
-            )
+            // AM fetch keeps only parsed kHz so fill is not the FM leftover pack.
+            val khz = parseAmKhz(blob, countryCode) ?: return null
             return Station(
                 stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
                 frequency = khz.toDouble(),
