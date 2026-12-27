@@ -8,7 +8,9 @@ internal fun isAmGrid(grid: DialGrid): Boolean = grid.step >= 1.0
 /**
  * Shared international-dial helpers: overlay pins on Radio Browser rows, then pack leftover
  * streamable stations onto empty **FM** channels. AM never packs leftovers — only licensees
- * and Radio Browser rows whose AM kHz parsed onto a real tick.
+ * and Radio Browser rows whose AM kHz parsed onto a real tick. Empty AM ticks stay empty
+ * (static); packing leftovers onto real kHz recreates the wrong-station-on-a-real-channel
+ * failure.
  */
 internal object DialAssembly {
 

@@ -8,12 +8,16 @@ two FM frequencies (e.g. Que Buena 98.9/99.1). Boosters copy a stream we already
 have when Wikipedia lists both calls on one dual-station infobox with one shared
 brand, or when an uncovered last-letter sibling redirects to that parent. Only net-new
 FCC calls are written.
+
+AM sisters (and wiki AM network rows) copy only onto AM kHz as CALL-AM when
+fcc_am.csv is present — never onto an FM tick (Family Radio SF AM 610 / KFRC 106.9).
 """
 from __future__ import annotations
 
 import json
 import math
 import re
+import sys
 import urllib.parse
 import urllib.request
 from collections import defaultdict
@@ -22,6 +26,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "tool" / "src" / "main" / "assets"
 OUT = ASSETS / "simulcast_streams.txt"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from us_am_stream_keys import (  # noqa: E402
+    am_catalog_key,
+    am_khz_in_title,
+    already_am_key_suffix,
+    call_base as am_call_base,
+    is_us_am_khz,
+)
 
 UA = "LightFM/1.2 (simulcast catalog regen; https://github.com/runnabro/lightfm)"
 WIKI_API = "https://en.wikipedia.org/w/api.php?action=parse&page={page}&prop=wikitext&format=json"
@@ -60,12 +73,14 @@ def stream_key(raw: str) -> str:
     return NON_ALNUM.sub("", raw.upper())
 
 
-def wiki_call(raw: str) -> str:
+def wiki_call(raw: str, *, strip_am: bool = False) -> str:
     s = raw.strip()
     s = re.sub(r"<[^>]+>", "", s)
     s = s.split("|")[-1].strip()
     s = re.sub(r"-HD\d+$", "", s, flags=re.I)
     s = re.sub(r"-(FM|LP)$", "", s, flags=re.I)
+    if strip_am:
+        s = re.sub(r"-AM$", "", s, flags=re.I)
     return stream_key(s)
 
 
@@ -89,6 +104,33 @@ def load_fcc(
         ch = round(freq * 10)
         by_freq[ch].append(row)
     return by_call, by_freq
+
+
+def load_fcc_am(
+    path: Path,
+) -> tuple[dict[str, tuple[str, float, float, float]], dict[int, list[tuple[str, float, float, float]]]]:
+    """Same TSV shape as fcc_fm.csv but frequency is integer kHz (810, not 0.81)."""
+    by_call: dict[str, tuple[str, float, float, float]] = {}
+    by_khz: dict[int, list[tuple[str, float, float, float]]] = defaultdict(list)
+    if not path.exists() or path.stat().st_size == 0:
+        return by_call, by_khz
+    for line in path.read_text(encoding="utf-8").splitlines():
+        p = line.split(",")
+        if len(p) < 4:
+            continue
+        call = p[0].strip()
+        try:
+            freq, lat, lon = float(p[1]), float(p[2]), float(p[3])
+        except ValueError:
+            continue
+        khz = int(round(freq))
+        if not is_us_am_khz(khz):
+            continue
+        row = (call, float(khz), lat, lon)
+        if call and call != "-":
+            by_call.setdefault(am_call_base(call), row)
+        by_khz[khz].append(row)
+    return by_call, by_khz
 
 
 def load_streams(path: Path) -> dict[str, tuple[str, str]]:
@@ -166,6 +208,46 @@ def parse_wiki_network_rows(wikitext: str) -> list[tuple[str, float, str | None]
         elif re.search(r"AFR\s+Hybrid", chunk, re.I):
             kind = "hybrid"
         rows.append((call, freq, kind))
+    return rows
+
+
+def parse_wiki_network_am_rows(wikitext: str) -> list[tuple[str, int, str | None]]:
+    """AM kHz wiki rows only. Never returned to the FM add_network path."""
+    rows: list[tuple[str, int, str | None]] = []
+    for chunk in re.split(r"\n\|-", wikitext):
+        if re.search(r"-HD\d", chunk, re.I):
+            continue
+        if TRANSLATOR_RE.search(chunk):
+            continue
+        khz = None
+        for m in re.finditer(r"\b([5-9]\d{2}|1[0-9]{3})\b", chunk):
+            k = int(m.group(1))
+            if is_us_am_khz(k):
+                khz = k
+                break
+        if khz is None:
+            continue
+        if FM_FREQ_RE.search(chunk) and not re.search(r"\bAM\b", chunk, re.I):
+            continue
+        raw = None
+        m = RH_CALL_RE.search(chunk)
+        if m:
+            raw = m.group(1)
+        else:
+            m = LINK_CALL_RE.search(chunk)
+            if m:
+                raw = m.group(1)
+        if not raw:
+            continue
+        call = wiki_call(raw, strip_am=True)
+        if not CALL_RE.match(call) or TRANSLATOR_RE.match(call):
+            continue
+        kind = None
+        if re.search(r"AFR\s+Talk", chunk, re.I):
+            kind = "talk"
+        elif re.search(r"AFR\s+Hybrid", chunk, re.I):
+            kind = "hybrid"
+        rows.append((call, khz, kind))
     return rows
 
 
@@ -290,6 +372,53 @@ def sister_candidates(
         for k, (url, name, parent) in added.items()
         if sister_wiki_ok(k, parent, name)
     }
+
+
+def am_sister_candidates(
+    covered: dict[str, tuple[str, str]],
+    fcc_am_by_call: dict[str, tuple[str, float, float, float]],
+    fcc_am_by_khz: dict[int, list[tuple[str, float, float, float]]],
+    fcc_fm_by_call: dict[str, tuple[str, float, float, float]],
+    already: dict[str, tuple[str, str]],
+) -> dict[str, tuple[str, str]]:
+    """Copy a catalog stream onto AM kHz named in the title. File keys are CALL-AM only."""
+    added: dict[str, tuple[str, str]] = {}
+    if not fcc_am_by_call:
+        return added
+    already_sk = set(already)
+    for key, (url, name) in covered.items():
+        khzs = am_khz_in_title(name)
+        if not khzs:
+            continue
+        parent = fcc_fm_by_call.get(key) or fcc_am_by_call.get(am_call_base(key))
+        if parent is None:
+            continue
+        _p_call, _p_freq, p_lat, p_lon = parent
+        for khz in khzs:
+            nearby: list[tuple[float, str]] = []
+            for call, freq, lat, lon in fcc_am_by_khz.get(khz, []):
+                _ = freq
+                base = am_call_base(call)
+                d = haversine_km(p_lat, p_lon, lat, lon)
+                if d > 160:
+                    continue
+                file_key = am_catalog_key(base)
+                sk = stream_key(file_key)
+                if sk in already_sk or file_key in added or sk in {stream_key(k) for k in added}:
+                    continue
+                if not CALL_RE.match(base):
+                    continue
+                nearby.append((d, base))
+            if not nearby:
+                continue
+            nearby.sort()
+            best = nearby[0]
+            if len(nearby) > 1 and nearby[1][0] < max(15.0, best[0] * 1.5):
+                continue
+            file_key = am_catalog_key(best[1])
+            added[file_key] = (url, name)
+            already_sk.add(stream_key(file_key))
+    return added
 
 
 def wiki_extract(title: str) -> str | None:
@@ -419,6 +548,7 @@ def infobox_brand_tokens(raw: str) -> list[str]:
 def dual_infobox_boosters(
     already: dict[str, tuple[str, str]],
     fcc_by_call: dict[str, tuple[str, float, float, float]],
+    fcc_am_by_call: dict[str, tuple[str, float, float, float]] | None = None,
 ) -> dict[str, tuple[str, str]]:
     """Copy a stream onto sibling calls listed on the same Wikipedia dual infobox."""
     titles = wiki_search_titles('insource:"Infobox radio station dual"')
@@ -459,14 +589,52 @@ def dual_infobox_boosters(
             if call in SKIP_STREAM_COPY_CALLS:
                 continue
             fm_slots.append(call)
-        donors = [c for c in fm_slots if c in already]
-        if not donors:
-            continue
-        url, name = already[donors[0]]
-        for call in fm_slots:
-            if call in already or call in added:
+        am_slots: list[str] = []
+        fcc_am = fcc_am_by_call or {}
+        for n, call in names.items():
+            freq = freqs.get(n)
+            if freq is None:
                 continue
-            added[call] = (url, name)
+            khz = int(round(freq))
+            if not is_us_am_khz(khz):
+                continue
+            base = am_call_base(call)
+            fcc = fcc_am.get(base)
+            if fcc is None or abs(fcc[1] - khz) > 1:
+                continue
+            if not CALL_RE.match(base) or TRANSLATOR_RE.match(base):
+                continue
+            if base in SKIP_STREAM_COPY_CALLS:
+                continue
+            am_slots.append(base)
+        donors = [c for c in fm_slots if c in already]
+        if donors:
+            url, name = already[donors[0]]
+            for call in fm_slots:
+                if call in already or call in added:
+                    continue
+                added[call] = (url, name)
+            for call in am_slots:
+                ak = am_catalog_key(call)
+                if stream_key(ak) in already or ak in added:
+                    continue
+                added[ak] = (url, name)
+        elif am_slots:
+            am_donors = [
+                c
+                for c in am_slots
+                if stream_key(am_catalog_key(c)) in already or stream_key(c) in already
+            ]
+            if not am_donors:
+                continue
+            d = am_donors[0]
+            url, name = already.get(stream_key(am_catalog_key(d))) or already[stream_key(d)]
+            for call in am_slots:
+                ak = am_catalog_key(call)
+                if stream_key(ak) in already or ak in added:
+                    continue
+                added[ak] = (url, name)
+            # AM donor must not copy onto remaining FM slots (Family Radio 610 / KFRC).
     return added
 
 
@@ -490,6 +658,8 @@ def last_letter_redirect_boosters(
             g_row = fcc_by_call[g]
             best: tuple[float, str] | None = None
             for p in cov:
+                if already_am_key_suffix(p):
+                    continue
                 p_row = fcc_by_call[p]
                 d = haversine_km(g_row[2], g_row[3], p_row[2], p_row[3])
                 if d > 40:
@@ -627,14 +797,68 @@ def main() -> None:
     extra_skip_cov += c
     extra_skip_fcc += n
 
+    fcc_am_by_call, fcc_am_by_khz = load_fcc_am(ASSETS / "fcc_am.csv")
+    family_am_n = afr_am_n = relevant_am_n = bott_am_n = 0
+    if fcc_am_by_call:
+        def add_am_network(rows, url_for):
+            added = skipped_cov = skipped_fcc = 0
+            for call, khz, kind in rows:
+                fcc = fcc_am_by_call.get(am_call_base(call))
+                if fcc is None:
+                    skipped_fcc += 1
+                    continue
+                if abs(fcc[1] - khz) > 1:
+                    continue
+                file_key = am_catalog_key(call)
+                sk = stream_key(file_key)
+                if sk in covered or sk in {stream_key(k) for k in out} or file_key in out:
+                    skipped_cov += 1
+                    continue
+                url, name = url_for(call, fcc, kind)
+                out[file_key] = (url, name)
+                added += 1
+            return added, skipped_cov, skipped_fcc
+
+        n, c, skipped = add_am_network(
+            parse_wiki_network_am_rows(fetch_wikitext("Family_Radio")),
+            family_url,
+        )
+        family_am_n = n
+        extra_skip_cov += c
+        extra_skip_fcc += skipped
+        n, c, skipped = add_am_network(
+            [row for row in parse_wiki_network_am_rows(fetch_wikitext("American_Family_Radio")) if row[2]],
+            afr_url,
+        )
+        afr_am_n = n
+        extra_skip_cov += c
+        extra_skip_fcc += skipped
+        n, c, skipped = add_am_network(
+            parse_wiki_network_am_rows(relevant_owned),
+            lambda call, fcc, kind: (RELEVANT_URL, "Relevant Radio"),
+        )
+        relevant_am_n = n
+        extra_skip_cov += c
+        extra_skip_fcc += skipped
+        n, c, skipped = add_am_network(
+            parse_wiki_network_am_rows(fetch_wikitext("Bott_Radio_Network")),
+            lambda call, fcc, kind: (BOTT_URL, "Bott Radio Network"),
+        )
+        bott_am_n = n
+        extra_skip_cov += c
+        extra_skip_fcc += skipped
+
     already = dict(covered)
-    already.update(out)
+    already.update({stream_key(k): v for k, v in out.items()})
     sisters = sister_candidates(covered, fcc_by_call, fcc_by_freq, already)
     out.update(sisters)
     already.update(sisters)
-    boosters = dual_infobox_boosters(already, fcc_by_call)
+    am_sisters = am_sister_candidates(covered, fcc_am_by_call, fcc_am_by_khz, fcc_by_call, already)
+    out.update(am_sisters)
+    already.update({stream_key(k): v for k, v in am_sisters.items()})
+    boosters = dual_infobox_boosters(already, fcc_by_call, fcc_am_by_call)
     out.update(boosters)
-    already.update(boosters)
+    already.update({stream_key(k): v for k, v in boosters.items()})
     redirects = last_letter_redirect_boosters(already, fcc_by_call)
     out.update(redirects)
 
@@ -648,6 +872,11 @@ def main() -> None:
     print(f"  relevant new: {relevant_n}")
     print(f"  bott new: {bott_n}")
     print(f"  sisters new: {len(sisters)}")
+    print(f"  am sisters new: {len(am_sisters)}")
+    print(f"  family radio AM new: {family_am_n}")
+    print(f"  afr AM new: {afr_am_n}")
+    print(f"  relevant AM new: {relevant_am_n}")
+    print(f"  bott AM new: {bott_am_n}")
     print(f"  dual-infobox boosters new: {len(boosters)}")
     print(f"  last-letter wiki-redirect boosters new: {len(redirects)}")
     print(f"  skipped already covered: {skipped_covered + extra_skip_cov}")
@@ -659,6 +888,8 @@ def main() -> None:
         "KVVZ": "Latino Mix sister 100.7",
         "KEBR": "Family Radio Sacramento 88.1 (96km — not on SF 90km dial)",
         "KFRC": "must NOT be Family Radio (KCBS news)",
+        "KFRC-AM": "must NOT be Family Radio on an AM-suffixed KFRC key",
+        "KEAR-AM": "Family Radio SF AM 610 (only if fcc_am.csv is present)",
         "KCIV": "Bott 99.9 Mariposa",
         "KPJP": "Relevant 89.3 Greenville CA",
         "KFRB": "Family Radio Bakersfield 91.3",
