@@ -133,7 +133,9 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
 
 1. **Dial — FCC** FM facility database (public domain). Bundled `tool/src/main/assets/fcc_fm.csv`
    (~14.4k licensed US FM + LPFM: `call,freq,lat,lon`). Runtime keeps stations within ~90 km, one per
-   channel (nearest wins) → the real frequencies + call signs.
+   channel (nearest wins) → the real frequencies + call signs. Bundled `fcc_am.csv` is the same
+   shape for licensed US AM (`call,kHz,lat,lon`; 540–1700 / 10 kHz), nearest licensee per channel
+   within 90 km. Hours-of-operation rows are collapsed; CA/MX notifications are not bundled.
 2. **Commercial streams — `iheart_streams.txt`** (`CALL\turl\tname`, ~3k entries). Resolved offline
    from broadcaster catalogs; covers the big brands (Wild 94.9, KMEL, KOIT, Live 105, KBLX, 99.7 NOW,
    KFOX…) as their own public HTTPS simulcast URLs (revma/StreamTheWorld/Amperwave). Preferred stream
@@ -178,6 +180,10 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 
 - `fcc_fm.csv`: FCC FM Query text export (`https://transition.fcc.gov/fcc-bin/fmq?...&list=4`), keep
   `service ∈ {FM,FL}` + `status == LIC`, DMS→decimal, dedupe by facility id, strip `-FM/-LP` suffix.
+- `fcc_am.csv`: FCC AM Query text export (`https://transition.fcc.gov/fcc-bin/amq?...&list=4`), keep
+  `service == AM` + `status == LIC` + `country == US`, DMS→decimal, one row per facility id (ignore
+  hours-of-operation; prefer unlimited then daytime). Strip `-AM` suffix. Regen:
+  `python3 scripts/generate_fcc_am.py`. Coverage audit: `scripts/us_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
   auth), keep `brand.band == "FM"`, take `brand.call` + `brand.name` + a `streamsV2[].urls[].href`
   (prefer a direct mp3/aac over a `.pls`, resolving the playlist to its inner URL), dedupe by call sign.
