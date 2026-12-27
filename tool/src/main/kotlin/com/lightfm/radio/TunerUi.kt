@@ -216,8 +216,8 @@ private val RailThickness = 1.5.dp
 private val TickThickness = 1.dp
 /** Longest tick (playable). The needle is a hairline of this length on each side of the rail. */
 private const val MaxTickDepthGu = 1.8f
-/** Previous FM needle: 4.dp on the live scale's ticks only, not a bar through both sides. */
-private val NeedleThickness = 4.dp
+/** Same 1.dp weight as ticks — a hairline on the live scale, not a fat bar. */
+private val NeedleThickness = TickThickness
 
 // Horizontal: AM labels + ticks above the rail, FM ticks + labels below. Inactive side is a parked
 // ghost; the live LazyRow is the only thing that flings. Needle is a center hairline.
