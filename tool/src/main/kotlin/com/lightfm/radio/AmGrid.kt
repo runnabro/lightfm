@@ -21,6 +21,21 @@ data class AmGrid(
 
     fun channelLabel(channel: Int): String = channelFrequency(channel).toString()
 
+    val maxFreqKhz: Int get() = minFreqKhz + (channelCount - 1) * stepKhz
+
+    /** True when [khz] is an exact carrier on this grid. */
+    fun contains(khz: Int): Boolean {
+        if (khz < minFreqKhz || khz > maxFreqKhz) return false
+        return (khz - minFreqKhz) % stepKhz == 0
+    }
+
+    /** FM-shaped view of this MW grid so the two-sided dial can reuse DialGrid layout. */
+    fun toDialGrid(): DialGrid = DialGrid(
+        channelCount = channelCount,
+        minFreq = minFreqKhz.toDouble(),
+        step = stepKhz.toDouble(),
+    )
+
     /** Nearest dial index for a real kHz frequency, or null if outside the band. */
     fun channelForFrequency(freqKhz: Int): Int? {
         val c = Math.round((freqKhz - minFreqKhz).toDouble() / stepKhz).toInt()

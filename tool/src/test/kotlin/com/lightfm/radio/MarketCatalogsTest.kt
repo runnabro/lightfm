@@ -59,9 +59,50 @@ class MarketCatalogsTest {
     fun missingGenericAssetsYieldEmptyOverlay() {
         val ov = MarketCatalogs.load("NL") { null }
         assertFalse(ov.hasLicenseTable)
+        assertFalse(ov.hasAmLicenseTable)
         assertTrue(ov.streamOverrides.isEmpty())
         assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.fccStations.isEmpty())
+        assertTrue(ov.fccAmStations.isEmpty())
+        assertTrue(ov.amLicenseStations.isEmpty())
+    }
+
+    @Test
+    fun genericOverlayLoadsAmTsvBesideFm() {
+        val assets = mapOf(
+            "de_fm.txt" to "Deutschlandfunk\t100.5\t52.52\t13.41\n".toByteArray(),
+            "de_am.txt" to "WDR 720\t720\t50.94\t6.96\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("DE") { assets[it] }
+        assertTrue(ov.hasLicenseTable)
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(1, ov.amLicenseStations.size)
+        assertEquals("WDR 720", ov.amLicenseStations[0].name)
+        assertEquals(720.0, ov.amLicenseStations[0].frequency)
+    }
+
+    @Test
+    fun usLoadsFccAmCsvWhenPresent() {
+        val assets = mapOf(
+            "fcc_am.csv" to "KSFO,810,37.77,-122.42\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("US") { assets[it] }
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(1, ov.fccAmStations.size)
+        assertEquals("KSFO", ov.fccAmStations[0].callSign)
+        assertEquals(810.0, ov.fccAmStations[0].frequency)
+    }
+
+    @Test
+    fun gbPrefersOfcomAmThenGenericGbAm() {
+        val ofcom = mapOf("ofcom_am.txt" to "LBC\t1152\t51.51\t-0.13\n".toByteArray())
+        val ofcomOv = MarketCatalogs.load("GB") { ofcom[it] }
+        assertEquals(listOf("LBC"), ofcomOv.amLicenseStations.map { it.name })
+        assertEquals(1152.0, ofcomOv.amLicenseStations[0].frequency)
+
+        val generic = mapOf("gb_am.txt" to "Talksport\t1089\t51.51\t-0.13\n".toByteArray())
+        val genericOv = MarketCatalogs.load("GB") { generic[it] }
+        assertEquals(listOf("Talksport"), genericOv.amLicenseStations.map { it.name })
     }
 
     @Test

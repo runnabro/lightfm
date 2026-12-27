@@ -28,11 +28,25 @@ private data class StationDto(
     @SerialName("geo_lat") val geoLat: Double? = null,
     @SerialName("geo_long") val geoLon: Double? = null,
 ) {
-    fun toStationOrNull(): Station? {
+    fun toStationOrNull(am: Boolean = false, countryCode: String? = null): Station? {
         val url = normalizeStreamUrl(urlResolved) ?: return null
         val title = name.trim()
         if (stationuuid.isBlank() || title.isBlank()) return null
-        return Station(stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon, parseFrequency(title))
+        val blob = "$title ${tags.orEmpty()}"
+        if (am) {
+            val khz = parseAmKhz(blob, countryCode) ?: return Station(
+                stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
+            )
+            return Station(
+                stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
+                frequency = khz.toDouble(),
+                frequencyKhz = khz,
+            )
+        }
+        return Station(
+            stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
+            parseFrequency(title),
+        )
     }
 }
 
@@ -43,8 +57,8 @@ private val FREQ_RE = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.(\d)(?!\d)""")
 /** 3–4 digit integer not part of a decimal ("810 KSFO", not the 94 in "94.9"). */
 private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 
-/** "AM", "kHz", "NewsRadio"; not the AM inside FAMILY / WHAM. */
-private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|NEWSRADIO)(?![A-Z])""")
+/** "AM", "kHz", "MW", "NewsRadio"; not the AM inside FAMILY / WHAM. */
+private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
 
 /** North-American K/W call signs, optional -AM/-FM ("KSFO", "KFI", "WABC-AM"). */
 private val AM_CALL_SIGN = Regex("""(?<![A-Z])[KW][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
@@ -66,10 +80,11 @@ internal fun shouldAbsorbCountryPool(
     streamableCount: Int,
     dialCap: Int,
     stepMhz: Double,
+    thinGrid: Boolean = stepMhz <= 0.1,
 ): Boolean {
     if (state.isNullOrBlank()) return false
     if (extraQueries) return true
-    return streamableCount < dialCap && stepMhz <= 0.1
+    return streamableCount < dialCap && thinGrid
 }
 
 internal fun parseFrequency(name: String): Double? {
@@ -79,32 +94,11 @@ internal fun parseFrequency(name: String): Double? {
 }
 
 /**
- * AM channel step/range for [parseAmKhz]. Local until a dedicated AmGrid type lands; same
- * 10 kHz Americas vs 9 kHz default split. Integer kHz, never 0.61 MHz.
- */
-internal data class AmKhzGrid(
-    val minKhz: Int,
-    val stepKhz: Int,
-    val maxKhz: Int,
-) {
-    fun contains(khz: Int): Boolean =
-        khz in minKhz..maxKhz && (khz - minKhz) % stepKhz == 0
-
-    companion object {
-        /** ITU Region 1/3: 531–1602 kHz, 9 kHz steps (AU/JP/GB/IE and the default). */
-        val REGION1 = AmKhzGrid(minKhz = 531, stepKhz = 9, maxKhz = 1602)
-
-        /** ITU Region 2 (Americas): 540–1700 kHz, 10 kHz steps. */
-        val REGION2 = AmKhzGrid(minKhz = 540, stepKhz = 10, maxKhz = 1700)
-    }
-}
-
-/**
  * Integer kHz from an AM title ("810 KSFO", "KFI AM 640", "909 kHz").
  * FM decimals ("94.9"), compact FM ("949"), years, and street numbers without AM / kHz /
- * call-sign context are not AM. Does not write into [Station.frequency] (that field is MHz).
+ * call-sign context are not AM. Does not write AM as 0.61 into [Station.frequency].
  */
-internal fun parseAmKhz(name: String, amGrid: AmKhzGrid): Int? {
+internal fun parseAmKhz(name: String, amGrid: AmGrid): Int? {
     val n = name.uppercase()
     val hasAmContext = AM_CONTEXT.containsMatchIn(n)
     val callRanges = AM_CALL_SIGN.findAll(n).map { it.range }.toList()
@@ -119,6 +113,9 @@ internal fun parseAmKhz(name: String, amGrid: AmKhzGrid): Int? {
     return null
 }
 
+internal fun parseAmKhz(name: String, countryCode: String?): Int? =
+    parseAmKhz(name, AmGrid.forCountry(countryCode))
+
 /** True when only whitespace/punctuation sits between two spans ("810 KSFO", "KSFO-AM 810"). */
 private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): Boolean {
     val (from, to) = if (a.last < b.first) {
@@ -130,6 +127,24 @@ private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): 
     }
     if (from >= to) return true
     return text.substring(from, to).none { it.isLetterOrDigit() }
+}
+
+/** Dial cap for the Radio Browser pool: 200 kHz FM, 0.1 MHz FM, or AM MW. */
+internal fun radioBrowserDialCap(countryCode: String?, am: Boolean = false): Int {
+    if (am) return RadioBrowserClient.AM_DIAL_CAP
+    return if (DialGrid.forCountry(countryCode).step <= 0.1) {
+        RadioBrowserClient.FINE_DIAL_CAP
+    } else {
+        RadioBrowserClient.DIAL_CAP
+    }
+}
+
+internal fun extraQueriesFor(countryCode: String?): List<String> =
+    RadioBrowserClient.extraQueries(countryCode)
+
+internal fun amKhzRange(countryCode: String?): Triple<Int, Int, Int> {
+    val grid = AmGrid.forCountry(countryCode)
+    return Triple(grid.minFreqKhz, grid.maxFreqKhz, grid.stepKhz)
 }
 
 /** Icecast/HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
@@ -196,7 +211,8 @@ class RadioBrowserClient(private val http: HttpClient) {
     /**
      * Local stations for a country/state. Fetches a popularity-ordered pool (including HTTP
      * Icecast that [normalizeStreamUrl] can upgrade), then — when the user's coordinates are
-     * known — reorders nearest-first. Optional extra name queries per ISO2 (BBC, RTÉ, …).
+     * known — reorders nearest-first. Optional extra name queries per ISO2 (BBC, RTÉ, …) still
+     * run for AM. Pass [am] to parse integer kHz and raise the dial cap like 0.1 MHz FM.
      */
     suspend fun stations(
         countryCode: String?,
@@ -204,11 +220,12 @@ class RadioBrowserClient(private val http: HttpClient) {
         userLat: Double? = null,
         userLon: Double? = null,
         limit: Int = POOL_LIMIT,
+        am: Boolean = false,
     ): List<Station> {
         val cc = countryCode?.uppercase()
         val extra = EXTRA_QUERIES[cc].orEmpty()
         val poolLimit = if (extra.isNotEmpty()) NAME_QUERY_POOL_LIMIT else limit
-        val dialCap = if (DialGrid.forCountry(cc).step <= 0.1) FINE_DIAL_CAP else DIAL_CAP
+        val dialCap = radioBrowserDialCap(cc, am)
 
         val merged = LinkedHashMap<String, StationDto>()
         fun absorb(batch: List<StationDto>) {
@@ -234,9 +251,10 @@ class RadioBrowserClient(private val http: HttpClient) {
         if (shouldAbsorbCountryPool(
                 state,
                 extraQueries = extra.isNotEmpty(),
-                streamableCount = merged.values.count { it.toStationOrNull() != null },
+                streamableCount = merged.values.count { it.toStationOrNull(am, cc) != null },
                 dialCap = dialCap,
                 stepMhz = DialGrid.forCountry(cc).step,
+                thinGrid = am || DialGrid.forCountry(cc).step <= 0.1,
             )
         ) {
             absorbPool(null)
@@ -244,7 +262,7 @@ class RadioBrowserClient(private val http: HttpClient) {
         for (query in extra) {
             safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
         }
-        val pool = merged.values.mapNotNull { it.toStationOrNull() }
+        val pool = merged.values.mapNotNull { it.toStationOrNull(am, cc) }
         return localFirst(pool, userLat, userLon).take(dialCap)
     }
 
@@ -304,10 +322,15 @@ class RadioBrowserClient(private val http: HttpClient) {
     companion object {
         private const val FALLBACK_MIRROR = "https://de1.api.radio-browser.info"
         private const val POOL_LIMIT = 400   // fetch a wide pool, then reorder locally
-        private const val DIAL_CAP = 120     // stations shown on a 200 kHz dial
+        internal const val DIAL_CAP = 120     // stations shown on a 200 kHz dial
         private const val NAME_QUERY_POOL_LIMIT = 500
-        private const val FINE_DIAL_CAP = 220 // 0.1 MHz dials have ~2× the slots
+        internal const val FINE_DIAL_CAP = 220 // 0.1 MHz dials have ~2× the slots
+        /** MW ~120 slots; same headroom as 0.1 MHz FM because the popularity pool is mixed FM/AM. */
+        internal const val AM_DIAL_CAP = 220
         private const val EARTH_RADIUS_KM = 6371.0
+
+        internal fun extraQueries(countryCode: String?): List<String> =
+            EXTRA_QUERIES[countryCode?.uppercase()].orEmpty()
 
         private val BBC_NATIONAL_QUERIES = listOf(
             "BBC Radio 1",
@@ -333,7 +356,7 @@ class RadioBrowserClient(private val http: HttpClient) {
             "SPIN South West",
         )
 
-        /** Extra Radio Browser name lookups; the next country is a list, not a new fetch path. */
+        /** Extra Radio Browser name lookups (BBC, RTÉ); the same list still runs for AM fetches. */
         private val EXTRA_QUERIES = mapOf(
             "GB" to BBC_NATIONAL_QUERIES,
             "IE" to IE_NATIONAL_QUERIES,
