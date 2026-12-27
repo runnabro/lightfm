@@ -8,13 +8,15 @@ package com.lightfm.radio
 internal data class MarketOverlay(
     val bbcStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val countryCode: String,
+    val fccAmStations: List<FccStation> = emptyList(),
     val fccStations: List<FccStation> = emptyList(),
     val licenseStations: List<OfcomStation> = emptyList(),
     val rteStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val streamOverrides: Map<String, StreamOverride> = emptyMap(),
     val usStreamCatalog: UsStreamCatalog? = null,
 ) {
-    val hasLicenseTable: Boolean get() = fccStations.isNotEmpty() || licenseStations.isNotEmpty()
+    val hasLicenseTable: Boolean
+        get() = fccAmStations.isNotEmpty() || fccStations.isNotEmpty() || licenseStations.isNotEmpty()
 }
 
 internal object MarketCatalogs {
@@ -39,6 +41,7 @@ internal object MarketCatalogs {
 
     private fun loadUs(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
         countryCode = "US",
+        fccAmStations = FccStations.parse(readAsset("fcc_am.csv")),
         fccStations = FccStations.parse(readAsset("fcc_fm.csv")),
         usStreamCatalog = UsStreamCatalog.from(
             readAsset("radiogarden_streams.txt"),
