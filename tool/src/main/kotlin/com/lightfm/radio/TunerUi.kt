@@ -216,7 +216,7 @@ private val RailThickness = 1.5.dp
 private val TickThickness = 1.dp
 /** Longest tick (playable). The needle is a hairline of this length on each side of the rail. */
 private const val MaxTickDepthGu = 1.8f
-/** Previous FM needle (4.dp). Length is max tick depth so it doesn't paint over the frequency. */
+/** Previous FM needle: 4.dp on the live scale's ticks only, not a bar through both sides. */
 private val NeedleThickness = 4.dp
 
 // Horizontal: AM labels + ticks above the rail, FM ticks + labels below. Inactive side is a parked
@@ -284,12 +284,19 @@ private fun HorizontalDualBand(
                 )
             }
         }
-        Box(
-            Modifier.align(Alignment.Center)
-                .width(NeedleThickness)
-                .height(needleLen * 2 + RailThickness)
-                .background(LightThemeTokens.colors.content),
-        )
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (state.activeBand == RadioBand.AM) {
+                Box(Modifier.width(NeedleThickness).height(needleLen).background(LightThemeTokens.colors.content))
+            } else {
+                Spacer(Modifier.height(needleLen))
+            }
+            Spacer(Modifier.height(RailThickness))
+            if (state.activeBand == RadioBand.FM) {
+                Box(Modifier.width(NeedleThickness).height(needleLen).background(LightThemeTokens.colors.content))
+            } else {
+                Spacer(Modifier.height(needleLen))
+            }
+        }
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
         ScaleBandCaptions(
             amActive = state.activeBand == RadioBand.AM,
@@ -511,12 +518,19 @@ private fun VerticalDualBand(
                 )
             }
         }
-        Box(
-            Modifier.align(Alignment.Center)
-                .height(NeedleThickness)
-                .width(needleLen * 2 + RailThickness)
-                .background(LightThemeTokens.colors.content),
-        )
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+            if (state.activeBand == RadioBand.AM) {
+                Box(Modifier.width(needleLen).height(NeedleThickness).background(LightThemeTokens.colors.content))
+            } else {
+                Spacer(Modifier.width(needleLen))
+            }
+            Spacer(Modifier.width(RailThickness))
+            if (state.activeBand == RadioBand.FM) {
+                Box(Modifier.width(needleLen).height(NeedleThickness).background(LightThemeTokens.colors.content))
+            } else {
+                Spacer(Modifier.width(needleLen))
+            }
+        }
         EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
         ScaleBandCaptions(
             amActive = state.activeBand == RadioBand.AM,
