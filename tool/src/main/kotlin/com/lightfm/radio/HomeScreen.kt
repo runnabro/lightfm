@@ -71,6 +71,8 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             Box(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
                 Column(Modifier.fillMaxSize()) {
                     when (state.mode) {
+                        // Frequency + station name only. AM/FM is a scale caption, not a header chip.
+                        // Title tap still opens location search.
                         is HomeMode.Tuned -> RadioHeader(
                             line1 = tunedFrequencyLabel(
                                 state.dialGrid,

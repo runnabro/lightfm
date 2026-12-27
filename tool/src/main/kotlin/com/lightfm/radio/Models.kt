@@ -55,7 +55,7 @@ fun Station.presetLabel(): String {
     return stripped.take(4).ifBlank { "—" }
 }
 
-fun Station.presetFrequencyLabel(): String? = frequency?.let { "%.1f".format(it) }
+fun Station.presetFrequencyLabel(): String? = frequency?.let { frequencyReadout(it) }
 
 /** A saved memory slot (0..5) holding a whole station so it plays even off the current dial. */
 @Serializable
