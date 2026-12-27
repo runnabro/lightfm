@@ -3,6 +3,9 @@ package com.lightfm.radio
 /**
  * Shared international-dial helpers: overlay pins on Radio Browser rows, then pack leftover
  * streamable stations onto empty channels. Used whether or not a transmitter table is present.
+ *
+ * Do not call [fillEmptySlots] on a US AM licensed dial — empty AM ticks stay empty (static).
+ * Packing leftovers onto real kHz recreates the wrong-station-on-a-real-channel failure.
  */
 internal object DialAssembly {
 

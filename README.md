@@ -137,18 +137,21 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
 2. **Commercial streams — `iheart_streams.txt`** (`CALL\turl\tname`, ~3k entries). Resolved offline
    from broadcaster catalogs; covers the big brands (Wild 94.9, KMEL, KOIT, Live 105, KBLX, 99.7 NOW,
    KFOX…) as their own public HTTPS simulcast URLs (revma/StreamTheWorld/Amperwave). Preferred stream
-   when present; shows the brand name.
-2b. **Public radio — `npr_streams.txt`** (~994 `CALL\turl\tname`), resolved offline from NPR's Station
-   Finder API (`station.api.npr.org/v3`, enumerate orgIds). All HTTPS, exact call-sign+frequency match.
+   when present; shows the brand name. AM-branded rows are keyed `CALL-AM` and match the **AM**
+   grid only (`amBrandingWrongForFm` still blocks AM titles from stealing FM ticks). Dual AM+FM
+   titles keep the unsuffixed key so a named FM frequency can still match.
+2b. **Public radio — `npr_streams.txt`** (`CALL\turl\tname`), resolved offline from NPR's Station
+   Finder API (`station.api.npr.org/v3`, enumerate orgIds). All HTTPS, exact call-sign match. FM
+   stays `CALL`; `brand.band == "AM"` is keyed `CALL-AM` so it cannot collide with an FM call.
 2c. **radio.garden — `radiogarden_streams.txt`** (~1.2k net-new), the **local/community long tail**
    (LPFM, college, ethnic, small-market) our commercial + public-flagship sources miss — e.g. KPOO,
    KALX, KPFA, KDFC. Built offline from radio.garden's place/channel API (`radio.garden/api/ara/…`),
    keeping titles with an FM freq + FCC call sign and resolving each `listen/{id}` 302 to the station's
    **own** direct HTTPS stream (streamguys/berkeley.edu/…). Lowest precedence.
    When several layers list the same call sign (common when AM and FM share letters, or iHeart and
-   Audacy disagree), LightFM scores candidates for the FCC **FM** frequency (band in the title, direct
-   stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual pins
-   still override everything.
+   Audacy disagree), LightFM scores candidates for the FCC **FM MHz or AM kHz** (band in the title,
+   direct stream URLs over playlist masters) instead of letting the last catalog win blindly. Manual
+   pins still override everything when they fit that band.
 2d. **Simulcasts — `simulcast_streams.txt`**. K-Love / Air1 / Family Radio / AFR
    (Talk vs Hybrid) / Relevant Radio (owned-and-operated rows only — affiliates like Mater Dei
    mix other nets) / Bott full-power FM call signs (Wikipedia station lists,
@@ -160,9 +163,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    one shared brand (HTML line breaks count as separate brands) or one shared format token, or a
    last-letter sibling redirects there. Stations with their own programming (`KPFB` 89.3
    Berkeley City Council) stay on a manual pin, not a parent copy.
-   Only calls missing from the other US catalogs are written. AM-only and translator rows are
-   skipped (Family Radio's SF flagship is AM 610; 106.9 `KFRC` is KCBS news and must not get the
-   Family Radio mount). Regen: `python3 scripts/generate_us_simulcast.py`.
+   Only calls missing from the other US catalogs are written. Translator and HD rows are skipped.
+   AM sisters and wiki AM network rows copy only onto AM kHz as `CALL-AM` when `fcc_am.csv` is
+   present — never onto FM (Family Radio's SF flagship is AM 610; 106.9 `KFRC` is KCBS news and
+   must not get the Family Radio mount). Regen: `python3 scripts/generate_us_simulcast.py`.
 2e. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
@@ -179,17 +183,20 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 - `fcc_fm.csv`: FCC FM Query text export (`https://transition.fcc.gov/fcc-bin/fmq?...&list=4`), keep
   `service ∈ {FM,FL}` + `status == LIC`, DMS→decimal, dedupe by facility id, strip `-FM/-LP` suffix.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
-  auth), keep `brand.band == "FM"`, take `brand.call` + `brand.name` + a `streamsV2[].urls[].href`
-  (prefer a direct mp3/aac over a `.pls`, resolving the playlist to its inner URL), dedupe by call sign.
+  auth), keep `brand.band == "FM"` as `CALL` and `brand.band == "AM"` as `CALL-AM`, take `brand.call`
+  + `brand.name` + a `streamsV2[].urls[].href` (prefer a direct mp3/aac over a `.pls`), dedupe by
+  stream key. Regen: `python3 scripts/regenerate_npr_streams.py` (or `--am-only` to add AM rows
+  without rewriting FM).
 - `simulcast_streams.txt`: Wikipedia `List of K-Love stations`, `List of Air1 stations`,
   `Family Radio`, `American Family Radio`, `Relevant Radio`, and `Bott Radio Network` (skip
   translators, HD, and AM). Keep calls whose FCC frequency matches. EMF uses
   `maestro.emfcdn.com`; Family Radio east/west `ais-sa3` AAC; AFR Talk vs Hybrid MP3;
   Relevant StreamTheWorld; Bott Live365. Then copy dual-frequency brand titles from the other
   US catalogs onto the uncovered sister call within ~160 km when the parent frequency is in
-  the title and Wikipedia agrees it is that brand. Then copy Wikipedia dual-infobox siblings
+  the title and Wikipedia agrees it is that brand. AM kHz named in a title copy only onto
+  `fcc_am.csv` as `CALL-AM`, never onto FM. Then copy Wikipedia dual-infobox siblings
   that share one branding (and last-letter pages that redirect to a covered parent within
-  ~40 km). Does not overwrite existing rows.
+  ~40 km). An AM donor is not copied onto remaining FM slots. Does not overwrite existing rows.
 - `radiogarden_streams.txt`: fetch `radio.garden/api/ara/content/places` (filter country=US, ~2.1k
   places), then `…/page/{id}/channels` for each; keep `page.title`s with an FM freq + an FCC call sign
   not already covered; resolve each `…/listen/{cid}/channel.mp3` (follow the 302) to the direct HTTPS

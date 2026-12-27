@@ -1,4 +1,5 @@
 KACU	https://playerservices.streamtheworld.com/api/livestream-redirect/KACUFM.mp3	KACU
+KAGI-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KAHU	https://khpr-ice.streamguys1.com/kipo2	HPR-2 Classical
 KAIW	https://wyoming-public-ice.streamguys1.com/WPR128MP3	Wyoming Public Radio News
 KAJX	https://playerservices.streamtheworld.com/api/livestream-redirect/KAJXFM.MP3	Aspen Public Radio
@@ -23,6 +24,7 @@ KAWP	https://29325.live.streamtheworld.com:443/KAWCFM_SC	KAWC News
 KAXE	https://playerservices.streamtheworld.com/api/livestream-redirect/KAXEFMAAC.aac	KAXE
 KAZU	https://kazu.streamguys1.com/kazu.mp3	KAZU
 KBAQ	https://kjzz.streamguys1.com/kbaq_mp3_128	KBACH Classical 89.5 FM
+KBBI-AM	https://kbbi.streamguys1.com/xstream	KBBI
 KBHE	https://14623.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KBIA	https://das-sa43.cdnstream1.com/6062_128k.mp3	KBIA 91.3 FM
 KBMC	https://ypr.streamguys1.com/live	Yellowstone Public Radio
@@ -56,12 +58,14 @@ KCCM	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KCCS	https://streams.krcc.org/krcc_mp3	KRCC
 KCCU	https://branding.npr.org/logo/stream-logo/logo-st314.png	KCCU NPR News - Classical and Jazz Music
 KCEU	https://uprxstreamer.usu.edu:8020	Utah Public Radio
+KCFC-AM	https://stream1.cprnetwork.org/cpr1_lo	CPR News
 KCFP	https://stream1.cprnetwork.org/cpr2_lo	CPR Classical
 KCFR	https://stream1.cprnetwork.org/cpr1_lo	CPR News
 KCHO	https://23023.live.streamtheworld.com:443/KCHOFM_64_SC	North State Public Radio
 KCJX	https://playerservices.streamtheworld.com/api/livestream-redirect/KAJXFM.MP3	Aspen Public Radio
 KCLM	https://kclustream.callutheran.edu/kclump3	KCLU
 KCLU	https://kclustream.callutheran.edu/kclump3	KCLU
+KCLU-AM	https://kclustream.callutheran.edu/kclump3	KCLU
 KCMF	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KCMP	https://current.stream.publicradio.org/current.mp3?srcid=npr	The Current
 KCND	https://branding.npr.org/logo/stream-logo/logo-st320.png	Prairie Public FM1: News/Classical
@@ -75,10 +79,12 @@ KCRY	https://streams.kcrw.com/kcrw_mp3?aw_0_1st.playerid=NPR	KCRW
 KCSD	https://14623.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KCSE	https://playerservices.streamtheworld.com/api/livestream-redirect/KANZFM_HPPR.mp3	High Plains Public Radio
 KCSM	https://ice7.securenetsystems.net/KCSM2	KCSM
+KCTI-AM	https://playerservices.streamtheworld.com/api/livestream-redirect/KVHLFM.mp3	Texas Public Radio
 KCUR	https://kcur.streamguys1.com/kcur-website-mp3	KCUR
 KDAQ	https://playerservices.streamtheworld.com/api/livestream-redirect/KDAQFM.mp3	Red River Radio
 KDKY	https://marfapr-ice.streamguys1.com/krts-npr.mp3	Marfa Public Radio
 KDLG	https://peace.streamguys1.com:6095/kdlg	KDLG 670AM
+KDLG-AM	https://peace.streamguys1.com:6095/kdlg	KDLG 670AM
 KDMC	https://krculive.semo.edu:8443/128k	KRCU Public Radio
 KDNG	https://ksut.streamguys1.com/kute	KSUT Public Radio
 KDNK	https://kdnk.streamguys1.com/live	KDNK
@@ -152,6 +158,7 @@ KJAI	https://laist.streamguys1.com/kpcc-mp3?aw_0_1st.playerId=npr	LAist 89.3
 KJEM	https://nwpb.streamguys1.com/nwprkjem-mp3-128-icy	KJEM Jazz, Northwest Public Broadcasting (NWPB)
 KJHF	https://khpr-ice.streamguys1.com/khpr2	HPR-1 News/Talk
 KJJP	https://playerservices.streamtheworld.com/api/livestream-redirect/KANZFM_HPPR.mp3	High Plains Public Radio
+KJPR-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KJSD	https://14623.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KJZZ	https://kjzz.streamguys1.com/kjzz_mp3_128	KJZZ News
 KKSO	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Studio One
@@ -181,6 +188,7 @@ KLSE	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KLWS	https://nwpb.streamguys1.com/nwprnews-mp3-128-icy	NWPB News (Northwest Public Broadcasting)
 KMCU	https://branding.npr.org/logo/stream-logo/logo-st314.png	KCCU NPR News - Classical and Jazz Music
 KMHD	https://ais-sa3.cdnstream1.com/2442_128.aac	KMHD
+KMJC-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KMNE	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVFM.mp3	Nebraska Public Media
 KMPB	https://ais-sa1.streamon.fm/7890_96k.mp3	KUNC
 KMPQ	https://tektite.streamguys1.com:5025/klcc.mp3	KLCC - NPR for Oregonians
@@ -234,6 +242,7 @@ KNWY	https://nwpb.streamguys1.com/nwprclassical-mp3-128-icy	NWPB News/Classical,
 KNYR	https://stream.zeno.fm/e0czcdic3wiuv	Jefferson Public Radio
 KOAB	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
 KOAC	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
+KOAC-AM	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
 KOAP	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
 KOBK	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
 KOBN	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
@@ -247,6 +256,7 @@ KOMQ	https://playerservices.streamtheworld.com/api/livestream-redirect/KPBX_FM.m
 KOOO	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVHD2.mp3	Nebraska Public Media Omaha
 KOOZ	https://stream.zeno.fm/e0czcdic3wiuv	Jefferson Public Radio
 KOPB	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
+KOPB-AM	https://ais-sa3.cdnstream1.com/radio_player.mp3?aw_0_1st.playerid=OPB_NPROne	OPB
 KOSN	https://playerservices.streamtheworld.com/api/livestream-redirect/KOSUFM_NEWS.mp3	KOSU
 KOSR	https://playerservices.streamtheworld.com/api/livestream-redirect/KOSUFM_NEWS.mp3	KOSU
 KOSU	https://playerservices.streamtheworld.com/api/livestream-redirect/KOSUFM_NEWS.mp3	KOSU
@@ -266,6 +276,7 @@ KPHB	https://14103.live.streamtheworld.com:443/KUFMFM_SC	Montana Public Radio
 KPJH	https://14103.live.streamtheworld.com:443/KUFMFM_SC	Montana Public Radio
 KPLI	https://knkx-live-a.edge.audiocdn.com/6284_128k?aw_0_1st.playerid=stationconnect	KNKX Public Radio
 KPLK	https://knkx-live-a.edge.audiocdn.com/6284_128k?aw_0_1st.playerid=stationconnect	KNKX Public Radio
+KPMO-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KPNE	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVFM.mp3	Nebraska Public Media
 KPPD	https://branding.npr.org/logo/stream-logo/logo-st320.png	Prairie Public FM1: News/Classical
 KPPR	https://branding.npr.org/logo/stream-logo/logo-st320.png	Prairie Public FM2: Roots, Rock, and Jazz
@@ -302,6 +313,7 @@ KRFA	https://nwpb.streamguys1.com/nwprclassical-mp3-128-icy	NWPB News/Classical,
 KRFI	https://nis.stream.publicradio.org/nis.mp3?srcid=npr	MPR News
 KRNC	https://ais-sa1.streamon.fm/7890_96k.mp3	KUNC
 KRNE	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVFM.mp3	Nebraska Public Media
+KRNI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
 KRNN	https://14613.live.streamtheworld.com:443/KRNNFM_SC	KRNN
 KROU	https://playerservices.streamtheworld.com/api/livestream-redirect/KGOUFMAAC.aac	KGOU
 KRPS	https://a13.asurahosting.com/listen/krps-fm/radio.mp3	89.9 FM KRPS
@@ -312,6 +324,7 @@ KRSU	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KRSW	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KRTP	https://marfapr-ice.streamguys1.com/krts-npr.mp3	Marfa Public Radio
 KRTS	https://marfapr-ice.streamguys1.com/krts-npr.mp3	Marfa Public Radio
+KRVM-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KRVS	https://playerservices.streamtheworld.com/api/livestream-redirect/KRVS_HD3AAC.aac	KRVS
 KRWG	https://playerservices.streamtheworld.com/api/livestream-redirect/KRWGFM.mp3	KRWG Public Media
 KRXG	https://playerservices.streamtheworld.com/api/livestream-redirect/KRWGFM.mp3	KRWG Public Media
@@ -320,6 +333,7 @@ KSBA	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KSEF	https://krculive.semo.edu:8443/128k	KRCU Public Radio
 KSFC	https://playerservices.streamtheworld.com/api/livestream-redirect/KSFC_FM.mp3	SPR Classical from Spokane Public Radio
 KSJD	https://war.streamguys1.com:8435/	KSJD
+KSJK-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KSJN	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KSJR	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 KSKA	https://alaskapublic-live.streamguys1.com/mp3-NPR	Alaska Public Media
@@ -340,6 +354,7 @@ KSWS	https://nwpb.streamguys1.com/nwprnews-mp3-128-icy	NWPB News (Northwest Publ
 KSYC	https://stream.zeno.fm/zhzveyzk97kvv	Jefferson Public Radio
 KSYV	https://kclustream.callutheran.edu/kclump3	KCLU
 KTBG	https://live.amperwave.net/direct/publictv19-ktbgfmmp3-imc1	90.9 The Bridge
+KTBR-AM	https://stream.zeno.fm/zuackvt58ptuv	Jefferson Public Radio
 KTDH	https://playerservices.streamtheworld.com/api/livestream-redirect/KANZFM_HPPR.mp3	High Plains Public Radio
 KTEP	https://23023.live.streamtheworld.com:443/KTEPFM_SC	KTEP
 KTFL	https://playerservices.streamtheworld.com/api/livestream-redirect/KPBX_FM.mp3	SPR News from Spokane Public Radio
@@ -367,6 +382,7 @@ KUAR	https://18513.live.streamtheworld.com:443/KUARFM_SC	Little Rock Public Radi
 KUAS	https://azpm.streamguys1.com/kuat128.mp3	KUAS
 KUAT	https://azpm.streamguys1.com/kuat128.mp3	Classical 90.5
 KUAZ	https://azpm.streamguys1.com/kuaz128.mp3	NPR 89.1
+KUAZ-AM	https://azpm.streamguys1.com/kuaz128.mp3	NPR 89.1
 KUCB	https://kucb.streamguys1.com/live	KUCB
 KUCU	https://kuer.streamguys1.com/high_icy	KUER 90.1
 KUCV	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVFM.mp3	Nebraska Public Media
@@ -390,6 +406,7 @@ KUOP	https://18433.live.streamtheworld.com:443/KXJZ_SC	CapRadio News
 KUOR	https://laist.streamguys1.com/kpcc-mp3?aw_0_1st.playerId=npr	LAist 89.3
 KUOU	https://kuer.streamguys1.com/high_icy	KUER 90.1
 KUOW	https://playerservices.streamtheworld.com/api/livestream-redirect/KUOWFM_HIGH_MP3.mp3?dist=NPR	KUOW
+KUOW-AM	https://playerservices.streamtheworld.com/api/livestream-redirect/KUOWFM_LOW_MP3.mp3?dist=NPR	KUOW
 KUQU	https://kuer.streamguys1.com/high_icy	KUER 90.1
 KUSD	https://16613.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KUSK	https://uprxstreamer.usu.edu:8020	Utah Public Radio
@@ -454,6 +471,7 @@ KWPR	https://playerservices.streamtheworld.com/api/livestream-redirect/KNPRFMAAC
 KWRV	https://boisestate.streamguys1.com/Music1-aac-128k-icy	Boise State Public Radio Music
 KWSD	https://14623.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KWSO	https://streema.com/radios/KWSO	KWSO 91.9 FM
+KWSU-AM	https://nwpb.streamguys1.com/nwprnews-mp3-128-icy	NWPB News (Northwest Public Broadcasting)
 KWTU	https://utulsa.streamguys1.com/KWTUHD1-MP3	Public Radio Tulsa Classical
 KWWS	https://nwpb.streamguys1.com/nwprnews-mp3-128-icy	NWPB News (Northwest Public Broadcasting)
 KXBT	https://streams.kut.org/4428_192.mp3?aw_0_1st.playerid=kutx-npr	KUTX 98.9
@@ -479,6 +497,7 @@ KYPY	https://ypr.streamguys1.com/live	Yellowstone Public Radio
 KYPZ	https://ypr.streamguys1.com/live	Yellowstone Public Radio
 KYSD	https://14613.live.streamtheworld.com:443/KUSDFM_SC	SDPB
 KYUK	https://14523.live.streamtheworld.com/KYUKAM.mp3	KYUK
+KYUK-AM	https://14523.live.streamtheworld.com/KYUKAM.mp3	KYUK
 KYVT	https://nwpb.streamguys1.com/nwprnews-mp3-128-icy	NWPB News (Northwest Public Broadcasting)
 KZAN	https://playerservices.streamtheworld.com/api/livestream-redirect/KANZFM_HPPR.mp3	High Plains Public Radio
 KZAZ	https://nwpb.streamguys1.com/nwprclassical-mp3-128-icy	NWPB News/Classical, Northwest Public Broadcasting
@@ -510,6 +529,7 @@ WANR	https://26273.live.streamtheworld.com:443/WAMCFM_SC	WAMC Northeast Public R
 WANZ	https://26443.live.streamtheworld.com:443/WAMCFM_SC	WAMC Northeast Public Radio
 WAPR	https://playerservices.streamtheworld.com/api/livestream-redirect/WUAL_HD1.mp3	Alabama Public Radio
 WBAA	https://wfyi-live.streamguys1.com/wbaa-news	WBAA Greater Lafayette
+WBAA-AM	https://wfyi-live.streamguys1.com/wbaa-news	WBAA Greater Lafayette
 WBBT	https://playerservices.streamtheworld.com/api/livestream-redirect/WCVEHD2.mp3	VPM Music
 WBEK	https://stream.wbez.org/WBEZ-npr128.mp3	WBEZ
 WBEM	https://playerservices.streamtheworld.com/api/livestream-redirect/WMEAFM.mp3	Maine Public News
@@ -622,6 +642,7 @@ WGDE	https://18123.live.streamtheworld.com:443/WGTEFM_SC	WGTE
 WGGL	https://nis.stream.publicradio.org/nis.mp3?srcid=npr	MPR News
 WGLE	https://18123.live.streamtheworld.com:443/WGTEFM_SC	WGTE
 WGLT	https://playerservices.streamtheworld.com/api/livestream-redirect/WGLT_NI.mp3	WGLT
+WGMN-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WGPB	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Public Broadcasting
 WGRH	https://cms.stream.publicradio.org/cms.mp3?srcid=npr	YourClassical MPR
 WGTD	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
@@ -629,8 +650,10 @@ WGTE	https://26443.live.streamtheworld.com:443/WGTEFM_SC	WGTE
 WGUC	https://stream.cinradio.org/wguc	90.9 WGUC
 WGVS	https://18323.live.streamtheworld.com:443/WGVUFM_SC	WGVU News
 WGVU	https://18123.live.streamtheworld.com:443/WGVUFM_SC	WGVU News
+WHA-AM	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR News
 WHAA	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
 WHAD	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
+WHAN-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WHBM	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
 WHBP	https://playerservices.streamtheworld.com/api/livestream-redirect/WICAFM.mp3?dist=IPRWebsite	IPR News
 WHCP	https://whcp.broadcasttool.stream/whcp?_ic2=1776266297042	WHCP
@@ -661,6 +684,7 @@ WIAA	https://playerservices.streamtheworld.com/api/livestream-redirect/WIAAFM.mp
 WIAB	https://playerservices.streamtheworld.com/api/livestream-redirect/WIAAFM.mp3?dist=IPRWebsite	Classical IPR
 WICA	https://playerservices.streamtheworld.com/api/livestream-redirect/WICAFM.mp3?dist=IPRWebsite	IPR News
 WILL	https://icecast.will.illinois.edu/WILLFM-48	Illinois Public Media - WILL
+WILL-AM	https://icecast.will.illinois.edu/WILL-HD2-48	Illinois Public Media - WILL AM
 WINH	https://nis.stream.publicradio.org/nis.mp3?srcid=npr	MPR News
 WIPA	https://war.streamguys1.com:7785/wuis.mp3	NPR Illinois 91.9 UIS
 WIQR	https://wvtf-ice2.streamguys1.com/radioiq-mp3-64	RADIO IQ
@@ -682,6 +706,7 @@ WJUF	https://ais-sa1.streamon.fm/7647_64k.mp3	WUFT 89.1/90.1 NPR News/Talk for N
 WJWJ	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUND_SHIFT.mp3	SCPR News & Talk
 WJWV	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Public Broadcasting
 WKAR	https://wkar.streamguys1.com/wkarfm-mp3-NPR.mp3	WKAR Public Media
+WKAR-AM	https://wkar.streamguys1.com/wkarnewstalk-mp3-NPR.mp3	WKAR Public Media
 WKDS	https://wmuk.streamguys1.com/live2	Classical WMUK
 WKHS	https://wxpn.xpn.org/xpnmp3hi	XPN
 WKMD	https://wkms.streamguys1.com/WKMS1-mp3	WKMS
@@ -699,6 +724,7 @@ WKUE	https://dal-wku-stream-1.neighborhoodca.com/stream	WKU Public Radio
 WKWM	https://wlrn.streamguys1.com/wlrn-news-web.mp3	WLRN
 WKYU	https://dal-wku-stream-1.neighborhoodca.com/stream	WKU Public Radio
 WLBL	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
+WLBL-AM	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
 WLIW	https://playerservices.streamtheworld.com/api/livestream-redirect/WLIWFM.mp3	WLIW
 WLJK	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUND_SHIFT.mp3	SCPR News & Talk
 WLMN	https://playerservices.streamtheworld.com/api/livestream-redirect/WICAFM.mp3?dist=IPRWebsite	IPR News
@@ -771,15 +797,19 @@ WNMU	https://wnmu.streamguys1.com/wnmu-fm	Public Radio 90, WNMU-FM
 WNNI	https://nepr.streamguys1.com/WFCR-HD.mp3	Classical NEPM
 WNNU	https://nepr.streamguys1.com/WFCR-HD.mp3	Classical NEPM
 WNNZ	https://nepr.streamguys1.com/WFCR-HD.mp3	Classical NEPM
+WNNZ-AM	https://nepr.streamguys1.com/WNNZ.mp3	88.5 NEPM
 WNPR	https://playerservices.streamtheworld.com/api/livestream-redirect/WNPRFM.mp3?ttag=website_mobile_app-ct_public-npr&dist=website_mobile_app-ct_public-npr	Connecticut Public Radio
 WNRK	https://live.ideastream.org/wksu1.128.mp3	WKSU
 WNRN	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
+WNRN-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WNRS	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WNSC	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUND_SHIFT.mp3	SCPR News & Talk
 WNXP	https://wpln.streamguys1.com/wnxpfm.mp3	WNXP 91.ONE
 WNYC	https://fm939.wnyc.org/wnycfm-npr	WNYC
+WNYC-AM	https://q2stream.wqxr.org/q2-npr	WNYC
 WNYO	https://18503.live.streamtheworld.com:443/WRVOFM_SC	WRVO
 WOI	https://news-stream.iowapublicradio.org/News.mp3	Iowa Public Radio
+WOI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
 WOLN	https://playerservices.streamtheworld.com/api/livestream-redirect/WBFOFM.mp3	BTPM NPR
 WOSA	https://wosu.streamguys1.com/Classical_128	Classical 101
 WOSB	https://wosu.streamguys1.com/Classical_128	Classical 101
@@ -824,6 +854,7 @@ WRGC	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Pub
 WRHV	https://wmht.streamguys1.com/wmht1	Classical WMHT
 WRIQ	https://wvtf-ice2.streamguys1.com/radioiq-mp3-64	RADIO IQ
 WRJA	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUND_SHIFT.mp3	SCPR News & Talk
+WRJR-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WRKF	https://playerservices.streamtheworld.com/api/livestream-redirect/WRKFHD2.mp3	WRKF Baton Rouge Public Radio
 WRLI	https://playerservices.streamtheworld.com/api/livestream-redirect/WNPRFM.mp3?ttag=website_mobile_app-ct_public-npr&dist=website_mobile_app-ct_public-npr	Connecticut Public Radio
 WRQM	https://edg-iad-wunc-ice.streamguys1.com/wunc-128-mp3	WUNC News
@@ -853,6 +884,7 @@ WSDL	https://playerservices.streamtheworld.com/api/livestream-redirect/WSDLFM.mp
 WSGE	https://ice24.securenetsystems.net/WSGE	WSGE
 WSHS	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
 WSHU	https://wshu-iad.streamguys1.com/wshu-air	WSHU
+WSHU-AM	https://wshu.streamguys.org/wshu-baroque-mp3	WSHU
 WSIF	https://wncw-live-a.edge.audiocdn.com/6286_56k.aac	WNCW
 WSIU	https://peridot.streamguys1.com:5235/wsiu-hd1	WSIU Public Radio
 WSKG	https://wskg.streamguys1.com/wskg	WSKG News
@@ -873,8 +905,10 @@ WSQX	https://wskg.streamguys1.com/wsqx	WSKG Classical
 WSSB	https://playerservices.streamtheworld.com/api/livestream-redirect/WSSBFM.mp3	WSSB
 WSSU	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
 WSSW	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
+WSTC-AM	https://wshu.streamguys.org/wshu-baroque-mp3	WSHU
 WSUC	https://18503.live.streamtheworld.com:443/WRVOFM_SC	WRVO
 WSUF	https://wshu-iad.streamguys1.com/wshu-air	WSHU
+WSUI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
 WSVH	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Public Broadcasting
 WTEB	https://playerservices.streamtheworld.com/api/livestream-redirect/WTEBFM.mp3	PRE News & Ideas
 WTIO	https://playerservices.streamtheworld.com/api/livestream-redirect/WVIAFMAAC.aac	WVIA
@@ -882,6 +916,7 @@ WTJB	https://live.streamguys1.com:2385/troy1	Troy Public Radio
 WTJX	https://quarrel.streamguys1.com:7405/wtjxfm	WTJX 93.1 FM
 WTMD	https://wtmd-ice.streamguys1.com/wtmd.mp3	WTMD
 WTON	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
+WTON-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WTSU	https://live.streamguys1.com:2385/troy1	Troy Public Radio
 WUAL	https://playerservices.streamtheworld.com/api/livestream-redirect/WUAL_HD1.mp3	Alabama Public Radio
 WUBJ	https://playerservices.streamtheworld.com/api/livestream-redirect/WBFOFM.mp3	BTPM NPR
@@ -960,6 +995,7 @@ WWNJ	https://wwfm.streamguys1.com/live-mp3	WWFM The Classical Network
 WWNO	https://tektite.streamguys1.com:5145/wwnolive	WWNO - New Orleans Public Radio
 WWPJ	https://wwfm.streamguys1.com/live-mp3	WWFM The Classical Network
 WWVT	https://wvtf-ice2.streamguys1.com/wvtfmusic-mp3-64	WVTF Music
+WWVT-AM	https://wvtf-ice2.streamguys1.com/wvtfmusic-mp3-64	WVTF Music
 WXLB	https://ncpr-ice.streamguys1.com/ncpr-96k.mp3	North Country Public Radio
 WXLD	https://ncpr-ice.streamguys1.com/ncpr-96k.mp3	North Country Public Radio
 WXLE	https://ncpr-ice.streamguys1.com/ncpr-96k.mp3	North Country Public Radio
@@ -977,6 +1013,7 @@ WXPR	https://amber.streamguys1.com:4372/wxpr2	WXPR
 WXPW	https://amber.streamguys1.com:4372/wxpr2	WXPR
 WXVS	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Public Broadcasting
 WXXI	https://playerservices.streamtheworld.com/api/livestream-redirect/WXXIAM.mp3	WXXI News
+WXXI-AM	https://playerservices.streamtheworld.com/api/livestream-redirect/WXXIAM.mp3	WXXI News
 WXXO	https://playerservices.streamtheworld.com/api/livestream-redirect/WXXIFM.mp3	WXXI Classical
 WXXY	https://playerservices.streamtheworld.com/api/livestream-redirect/WXXIFM.mp3	WXXI Classical
 WYEP	https://ais-sa3.cdnstream1.com/2557_128.mp3	WYEP
