@@ -68,12 +68,17 @@ data class DialGrid(
     val lastChannel: Int get() = channelCount - 1
 
     /**
-     * FM: a number every 2 MHz. AM stub: 540 then every 100 kHz (600, 700, …) so labels stay
-     * real kHz, not Sony's compressed x10kHz faceplate numbers.
+     * FM: a number every 2 MHz. US AM: 540 then every 100 kHz (600, 700, …). 9 kHz AM: every
+     * 11 channels (~99 kHz from 531) so the scale is not only 531 and 900.
      */
     fun showMajorLabel(channel: Int): Boolean {
         if (channel !in 0 until channelCount) return false
         if (!isKhz) return channel % majorLabelInterval == 0
+        val stepKhz = step.roundToInt()
+        if (stepKhz == 9) {
+            val interval = (100 / stepKhz).coerceAtLeast(1)
+            return channel % interval == 0
+        }
         val khz = channelFrequency(channel).roundToInt()
         return khz == minFreq.roundToInt() || khz % 100 == 0
     }
@@ -122,11 +127,10 @@ private val REGION2_200KHZ = setOf(
     "VI", // US Virgin Islands
 )
 
-/** Header / dial readout: licensed frequency when known, else the grid label for the channel. */
+/** Header / dial readout: station units when known (preset may be off-band), else the grid label. */
 fun tunedFrequencyLabel(grid: DialGrid, channel: Int, station: Station?): String {
-    val khz = station?.frequencyKhz
-    if (grid.isKhz && khz != null) return frequencyReadout(khz.toDouble(), RadioBand.AM)
-    val freq = station?.frequency ?: return grid.channelLabel(channel)
-    val band = if (grid.isKhz) RadioBand.AM else inferRadioBand(freq)
-    return frequencyReadout(freq, band)
+    if (station == null) return grid.channelLabel(channel)
+    station.frequencyKhz?.let { return frequencyReadout(it.toDouble(), RadioBand.AM) }
+    station.frequency?.let { return frequencyReadout(it, inferRadioBand(it)) }
+    return grid.channelLabel(channel)
 }

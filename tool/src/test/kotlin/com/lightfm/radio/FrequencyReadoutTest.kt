@@ -69,6 +69,19 @@ class FrequencyReadoutTest {
     }
 
     @Test
+    fun presetReadoutUsesStationUnitsNotActiveGrid() {
+        assertEquals("94.9", tunedFrequencyLabel(DialGrid.US_AM, 27, station(94.9)))
+        assertEquals(
+            "810",
+            tunedFrequencyLabel(
+                DialGrid.US,
+                34,
+                Station("u", "KSFO", "https://x.example/live", frequencyKhz = 810),
+            ),
+        )
+    }
+
+    @Test
     fun presetCaptionMatchesHeaderReadout() {
         assertEquals("810", station(810.0).presetFrequencyLabel())
         assertEquals("94.9", station(94.9).presetFrequencyLabel())

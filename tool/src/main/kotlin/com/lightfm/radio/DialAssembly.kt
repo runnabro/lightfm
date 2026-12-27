@@ -108,7 +108,7 @@ internal object DialAssembly {
                 dial[ch] = s.copy(frequency = khz.toDouble(), frequencyKhz = khz)
                 continue
             }
-            if (!existing.hasStream && s.hasStream) {
+            if (!existing.hasStream && s.hasStream && amLicenseeMatchesRb(existing, s)) {
                 dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
             }
         }
@@ -162,6 +162,22 @@ internal fun amKhzOf(station: Station): Int? {
     val khz = f.toInt()
     if (abs(khz - f) > 0.01) return null
     return khz
+}
+
+/** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
+internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
+    val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    return listOfNotNull(licensee.callSign, licensee.name).any { amCallNameAffinity(it, hay) }
+}
+
+internal fun amCallNameAffinity(licensee: String, candidate: String): Boolean {
+    val a = StreamOverrides.matchKey(licensee)
+    val b = StreamOverrides.matchKey(candidate)
+    if (a.isEmpty() || b.isEmpty()) return false
+    if (a == b) return true
+    if (a.length >= 3 && b.contains(a)) return true
+    if (b.length >= 3 && a.contains(b)) return true
+    return false
 }
 
 internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {

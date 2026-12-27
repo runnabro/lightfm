@@ -67,6 +67,7 @@ class UsStreamCatalogTest {
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("98.5 The Sports Hub", 98.5))
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("850 AM / 94.1 FM KOA", 94.1))
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("1010 WINS 92.3", 92.3))
+        assertFalse(UsFmStreamRules.amBrandingWrongForFm("NewsRadio 95 WXTK", 95.1))
     }
 
     @Test
@@ -172,6 +173,35 @@ class UsStreamCatalogTest {
         val cat = catalog(npr = "KUAZ-AM\thttps://azpm.streamguys1.com/kuaz128.mp3\tNPR 89.1\n")
         assertEquals("NPR 89.1", cat.overrideFor("KUAZ", 1550.0)?.name)
         assertNull(cat.overrideFor("KUAZ", 89.1))
+    }
+
+    @Test
+    fun nprWnycAmIsTheAm820Feed() {
+        val cat = catalog(
+            npr = "WNYC\thttps://fm939.wnyc.org/wnycfm-npr\tWNYC\n" +
+                "WNYC-AM\thttps://am820.wnyc.org/wnycam\tWNYC\n",
+        )
+        assertTrue(cat.overrideFor("WNYC", 820.0)!!.url.contains("wnycam"))
+        assertTrue(cat.overrideFor("WNYC", 93.9)!!.url.contains("wnycfm"))
+    }
+
+    @Test
+    fun nprIowaAmUsesNewsNotStudioOne() {
+        val cat = catalog(
+            npr = "WOI\thttps://news-stream.iowapublicradio.org/News.mp3\tIowa Public Radio\n" +
+                "WOI-AM\thttps://news-stream.iowapublicradio.org/News.mp3\tIowa Public Radio\n" +
+                "KRNI-AM\thttps://news-stream.iowapublicradio.org/News.mp3\tIowa Public Radio\n",
+        )
+        assertTrue(cat.overrideFor("WOI", 640.0)!!.url.contains("News.mp3"))
+        assertTrue(cat.overrideFor("KRNI", 1010.0)!!.url.contains("News.mp3"))
+        assertFalse(cat.overrideFor("WOI", 640.0)!!.url.contains("StudioOne"))
+    }
+
+    @Test
+    fun wxtkNewsRadioStaysOnFm() {
+        val cat = catalog(iheart = "WXTK\thttps://stream.revma.ihrhls.com/zc6675\tNewsRadio 95 WXTK\n")
+        assertEquals("NewsRadio 95 WXTK", cat.overrideFor("WXTK", 95.1)?.name)
+        assertNull(cat.overrideFor("WXTK", 950.0))
     }
 
     @Test

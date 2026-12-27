@@ -109,7 +109,7 @@ fun TunerDial(
     }
     val armTouchDialScrollLatest by rememberUpdatedState(armTouchDialScroll)
 
-    val centered by remember { derivedStateOf { listState.centeredIndex() } }
+    val centered by remember(listState) { derivedStateOf { listState.centeredIndex() } }
 
     LaunchedEffect(state.stationByChannel, state.amStationByChannel, grid, state.activeBand) {
         if (listState.isScrollInProgress) return@LaunchedEffect

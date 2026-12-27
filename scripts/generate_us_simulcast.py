@@ -374,6 +374,17 @@ def sister_candidates(
     }
 
 
+def title_names_call(title: str, call: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(call)}\b", title, re.I))
+
+
+def am_copy_has_affinity(parent_key: str, am_call: str, title: str) -> bool:
+    """Same call or the title names this AM licensee — not kHz-only (KSFO vs WGY 810)."""
+    if am_call_base(parent_key) == am_call_base(am_call):
+        return True
+    return title_names_call(title, am_call)
+
+
 def am_sister_candidates(
     covered: dict[str, tuple[str, str]],
     fcc_am_by_call: dict[str, tuple[str, float, float, float]],
@@ -399,6 +410,8 @@ def am_sister_candidates(
             for call, freq, lat, lon in fcc_am_by_khz.get(khz, []):
                 _ = freq
                 base = am_call_base(call)
+                if not am_copy_has_affinity(key, base, name):
+                    continue
                 d = haversine_km(p_lat, p_lon, lat, lon)
                 if d > 160:
                     continue
@@ -904,4 +917,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    assert am_copy_has_affinity("WGY", "WGY", "NewsRadio 103.1 / 810 WGY")
+    assert not am_copy_has_affinity("WGY", "KSFO", "NewsRadio 103.1 / 810 WGY")
+    assert am_copy_has_affinity("KSFO-AM", "KSFO", "810 KSFO")
     main()

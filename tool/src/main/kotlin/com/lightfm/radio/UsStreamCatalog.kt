@@ -91,11 +91,15 @@ internal object UsFmStreamRules {
     private val AM_FREQ_IN_NAME = Regex("""\b([5-9]\d{2}|1[0-9]{3})\b""")
     private val AM_WORD = Regex("""\bAM\b""")
     private val FM_FREQ_IN_NAME = Regex("""(?<!\d)(8[7-9]|9\d|10[0-7])\.(\d)(?!\d)""")
+    private val FM_WHOLE_MHZ_IN_NAME = Regex("""(?<!\d)(8[8-9]|9\d|10[0-7])(?!\.?\d)""")
 
     fun fmFrequenciesInTitle(brandName: String): List<Double> {
         val parsed = FM_FREQ_IN_NAME.findAll(brandName.uppercase()).map { m ->
             m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
         }.toMutableList()
+        for (m in FM_WHOLE_MHZ_IN_NAME.findAll(brandName.uppercase())) {
+            parsed.add(m.groupValues[1].toInt().toDouble())
+        }
         for (m in AM_FREQ_IN_NAME.findAll(brandName.uppercase())) {
             val digits = m.groupValues[1].toIntOrNull() ?: continue
             compactFmMhzFromDigits(digits)?.let { parsed.add(it) }
@@ -142,7 +146,6 @@ internal object UsFmStreamRules {
             return fmInTitle.none { abs(it - fmFrequencyMHz) < 0.15 }
         }
         if (amKhzInTitle(brandName).isNotEmpty()) return true
-        if (n.contains("NEWSRADIO") && !n.contains("FM")) return true
         return false
     }
 
@@ -175,7 +178,6 @@ internal object UsFmStreamRules {
         if (amKhzInTitle(name).isNotEmpty()) return true
         val n = name.uppercase()
         if (AM_WORD.containsMatchIn(n)) return true
-        if (n.contains("NEWSRADIO") && !n.contains("FM") && fmFrequenciesInTitle(name).isEmpty()) return true
         val u = url.uppercase()
         val urlAm = u.contains("AMAAC") || u.contains("AMMP3") || u.contains("/AM")
         val urlFm = u.contains("FMAAC") || u.contains("FMMP3") || u.contains("/FM")

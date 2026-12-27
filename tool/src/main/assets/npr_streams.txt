@@ -313,7 +313,7 @@ KRFA	https://nwpb.streamguys1.com/nwprclassical-mp3-128-icy	NWPB News/Classical,
 KRFI	https://nis.stream.publicradio.org/nis.mp3?srcid=npr	MPR News
 KRNC	https://ais-sa1.streamon.fm/7890_96k.mp3	KUNC
 KRNE	https://playerservices.streamtheworld.com/api/livestream-redirect/KUCVFM.mp3	Nebraska Public Media
-KRNI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
+KRNI-AM	https://news-stream.iowapublicradio.org/News.mp3	Iowa Public Radio
 KRNN	https://14613.live.streamtheworld.com:443/KRNNFM_SC	KRNN
 KROU	https://playerservices.streamtheworld.com/api/livestream-redirect/KGOUFMAAC.aac	KGOU
 KRPS	https://a13.asurahosting.com/listen/krps-fm/radio.mp3	89.9 FM KRPS
@@ -806,10 +806,10 @@ WNRS	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN
 WNSC	https://playerservices.streamtheworld.com/api/livestream-redirect/SOUND_SHIFT.mp3	SCPR News & Talk
 WNXP	https://wpln.streamguys1.com/wnxpfm.mp3	WNXP 91.ONE
 WNYC	https://fm939.wnyc.org/wnycfm-npr	WNYC
-WNYC-AM	https://q2stream.wqxr.org/q2-npr	WNYC
+WNYC-AM	https://am820.wnyc.org/wnycam	WNYC
 WNYO	https://18503.live.streamtheworld.com:443/WRVOFM_SC	WRVO
 WOI	https://news-stream.iowapublicradio.org/News.mp3	Iowa Public Radio
-WOI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
+WOI-AM	https://news-stream.iowapublicradio.org/News.mp3	Iowa Public Radio
 WOLN	https://playerservices.streamtheworld.com/api/livestream-redirect/WBFOFM.mp3	BTPM NPR
 WOSA	https://wosu.streamguys1.com/Classical_128	Classical 101
 WOSB	https://wosu.streamguys1.com/Classical_128	Classical 101
@@ -908,7 +908,7 @@ WSSW	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
 WSTC-AM	https://wshu.streamguys.org/wshu-baroque-mp3	WSHU
 WSUC	https://18503.live.streamtheworld.com:443/WRVOFM_SC	WRVO
 WSUF	https://wshu-iad.streamguys1.com/wshu-air	WSHU
-WSUI-AM	https://studioone-stream.iowapublicradio.org/StudioOne.mp3	Iowa Public Radio
+WSUI-AM	https://news-stream.iowapublicradio.org/News.mp3	Iowa Public Radio
 WSVH	https://gpb-geo.streamguys1.com/gpb/gpb-radio-mp3-npr-one	GPB - Georgia Public Broadcasting
 WTEB	https://playerservices.streamtheworld.com/api/livestream-redirect/WTEBFM.mp3	PRE News & Ideas
 WTIO	https://playerservices.streamtheworld.com/api/livestream-redirect/WVIAFMAAC.aac	WVIA

@@ -2914,7 +2914,7 @@ WXSR	https://stream.revma.ihrhls.com/zc665	X101.5
 WXSS	https://live.amperwave.net/direct/audacy-wxssfmaac-imc	103.7 KISS-FM
 WXTA	https://playerservices.streamtheworld.com/api/livestream-redirect/WXTAFMAAC.aac	97.9 WXTA
 WXTB	https://stream.revma.ihrhls.com/zc697	98ROCK Tampa Bay
-WXTK-AM	https://stream.revma.ihrhls.com/zc6675	NewsRadio 95 WXTK
+WXTK	https://stream.revma.ihrhls.com/zc6675	NewsRadio 95 WXTK
 WXUS	https://ice66.securenetsystems.net/WXUS	US 102.3
 WXVW	https://ice66.securenetsystems.net/WXVW	WXVW 1450 AM & 96.1 FM
 WXVW-AM	https://ice66.securenetsystems.net/WXVW	WXVW 1450 AM & 96.1 FM

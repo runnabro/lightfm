@@ -28,6 +28,11 @@ UNPLAYABLE = re.compile(r"\.(pls|m3u|mpd|ism|isml)(\?.*)?$", re.I)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from us_am_stream_keys import am_catalog_key, stream_key  # noqa: E402
 
+# Station Finder lists WNYC AM under the FM/Q2 org streams; pin the official AM feed.
+MANUAL_AM = {
+    "WNYCAM": ("WNYC-AM", "https://am820.wnyc.org/wnycam", "WNYC"),
+}
+
 
 def fetch_station(org_id: int) -> dict | None:
     req = urllib.request.Request(
@@ -43,30 +48,87 @@ def fetch_station(org_id: int) -> dict | None:
         return None
 
 
-def pick_stream_url(payload: dict) -> str | None:
-    streams = (payload.get("attributes") or {}).get("streamsV2") or []
+def pick_encoding(stream: dict) -> str | None:
     ranked: list[tuple[int, str]] = []
-    for stream in streams:
-        for url in stream.get("urls") or []:
-            href = (url.get("href") or "").strip()
-            if not href.startswith("https://"):
-                continue
-            if UNPLAYABLE.search(href):
-                continue
-            ctype = (url.get("content-type") or "").lower()
-            rel = (url.get("rel") or "").lower()
-            score = 0
-            if "mp3" in ctype or "mp3" in rel:
-                score += 30
-            if "aac" in ctype or "aac" in rel:
-                score += 20
-            if href.endswith(".m3u8"):
-                score -= 10
-            ranked.append((score, href))
+    for url in stream.get("urls") or []:
+        href = (url.get("href") or "").strip()
+        if not href.startswith("https://"):
+            continue
+        if UNPLAYABLE.search(href):
+            continue
+        ctype = (url.get("content-type") or "").lower()
+        rel = (url.get("rel") or "").lower()
+        if "logo" in rel or ctype.startswith("image/"):
+            continue
+        score = 0
+        if "mp3" in ctype or "mp3" in rel:
+            score += 30
+        if "aac" in ctype or "aac" in rel:
+            score += 20
+        if href.endswith(".m3u8"):
+            score -= 10
+        ranked.append((score, href))
     if not ranked:
         return None
     ranked.sort(reverse=True)
     return ranked[0][1]
+
+
+def service_score(stream: dict, brand: dict) -> int | None:
+    """Match this org's broadcast service; skip music extras and the other band's feed."""
+    band = (brand.get("band") or "").upper()
+    call = (brand.get("call") or "").strip().upper()
+    freq = str(brand.get("frequency") or "").strip()
+    name = (brand.get("name") or "").strip().upper()
+    title = (stream.get("title") or "").upper()
+    blob = f"{title} {(stream.get('description') or '')}".upper()
+    music = bool(stream.get("isMusicOnly"))
+    has_am = bool(re.search(r"\bAM\b", blob)) or (band == "AM" and freq and freq in blob)
+    has_fm = bool(re.search(r"\bFM\b", blob))
+    if band == "AM":
+        if has_fm and not has_am:
+            return None
+        if music:
+            return None
+    else:
+        if music and name and name not in title:
+            return None
+        if has_am and not has_fm:
+            return None
+    score = 0
+    if stream.get("primary"):
+        score += 20
+    compact = re.sub(r"[^A-Z0-9]+", "", blob)
+    if call and call in compact:
+        score += 30
+    if name and name in title:
+        score += 20
+    if band == "AM" and has_am:
+        score += 40
+    if band == "FM" and (has_fm or (freq and freq in blob)):
+        score += 40
+    return score
+
+
+def pick_stream_url(payload: dict) -> str | None:
+    brand = (payload.get("attributes") or {}).get("brand") or {}
+    streams = (payload.get("attributes") or {}).get("streamsV2") or []
+    scored: list[tuple[int, dict]] = []
+    for stream in streams:
+        score = service_score(stream, brand)
+        if score is None:
+            continue
+        scored.append((score, stream))
+    if not scored:
+        return None
+    scored.sort(key=lambda item: item[0], reverse=True)
+    best_score, best = scored[0]
+    if len(scored) > 1 and scored[1][0] == best_score:
+        t0 = (best.get("title") or "")
+        t1 = (scored[1][1].get("title") or "")
+        if t0 != t1:
+            return None
+    return pick_encoding(best)
 
 
 def catalog_row(payload: dict) -> tuple[str, str, str] | None:
@@ -102,6 +164,7 @@ def load_existing() -> dict[str, tuple[str, str, str]]:
 
 
 def write_rows(rows: dict[str, tuple[str, str, str]]) -> None:
+    rows.update(MANUAL_AM)
     lines = [
         f"{display}\t{url}\t{name}\n"
         for _sk, (display, url, name) in sorted(rows.items(), key=lambda kv: kv[1][0].upper())
@@ -109,7 +172,45 @@ def write_rows(rows: dict[str, tuple[str, str, str]]) -> None:
     OUT.write_text("".join(lines), encoding="utf-8")
 
 
+def _self_check() -> None:
+    wnyc_streams = [
+        {
+            "title": "WNYC FM",
+            "primary": True,
+            "isMusicOnly": False,
+            "urls": [{"href": "https://fm939.wnyc.org/wnycfm-npr", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+        },
+        {
+            "title": "New Sounds",
+            "primary": False,
+            "isMusicOnly": True,
+            "urls": [{"href": "https://q2stream.wqxr.org/q2-npr", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+        },
+    ]
+    iowa_streams = [
+        {
+            "title": "Iowa Public Radio News",
+            "primary": True,
+            "isMusicOnly": False,
+            "urls": [{"href": "https://news-stream.iowapublicradio.org/News.mp3", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+        },
+        {
+            "title": "Iowa Public Radio Studio One",
+            "primary": False,
+            "isMusicOnly": True,
+            "urls": [{"href": "https://studioone-stream.iowapublicradio.org/StudioOne.mp3", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+        },
+    ]
+    wnyc_am = {"attributes": {"brand": {"band": "AM", "call": "WNYC", "frequency": "820", "name": "WNYC"}, "streamsV2": wnyc_streams}}
+    wnyc_fm = {"attributes": {"brand": {"band": "FM", "call": "WNYC", "frequency": "93.9", "name": "WNYC"}, "streamsV2": wnyc_streams}}
+    iowa_am = {"attributes": {"brand": {"band": "AM", "call": "WOI", "frequency": "640", "name": "Iowa Public Radio"}, "streamsV2": iowa_streams}}
+    assert pick_stream_url(wnyc_am) is None
+    assert pick_stream_url(wnyc_fm) == "https://fm939.wnyc.org/wnycfm-npr"
+    assert pick_stream_url(iowa_am) == "https://news-stream.iowapublicradio.org/News.mp3"
+
+
 def main() -> None:
+    _self_check()
     parser = argparse.ArgumentParser()
     parser.add_argument("--am-only", action="store_true", help="Keep existing FM rows; add AM as CALL-AM")
     parser.add_argument("--max-id", type=int, default=2300)

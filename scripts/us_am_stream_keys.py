@@ -72,8 +72,7 @@ def is_am_branded(title: str) -> bool:
         return True
     if am_khz_in_title(title):
         return True
-    if "NEWSRADIO" in n and "FM" not in n and not fm_freqs_in_title(title):
-        return True
+    # NewsRadio 1030 is AM via kHz; NewsRadio 95 WXTK is FM 95.1 — branding alone is not AM.
     return False
 
 
@@ -127,7 +126,9 @@ if __name__ == "__main__":
     assert call_base("KPAM") == "KPAM"
     assert is_am_branded("KFI AM 640")
     assert is_am_branded("TalkRadio 790 KABC")
+    assert is_am_branded("WBZ NewsRadio 1030")
     assert not is_am_branded("Wild 94.9")
+    assert not is_am_branded("NewsRadio 95 WXTK")
     assert is_dual_am_fm("850 AM / 94.1 FM KOA")
     assert not is_dual_am_fm("KFI AM 640")
     text = rekey_catalog_text(
@@ -136,6 +137,7 @@ if __name__ == "__main__":
         "KYLD\thttps://example.com/kyld\tWild 94.9\n"
         "WBZAM\thttps://example.com/wbz\tWBZ NewsRadio 1030\n"
         "KAMU\thttps://example.com/kamu\tKAMU\n"
+        "WXTK\thttps://example.com/wxtk\tNewsRadio 95 WXTK\n"
     )
     assert "KFI-AM\thttps://example.com/kfi\tKFI AM 640\n" in text
     assert "KFI\thttps://example.com/kfi\tKFI AM 640\n" not in text
@@ -144,4 +146,6 @@ if __name__ == "__main__":
     assert "KYLD\thttps://example.com/kyld\tWild 94.9\n" in text
     assert "WBZ-AM\thttps://example.com/wbz\tWBZ NewsRadio 1030\n" in text
     assert "KAMU\thttps://example.com/kamu\tKAMU\n" in text
+    assert "WXTK\thttps://example.com/wxtk\tNewsRadio 95 WXTK\n" in text
+    assert "WXTK-AM\thttps://example.com/wxtk\tNewsRadio 95 WXTK\n" not in text
     print("us_am_stream_keys ok")

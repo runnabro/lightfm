@@ -107,6 +107,18 @@ class DialGridTest {
     }
 
     @Test
+    fun region1AmMajorLabelsFollowChannelCadence() {
+        val grid = AmGrid.REGION1.toDialGrid()
+        assertTrue(grid.showMajorLabel(0)) // 531
+        assertTrue(grid.showMajorLabel(11)) // 630
+        assertTrue(grid.showMajorLabel(22)) // 729
+        assertTrue(!grid.showMajorLabel(grid.channelForFrequency(900.0)!!))
+        assertTrue(!grid.showMajorLabel(1))
+        val majors = (0..grid.lastChannel).count { grid.showMajorLabel(it) }
+        assertTrue(majors > 2)
+    }
+
+    @Test
     fun tunedFrequencyLabelUsesBandUnits() {
         assertEquals("94.9", tunedFrequencyLabel(DialGrid.US, 34, null))
         assertEquals("810", tunedFrequencyLabel(DialGrid.US_AM, 27, null))
@@ -124,6 +136,22 @@ class DialGridTest {
                 DialGrid.US,
                 34,
                 Station(uuid = "kyld", name = "KYLD", url = "", frequency = 94.9),
+            ),
+        )
+        assertEquals(
+            "94.9",
+            tunedFrequencyLabel(
+                DialGrid.US_AM,
+                27,
+                Station(uuid = "kyld", name = "KYLD", url = "", frequency = 94.9),
+            ),
+        )
+        assertEquals(
+            "810",
+            tunedFrequencyLabel(
+                DialGrid.US,
+                34,
+                Station(uuid = "ksfo", name = "KSFO", url = "", frequencyKhz = 810),
             ),
         )
     }

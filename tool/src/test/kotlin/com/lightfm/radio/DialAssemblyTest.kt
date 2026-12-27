@@ -166,6 +166,28 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun fillParsedAmKhzRequiresCallAffinityBeforeAttachingStream() {
+        val grid = AM_US
+        val ch = exactChannelForKhz(grid, 810)!!
+        val ksfo = Station(
+            uuid = "KSFO",
+            name = "KSFO",
+            url = "",
+            callSign = "KSFO",
+            frequency = 810.0,
+            frequencyKhz = 810,
+        )
+        val wgy = Station("wgy", "810 WGY", "https://wgy.example/live", frequency = 810.0)
+        val ksfoStream = Station("ksfo-rb", "810 KSFO", "https://ksfo.example/live", frequency = 810.0)
+        val dial = linkedMapOf(ch to ksfo)
+        DialAssembly.fillParsedAmKhz(dial, listOf(wgy), grid)
+        assertEquals("", dial[ch]?.url)
+        DialAssembly.fillParsedAmKhz(dial, listOf(ksfoStream), grid)
+        assertEquals("https://ksfo.example/live", dial[ch]?.url)
+        assertEquals("KSFO", dial[ch]?.name)
+    }
+
+    @Test
     fun parsedAmKhzDoesNotSnapNineKhzOntoTenKhzGrid() {
         val grid = AM_US
         val dial = LinkedHashMap<Int, Station>()

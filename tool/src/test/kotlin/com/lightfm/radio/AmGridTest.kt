@@ -101,4 +101,13 @@ class AmGridTest {
         assertEquals(120, r1.channelCount)
         assertEquals("909", r1.channelLabel(r1.channelForFrequency(909.0)!!))
     }
+
+    @Test
+    fun region1MajorLabelsAreEveryElevenChannels() {
+        val grid = AmGrid.REGION1
+        assertTrue(grid.showMajorLabel(0))
+        assertTrue(grid.showMajorLabel(11))
+        assertTrue(!grid.showMajorLabel(41)) // 900 kHz is on-grid but not a cadence major
+        assertTrue((0 until grid.channelCount).count { grid.showMajorLabel(it) } > 2)
+    }
 }

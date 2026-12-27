@@ -470,8 +470,9 @@ class HomeViewModel(
             located.state,
             amMap = amMap,
         )
-        if (playIntent && samePlace && prior.activePresetSlot == null && band == RadioBand.FM) {
-            val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
+        if (playIntent && samePlace && prior.activePresetSlot == null) {
+            val nowStation = if (band == RadioBand.AM) amMap[initial] else map[initial]
+            val nowUrl = nowStation?.takeIf { it.hasStream }?.url
             if (nowUrl != priorUrl) playChannel(initial)
         }
     }
@@ -1071,6 +1072,7 @@ class HomeViewModel(
         _ui.update {
             it.copy(
                 activeBand = band,
+                activePresetSlot = null,
                 currentChannel = restore,
                 displayChannel = restore,
                 dialPreviewing = false,
