@@ -228,8 +228,9 @@ private fun HorizontalDualBand(
     onActivateBand: (RadioBand) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val boxMaxWidth = maxWidth
         val itemWidth = 4.2f.gridUnitsAsDp()
-        val sidePad = ((maxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
+        val sidePad = ((boxMaxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 1.7f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
         val needleLen = 2.8f.gridUnitsAsDp()
@@ -245,7 +246,7 @@ private fun HorizontalDualBand(
                     labelSlot = labelSlot,
                     listModifier = listModifier,
                     listState = listState,
-                    maxWidth = maxWidth,
+                    maxWidth = boxMaxWidth,
                     onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
@@ -268,7 +269,7 @@ private fun HorizontalDualBand(
                     labelSlot = labelSlot,
                     listModifier = listModifier,
                     listState = listState,
-                    maxWidth = maxWidth,
+                    maxWidth = boxMaxWidth,
                     onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
@@ -454,8 +455,9 @@ private fun VerticalDualBand(
     onActivateBand: (RadioBand) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val boxMaxHeight = maxHeight
         val itemHeight = 2.1f.gridUnitsAsDp()
-        val sidePad = ((maxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
+        val sidePad = ((boxMaxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
         val needleLen = 2.8f.gridUnitsAsDp()
@@ -471,7 +473,7 @@ private fun VerticalDualBand(
                     labelsTowardStart = true,
                     listModifier = listModifier,
                     listState = listState,
-                    maxHeight = maxHeight,
+                    maxHeight = boxMaxHeight,
                     onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
@@ -494,7 +496,7 @@ private fun VerticalDualBand(
                     labelsTowardStart = false,
                     listModifier = listModifier,
                     listState = listState,
-                    maxHeight = maxHeight,
+                    maxHeight = boxMaxHeight,
                     onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
@@ -709,37 +711,6 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
         Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(size).background(Brush.horizontalGradient(listOf(color, Color.Transparent))))
         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(size).background(Brush.horizontalGradient(listOf(color, Color.Transparent))))
     }
-}
-
-/**
- * Sony-style AM/FM names at the foot of each scale — not a header chip.
- * Vertical: AM left / FM right, captions at the column feet.
- * Horizontal: AM above / FM below, captions at the left of each side.
- * Dual-scale UI should pass [amActive]/[fmActive] from the selected band and leave the header
- * as frequency + station name.
- */
-@Composable
-internal fun BoxScope.ScaleBandCaptions(
-    amActive: Boolean = false,
-    fmActive: Boolean = true,
-    vertical: Boolean,
-) {
-    val pad = 0.6f.gridUnitsAsDp()
-    val amColor = scaleCaptionColor(amActive)
-    val fmColor = scaleCaptionColor(fmActive)
-    if (vertical) {
-        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.BottomStart).padding(pad), variant = LightTextVariant.Fine)
-        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.BottomEnd).padding(pad), variant = LightTextVariant.Fine)
-    } else {
-        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.TopStart).padding(pad), variant = LightTextVariant.Fine)
-        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.BottomStart).padding(pad), variant = LightTextVariant.Fine)
-    }
-}
-
-@Composable
-private fun scaleCaptionColor(active: Boolean): Color {
-    val base = LightThemeTokens.colors.contentSecondary
-    return if (active) base else base.copy(alpha = 0.35f)
 }
 
 // Shared per-channel styling. depth = tick's long axis (grid units), thickness = its short axis; the
