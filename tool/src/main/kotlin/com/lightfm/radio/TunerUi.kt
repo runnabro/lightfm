@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -69,8 +70,9 @@ private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
  * Retro tuner (top half). A header shows the tuned frequency + station name (flipping live as you
- * scroll); below is a free-scrolling, center-snapping FM band; status + play sit under it. Stations
- * with a stream play (▶ LIVE), known stations with none show static ("no stream"), empties are static.
+ * scroll); below is a free-scrolling, center-snapping band with AM/FM labeled on the scale (not a
+ * header chip); status + play sit under it. Stations with a stream play (▶ LIVE), known stations
+ * with none show static ("no stream"), empties are static.
  * The band renders horizontally (car-radio faceplate) or vertically (hi-fi scale) per state.verticalDial.
  */
 @Composable
@@ -196,10 +198,14 @@ fun TunerDial(
     }
     val bandModifier = modifier.cappedTunerFlingScroll(vertical = state.verticalDial)
     val listModifier = Modifier.fillMaxSize().then(listPointerModifier)
-    if (state.verticalDial) {
-        VerticalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
-    } else {
-        HorizontalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+    // Captions sit on this wrapper so dual-scale work can keep them without touching tick layout.
+    Box(bandModifier.fillMaxSize()) {
+        if (state.verticalDial) {
+            VerticalBand(Modifier.fillMaxSize(), listModifier, state, grid, listState, snap, channels, centered, onTap)
+        } else {
+            HorizontalBand(Modifier.fillMaxSize(), listModifier, state, grid, listState, snap, channels, centered, onTap)
+        }
+        ScaleBandCaptions(vertical = state.verticalDial)
     }
 }
 
@@ -356,6 +362,36 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
         Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().width(size).background(Brush.horizontalGradient(listOf(color, Color.Transparent))))
         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(size).background(Brush.horizontalGradient(listOf(Color.Transparent, color))))
     }
+}
+
+/**
+ * Sony-style AM/FM names on the scale itself — not a header chip.
+ * Horizontal: AM above / FM below. Vertical: AM left / FM right.
+ * Dual-scale UI should pass [amActive]/[fmActive] from the selected band and leave the header
+ * as frequency + station name.
+ */
+@Composable
+internal fun BoxScope.ScaleBandCaptions(
+    amActive: Boolean = false,
+    fmActive: Boolean = true,
+    vertical: Boolean,
+) {
+    val pad = 0.6f.gridUnitsAsDp()
+    val amColor = scaleCaptionColor(amActive)
+    val fmColor = scaleCaptionColor(fmActive)
+    if (vertical) {
+        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.TopStart).padding(pad), variant = LightTextVariant.Fine)
+        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.TopEnd).padding(pad), variant = LightTextVariant.Fine)
+    } else {
+        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.TopStart).padding(pad), variant = LightTextVariant.Fine)
+        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.BottomStart).padding(pad), variant = LightTextVariant.Fine)
+    }
+}
+
+@Composable
+private fun scaleCaptionColor(active: Boolean): Color {
+    val base = LightThemeTokens.colors.contentSecondary
+    return if (active) base else base.copy(alpha = 0.35f)
 }
 
 // Shared per-channel styling. depth = tick's long axis (grid units), thickness = its short axis; the
