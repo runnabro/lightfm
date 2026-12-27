@@ -17,8 +17,9 @@ data class Station(
     val tags: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
-    val frequency: Double? = null, // real FM frequency (FCC, or parsed from the name)
+    val frequency: Double? = null, // FM MHz only (FCC, or parsed from the name). Never AM as 0.61.
     val callSign: String? = null,  // FCC call sign when this channel is FCC-backed
+    val frequencyKhz: Int? = null, // AM, integer kHz (610 not 0.61). Null on FM rows.
 )
 
 // Formats the stock SDK's ExoPlayer can't play — DASH/SmoothStreaming (no modules) and raw playlists
