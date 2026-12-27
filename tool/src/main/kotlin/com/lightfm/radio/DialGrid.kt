@@ -1,5 +1,7 @@
 package com.lightfm.radio
 
+import kotlin.math.roundToInt
+
 /**
  * FM band geometry for the scrollable dial.
  *
@@ -17,7 +19,13 @@ data class DialGrid(
 ) {
     fun channelFrequency(channel: Int): Double = minFreq + channel * step
 
-    fun channelLabel(channel: Int): String = "%.1f".format(channelFrequency(channel))
+    /** Integer kHz for AM (step ≥ 1); one-decimal MHz for FM. */
+    val isKhz: Boolean get() = step >= 1.0
+
+    fun formatFrequency(freq: Double): String =
+        if (isKhz) freq.roundToInt().toString() else "%.1f".format(freq)
+
+    fun channelLabel(channel: Int): String = formatFrequency(channelFrequency(channel))
 
     /** Nearest dial index for a real frequency, or null if outside the band. */
     fun channelForFrequency(freq: Double): Int? {
@@ -27,8 +35,16 @@ data class DialGrid(
 
     val lastChannel: Int get() = channelCount - 1
 
-    /** Major tick labels every 2 MHz (same visual density on US and Region 1 scales). */
-    fun showMajorLabel(channel: Int): Boolean = channel % majorLabelInterval == 0
+    /**
+     * FM: a number every 2 MHz. AM stub: 540 then every 100 kHz (600, 700, …) so labels stay
+     * real kHz, not Sony's compressed x10kHz faceplate numbers.
+     */
+    fun showMajorLabel(channel: Int): Boolean {
+        if (channel !in 0 until channelCount) return false
+        if (!isKhz) return channel % majorLabelInterval == 0
+        val khz = channelFrequency(channel).roundToInt()
+        return khz == minFreq.roundToInt() || khz % 100 == 0
+    }
 
     private val majorLabelInterval: Int
         get() = (2.0 / step).toInt().coerceAtLeast(1)
@@ -36,6 +52,12 @@ data class DialGrid(
     companion object {
         /** US FCC / Region 2 200 kHz: 88.1 → 107.9 MHz, 0.2 MHz steps (100 channels). */
         val US = DialGrid(minFreq = 88.1, step = 0.2, channelCount = 100)
+
+        /**
+         * Placeholder US MW until AmGrid.forCountry lands: 540–1700 kHz, 10 kHz (117 channels).
+         * Empty station map is fine — the two-sided dial still needs a real tick grid.
+         */
+        val US_AM = DialGrid(minFreq = 540.0, step = 10.0, channelCount = 117)
 
         /** ITU Region 1 Band II: 87.5 → 108.0 MHz, 0.1 MHz steps (206 channels). */
         val REGION1 = DialGrid(minFreq = 87.5, step = 0.1, channelCount = 206)
@@ -73,6 +95,6 @@ private val REGION2_200KHZ = setOf(
 
 /** Header / dial readout: licensed frequency when known, else the grid label for the channel. */
 fun tunedFrequencyLabel(grid: DialGrid, channel: Int, station: Station?): String {
-    val freq = station?.frequency
-    return if (freq != null) "%.1f".format(freq) else grid.channelLabel(channel)
+    val freq = station?.frequency ?: return grid.channelLabel(channel)
+    return grid.formatFrequency(freq)
 }

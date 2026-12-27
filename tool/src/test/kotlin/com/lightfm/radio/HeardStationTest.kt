@@ -60,6 +60,22 @@ class HeardStationTest {
     }
 
     @Test
+    fun amPreviewUsesTheAmGridNotFmSlots() {
+        val ksfo = Station(uuid = "ksfo", name = "KSFO", url = "https://example.com/ksfo", frequency = 810.0)
+        val state = HomeUiState(
+            activeBand = RadioBand.AM,
+            amStationByChannel = mapOf(27 to ksfo),
+            currentChannel = 27,
+            dialPreviewing = true,
+            displayChannel = 27,
+            playbackStation = kyld,
+            stationByChannel = mapOf(1 to london),
+        )
+        assertEquals(ksfo, state.heardStation)
+        assertEquals("810", tunedFrequencyLabel(state.activeGrid, state.displayChannel, state.heardStation))
+    }
+
+    @Test
     fun overwritingTheActiveSlotDoesNotChangeHeardStation() {
         val overwritten = londonDial(
             activeSlot = 0,

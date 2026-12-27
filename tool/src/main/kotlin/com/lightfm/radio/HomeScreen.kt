@@ -73,7 +73,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                     when (state.mode) {
                         is HomeMode.Tuned -> RadioHeader(
                             line1 = tunedFrequencyLabel(
-                                state.dialGrid,
+                                state.activeGrid,
                                 state.displayChannel,
                                 state.heardStation,
                             ),
@@ -92,10 +92,11 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                                 state = state,
                                 commands = viewModel.dialCommands,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                                onActivateBand = viewModel::activateBand,
+                                onCenter = viewModel::onCenterChanged,
                                 onDialTouchScrollStarted = viewModel::onDialTouchScrollStarted,
                                 onSettled = viewModel::onSettled,
                                 onTapChannel = viewModel::tuneAndPlay,
-                                onCenter = viewModel::onCenterChanged,
                             )
                             PresetRow(
                                 state = state,

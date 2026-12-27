@@ -104,9 +104,15 @@ data class DialSlot(
     val station: Station,
 )
 
+/** Which scale is live on the two-sided dial. Default FM so existing caches never open on AM. */
+@Serializable
+enum class RadioBand { AM, FM }
+
 /** Last fully built dial. Returning launches paint this, then refresh in the background. */
 @Serializable
 data class CachedDial(
+    val activeBand: RadioBand = RadioBand.FM,
+    val amChannel: Int = 0,
     val countryCode: String? = null,
     val currentChannel: Int = 0,
     val label: String,
@@ -151,10 +157,15 @@ sealed interface HomeMode {
 data class HomeUiState(
     val mode: HomeMode = HomeMode.Loading,
     val label: String = "",
+    val activeBand: RadioBand = RadioBand.FM,
     val dialGrid: DialGrid = DialGrid.US,
+    val amGrid: DialGrid = DialGrid.US_AM,
     val stationByChannel: Map<Int, Station> = emptyMap(),
+    val amStationByChannel: Map<Int, Station> = emptyMap(),
     val currentChannel: Int = 0,
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
+    val parkedAmChannel: Int = 0,
+    val parkedFmChannel: Int = 0,
     val dialPreviewing: Boolean = false, // finger/wheel still moving; header follows the tick even on the original channel
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
@@ -169,7 +180,10 @@ data class HomeUiState(
     val verticalDial: Boolean = false,
     val sheetOpen: Boolean = false,
 ) {
-    val current: Station? get() = stationByChannel[currentChannel]
+    val activeGrid: DialGrid get() = if (activeBand == RadioBand.AM) amGrid else dialGrid
+    val activeStations: Map<Int, Station>
+        get() = if (activeBand == RadioBand.AM) amStationByChannel else stationByChannel
+    val current: Station? get() = activeStations[currentChannel]
     val hasStations: Boolean get() = stationByChannel.isNotEmpty()
     /**
      * Header readout: the preview tick while scrolling, otherwise the station actually playing
@@ -177,9 +191,20 @@ data class HomeUiState(
      */
     val heardStation: Station?
         get() {
-            if (dialPreviewing) return stationByChannel[displayChannel]
-            return playbackStation ?: stationByChannel[displayChannel]
+            if (dialPreviewing) return activeStations[displayChannel]
+            return playbackStation ?: activeStations[displayChannel]
         }
+
+    fun gridFor(band: RadioBand): DialGrid = if (band == RadioBand.AM) amGrid else dialGrid
+
+    fun parkedChannel(band: RadioBand): Int = when {
+        band == activeBand -> displayChannel
+        band == RadioBand.AM -> parkedAmChannel
+        else -> parkedFmChannel
+    }
+
+    fun stationsFor(band: RadioBand): Map<Int, Station> =
+        if (band == RadioBand.AM) amStationByChannel else stationByChannel
     // Offer "+" (add another slot) only once every existing slot is filled.
     val canAddPreset: Boolean get() = presets.isNotEmpty() && presets.all { it != null }
 }
