@@ -365,8 +365,9 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
 }
 
 /**
- * Sony-style AM/FM names on the scale itself — not a header chip.
- * Horizontal: AM above / FM below. Vertical: AM left / FM right.
+ * Sony-style AM/FM names at the foot of each scale — not a header chip.
+ * Vertical: AM left / FM right, captions at the column feet.
+ * Horizontal: AM above / FM below, captions at the left of each side.
  * Dual-scale UI should pass [amActive]/[fmActive] from the selected band and leave the header
  * as frequency + station name.
  */
@@ -380,8 +381,8 @@ internal fun BoxScope.ScaleBandCaptions(
     val amColor = scaleCaptionColor(amActive)
     val fmColor = scaleCaptionColor(fmActive)
     if (vertical) {
-        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.TopStart).padding(pad), variant = LightTextVariant.Fine)
-        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.TopEnd).padding(pad), variant = LightTextVariant.Fine)
+        LightText("AM", color = amColor, modifier = Modifier.align(Alignment.BottomStart).padding(pad), variant = LightTextVariant.Fine)
+        LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.BottomEnd).padding(pad), variant = LightTextVariant.Fine)
     } else {
         LightText("AM", color = amColor, modifier = Modifier.align(Alignment.TopStart).padding(pad), variant = LightTextVariant.Fine)
         LightText("FM", color = fmColor, modifier = Modifier.align(Alignment.BottomStart).padding(pad), variant = LightTextVariant.Fine)
