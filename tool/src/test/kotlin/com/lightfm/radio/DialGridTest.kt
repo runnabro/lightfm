@@ -77,4 +77,54 @@ class DialGridTest {
         assertTrue(!isUsZipQuery("Berlin"))
         assertTrue(!isUsZipQuery("D02"))
     }
+
+    @Test
+    fun usAmStubIsTenKhzFrom540To1700() {
+        val grid = DialGrid.US_AM
+        assertEquals(540.0, grid.minFreq)
+        assertEquals(10.0, grid.step)
+        assertEquals(117, grid.channelCount)
+        assertEquals(0, grid.channelForFrequency(540.0))
+        assertEquals(27, grid.channelForFrequency(810.0))
+        assertEquals(53, grid.channelForFrequency(1070.0))
+        assertEquals(grid.lastChannel, grid.channelForFrequency(1700.0))
+        assertNull(grid.channelForFrequency(530.0))
+        assertNull(grid.channelForFrequency(1710.0))
+    }
+
+    @Test
+    fun amLabelsAreRealKhzNotSonyX10() {
+        val grid = DialGrid.US_AM
+        assertEquals("540", grid.channelLabel(0))
+        assertEquals("810", grid.channelLabel(27))
+        assertEquals("1070", grid.channelLabel(53))
+        assertEquals("1700", grid.channelLabel(grid.lastChannel))
+        assertTrue(grid.channelLabel(0) != "54")
+        assertTrue(grid.channelLabel(27) != "81")
+        assertTrue(grid.showMajorLabel(0))
+        assertTrue(grid.showMajorLabel(grid.channelForFrequency(600.0)!!))
+        assertTrue(!grid.showMajorLabel(27)) // 810 is a station/parked number, not a 100 kHz major
+    }
+
+    @Test
+    fun tunedFrequencyLabelUsesBandUnits() {
+        assertEquals("94.9", tunedFrequencyLabel(DialGrid.US, 34, null))
+        assertEquals("810", tunedFrequencyLabel(DialGrid.US_AM, 27, null))
+        assertEquals(
+            "810",
+            tunedFrequencyLabel(
+                DialGrid.US_AM,
+                27,
+                Station(uuid = "ksfo", name = "KSFO", url = "", frequency = 810.0),
+            ),
+        )
+        assertEquals(
+            "94.9",
+            tunedFrequencyLabel(
+                DialGrid.US,
+                34,
+                Station(uuid = "kyld", name = "KYLD", url = "", frequency = 94.9),
+            ),
+        )
+    }
 }
