@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -282,17 +282,12 @@ private fun HorizontalDualBand(
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
-        BandFootCaption(
-            "AM",
-            state.activeBand == RadioBand.AM,
-            Modifier.align(Alignment.TopStart),
-            onClick = { onActivateBand(RadioBand.AM) },
-        )
-        BandFootCaption(
-            "FM",
-            state.activeBand == RadioBand.FM,
-            Modifier.align(Alignment.BottomStart),
-            onClick = { onActivateBand(RadioBand.FM) },
+        ScaleBandCaptions(
+            amActive = state.activeBand == RadioBand.AM,
+            fmActive = state.activeBand == RadioBand.FM,
+            onActivateAm = { onActivateBand(RadioBand.AM) },
+            onActivateFm = { onActivateBand(RadioBand.FM) },
+            vertical = false,
         )
     }
 }
@@ -513,17 +508,12 @@ private fun VerticalDualBand(
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
-        BandFootCaption(
-            "AM",
-            state.activeBand == RadioBand.AM,
-            Modifier.align(Alignment.BottomStart).offset(x = 0.4f.gridUnitsAsDp()),
-            onClick = { onActivateBand(RadioBand.AM) },
-        )
-        BandFootCaption(
-            "FM",
-            state.activeBand == RadioBand.FM,
-            Modifier.align(Alignment.BottomEnd).offset(x = -(0.4f.gridUnitsAsDp())),
-            onClick = { onActivateBand(RadioBand.FM) },
+        ScaleBandCaptions(
+            amActive = state.activeBand == RadioBand.AM,
+            fmActive = state.activeBand == RadioBand.FM,
+            onActivateAm = { onActivateBand(RadioBand.AM) },
+            onActivateFm = { onActivateBand(RadioBand.FM) },
+            vertical = true,
         )
     }
 }
@@ -675,24 +665,35 @@ private fun ParkedVerticalScale(
     }
 }
 
+/**
+ * Sony-style AM/FM names at the foot of each scale — not a header chip.
+ * Vertical: AM left / FM right, captions at the column feet.
+ * Horizontal: AM above / FM below, captions at the left of each side.
+ * Dual-scale passes [amActive]/[fmActive] from the selected band; tap activates that band.
+ */
 @Composable
-private fun BandFootCaption(
-    label: String,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+internal fun BoxScope.ScaleBandCaptions(
+    amActive: Boolean = false,
+    fmActive: Boolean = true,
+    onActivateAm: (() -> Unit)? = null,
+    onActivateFm: (() -> Unit)? = null,
+    vertical: Boolean,
 ) {
-    val color = if (active) {
-        LightThemeTokens.colors.contentSecondary
-    } else {
-        LightThemeTokens.colors.contentSecondary.copy(alpha = 0.3f)
-    }
-    LightText(
-        label,
-        color = color,
-        modifier = modifier.lightClickable(onClick = onClick),
-        variant = LightTextVariant.Fine,
-    )
+    val pad = 0.6f.gridUnitsAsDp()
+    val amColor = scaleCaptionColor(amActive)
+    val fmColor = scaleCaptionColor(fmActive)
+    val amMod = Modifier.align(if (vertical) Alignment.BottomStart else Alignment.TopStart).padding(pad)
+        .then(if (onActivateAm != null) Modifier.lightClickable(onClick = onActivateAm) else Modifier)
+    val fmMod = Modifier.align(if (vertical) Alignment.BottomEnd else Alignment.BottomStart).padding(pad)
+        .then(if (onActivateFm != null) Modifier.lightClickable(onClick = onActivateFm) else Modifier)
+    LightText("AM", color = amColor, modifier = amMod, variant = LightTextVariant.Fine)
+    LightText("FM", color = fmColor, modifier = fmMod, variant = LightTextVariant.Fine)
+}
+
+@Composable
+private fun scaleCaptionColor(active: Boolean): Color {
+    val base = LightThemeTokens.colors.contentSecondary
+    return if (active) base else base.copy(alpha = 0.35f)
 }
 
 // Fades the band into the background at the two edges it scrolls toward (top/bottom vertical,

@@ -54,7 +54,7 @@ fun Station.presetLabel(): String {
     return stripped.take(4).ifBlank { "—" }
 }
 
-fun Station.presetFrequencyLabel(): String? = frequency?.let { "%.1f".format(it) }
+fun Station.presetFrequencyLabel(): String? = frequency?.let { frequencyReadout(it) }
 
 /** A saved memory slot (0..5) holding a whole station so it plays even off the current dial. */
 @Serializable
@@ -104,7 +104,7 @@ data class DialSlot(
     val station: Station,
 )
 
-/** Which scale is live on the two-sided dial. Default FM so existing caches never open on AM. */
+/** Which scale is live on the two-sided dial. Captions live on the dial, not in the header. */
 @Serializable
 enum class RadioBand { AM, FM }
 

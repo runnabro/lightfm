@@ -3,6 +3,39 @@ package com.lightfm.radio
 import kotlin.math.roundToInt
 
 /**
+ * FM tops out ~108 MHz; AM is stored as integer kHz (531+). Values in between are not a real
+ * broadcast channel, so the readout may suffix the band name.
+ */
+private const val AM_KHZ_READOUT_FLOOR = 200.0
+
+/** ITU Region 1 MW starts at 531 kHz; below that an integer is not a clear AM channel. */
+private const val MW_KHZ_MIN = 531.0
+
+fun inferRadioBand(frequency: Double): RadioBand =
+    if (frequency >= AM_KHZ_READOUT_FLOOR) RadioBand.AM else RadioBand.FM
+
+/** Major-tick / header number for AM. Real kHz ("810"), never Sony compressed x10 kHz ("81"). */
+fun amScaleLabel(khz: Int): String = khz.toString()
+
+/**
+ * Header and preset readout. Scale captions carry AM/FM, so this is "810" or "94.9" unless the
+ * number could be either band.
+ */
+fun frequencyReadout(frequency: Double, band: RadioBand = inferRadioBand(frequency)): String {
+    val number = when (band) {
+        RadioBand.AM -> amScaleLabel(frequency.roundToInt())
+        RadioBand.FM -> "%.1f".format(frequency)
+    }
+    return if (bandSuffixNeeded(frequency, band)) "$number ${band.name}" else number
+}
+
+internal fun bandSuffixNeeded(frequency: Double, band: RadioBand): Boolean {
+    if (band == RadioBand.FM) return false
+    if (frequency >= MW_KHZ_MIN) return false
+    return true
+}
+
+/**
  * FM band geometry for the scrollable dial.
  *
  * - ITU Region 2 200 kHz markets (US/CA/MX and US territories): 88.1–107.9 / 0.2 MHz
@@ -19,13 +52,11 @@ data class DialGrid(
 ) {
     fun channelFrequency(channel: Int): Double = minFreq + channel * step
 
-    /** Integer kHz for AM (step ≥ 1); one-decimal MHz for FM. */
+    /** Integer kHz for the AM stub (step ≥ 1); one-decimal MHz for FM. */
     val isKhz: Boolean get() = step >= 1.0
 
-    fun formatFrequency(freq: Double): String =
-        if (isKhz) freq.roundToInt().toString() else "%.1f".format(freq)
-
-    fun channelLabel(channel: Int): String = formatFrequency(channelFrequency(channel))
+    fun channelLabel(channel: Int): String =
+        frequencyReadout(channelFrequency(channel), if (isKhz) RadioBand.AM else RadioBand.FM)
 
     /** Nearest dial index for a real frequency, or null if outside the band. */
     fun channelForFrequency(freq: Double): Int? {
@@ -96,5 +127,6 @@ private val REGION2_200KHZ = setOf(
 /** Header / dial readout: licensed frequency when known, else the grid label for the channel. */
 fun tunedFrequencyLabel(grid: DialGrid, channel: Int, station: Station?): String {
     val freq = station?.frequency ?: return grid.channelLabel(channel)
-    return grid.formatFrequency(freq)
+    val band = if (grid.isKhz) RadioBand.AM else inferRadioBand(freq)
+    return frequencyReadout(freq, band)
 }
