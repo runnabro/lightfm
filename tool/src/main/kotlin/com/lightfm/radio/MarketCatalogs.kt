@@ -3,17 +3,20 @@ package com.lightfm.radio
 /**
  * Optional per-country overlay on the generic Radio Browser path: a license table (true channels)
  * plus stream pins. US/GB/IE are the first three overlays; any other ISO2 can drop in
- * `{cc}_fm.txt` + `{cc}_streams*.txt` without a new dial builder.
+ * `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt` without a new dial builder.
  */
 internal data class MarketOverlay(
+    val amLicenseStations: List<OfcomStation> = emptyList(),
     val bbcStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val countryCode: String,
+    val fccAmStations: List<FccStation> = emptyList(),
     val fccStations: List<FccStation> = emptyList(),
     val licenseStations: List<OfcomStation> = emptyList(),
     val rteStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val streamOverrides: Map<String, StreamOverride> = emptyMap(),
     val usStreamCatalog: UsStreamCatalog? = null,
 ) {
+    val hasAmLicenseTable: Boolean get() = fccAmStations.isNotEmpty() || amLicenseStations.isNotEmpty()
     val hasLicenseTable: Boolean get() = fccStations.isNotEmpty() || licenseStations.isNotEmpty()
 }
 
@@ -38,7 +41,9 @@ internal object MarketCatalogs {
     }
 
     private fun loadUs(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        amLicenseStations = OfcomStations.parse(readAsset("us_am.txt")),
         countryCode = "US",
+        fccAmStations = FccStations.parse(readAsset("fcc_am.csv")),
         fccStations = FccStations.parse(readAsset("fcc_fm.csv")),
         usStreamCatalog = UsStreamCatalog.from(
             readAsset("radiogarden_streams.txt"),
@@ -52,6 +57,7 @@ internal object MarketCatalogs {
     )
 
     private fun loadGb(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        amLicenseStations = loadGbAm(readAsset),
         bbcStreamOverrides = StreamOverrides.parse(readAsset("bbc_uk_streams.txt")),
         countryCode = "GB",
         licenseStations = OfcomStations.parse(readAsset("ofcom_fm.txt")),
@@ -63,6 +69,7 @@ internal object MarketCatalogs {
     )
 
     private fun loadIe(readAsset: (String) -> ByteArray?): MarketOverlay = MarketOverlay(
+        amLicenseStations = OfcomStations.parse(readAsset("ie_am.txt")),
         countryCode = "IE",
         licenseStations = OfcomStations.parse(readAsset("ie_fm.txt")),
         rteStreamOverrides = StreamOverrides.parse(readAsset("rte_ie_streams.txt")),
@@ -70,15 +77,23 @@ internal object MarketCatalogs {
             StreamOverrides.parse(readAsset("ie_streams.pinned.txt")),
     )
 
-    /** Optional `{cc}_fm.txt` + stream pins — same TSV shapes as Ofcom / IE. */
+    /** Optional `{cc}_fm.txt` / `{cc}_am.txt` + stream pins — same TSV shapes as Ofcom / IE. */
     private fun loadGeneric(cc: String, readAsset: (String) -> ByteArray?): MarketOverlay {
         val prefix = cc.lowercase()
         return MarketOverlay(
+            amLicenseStations = OfcomStations.parse(readAsset("${prefix}_am.txt")),
             countryCode = cc,
             licenseStations = OfcomStations.parse(readAsset("${prefix}_fm.txt")),
             streamOverrides = StreamOverrides.parse(readAsset("${prefix}_streams.txt")) +
                 StreamOverrides.parse(readAsset("${prefix}_streams.generated.txt")) +
                 StreamOverrides.parse(readAsset("${prefix}_streams.pinned.txt")),
         )
+    }
+
+    /** Ofcom MF if bundled; otherwise the generic `gb_am.txt` overlay. Neither is required. */
+    private fun loadGbAm(readAsset: (String) -> ByteArray?): List<OfcomStation> {
+        val ofcom = OfcomStations.parse(readAsset("ofcom_am.txt"))
+        if (ofcom.isNotEmpty()) return ofcom
+        return OfcomStations.parse(readAsset("gb_am.txt"))
     }
 }

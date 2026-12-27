@@ -116,4 +116,69 @@ class RadioBrowserNormalizeTest {
         assertNull(parseFrequency("Live 105"))
         assertNull(parseFrequency("no frequency here"))
     }
+
+    @Test
+    fun parseAmKhzUsesRegionStepsAndContext() {
+        assertEquals(810, parseAmKhz("810 KSFO", "US"))
+        assertEquals(1010, parseAmKhz("1010 WINS", "US"))
+        assertEquals(720, parseAmKhz("WDR 720 AM", "DE"))
+        assertEquals(909, parseAmKhz("BBC Radio 5 Live 909 AM", "GB"))
+        assertEquals(1152, parseAmKhz("LBC 1152 kHz", "GB"))
+        assertNull(parseAmKhz("88.5 KQED", "US"))
+        assertNull(parseAmKhz("94.9", "US"))
+        assertNull(parseAmKhz("Live 105", "US"))
+        assertNull(parseAmKhz("Internet Radio", "US"))
+        assertNull(parseAmKhz("909 AM", "US"))
+        assertNull(parseAmKhz("720", "DE"))
+    }
+
+    @Test
+    fun amKhzRangeIsTenInAmericasNineElsewhere() {
+        assertEquals(Triple(540, 1700, 10), amKhzRange("US"))
+        assertEquals(Triple(540, 1700, 10), amKhzRange("BR"))
+        assertEquals(Triple(540, 1700, 10), amKhzRange("MX"))
+        assertEquals(Triple(540, 1700, 10), amKhzRange(null))
+        assertEquals(Triple(531, 1602, 9), amKhzRange("DE"))
+        assertEquals(Triple(531, 1602, 9), amKhzRange("JP"))
+        assertEquals(Triple(531, 1602, 9), amKhzRange("AU"))
+        assertEquals(Triple(531, 1602, 9), amKhzRange("GB"))
+    }
+
+    @Test
+    fun amDialCapMatchesFineFmHeadroom() {
+        assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("US", am = true))
+        assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("GB", am = true))
+        assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("DE", am = true))
+        assertEquals(RadioBrowserClient.FINE_DIAL_CAP, radioBrowserDialCap("GB", am = false))
+        assertEquals(RadioBrowserClient.DIAL_CAP, radioBrowserDialCap("US", am = false))
+        assertEquals(220, RadioBrowserClient.AM_DIAL_CAP)
+        assertEquals(RadioBrowserClient.FINE_DIAL_CAP, RadioBrowserClient.AM_DIAL_CAP)
+    }
+
+    @Test
+    fun extraQueriesStillCoverBbcAndRte() {
+        val gb = extraQueriesFor("GB")
+        val ie = extraQueriesFor("IE")
+        assertTrue(gb.contains("BBC Radio 4"))
+        assertTrue(gb.contains("BBC Radio 5 live"))
+        assertTrue(gb.contains("BBC World Service"))
+        assertTrue(ie.any { it.contains("RTÉ Radio 1") || it.contains("RTE Radio 1") })
+        assertTrue(ie.any { it.contains("2FM") })
+        assertTrue(extraQueriesFor("US").isEmpty())
+        assertTrue(extraQueriesFor("DE").isEmpty())
+    }
+
+    @Test
+    fun gbAmStillMergesNationalsViaExtraQueries() {
+        assertTrue(
+            shouldAbsorbCountryPool(
+                state = "Greater London",
+                extraQueries = extraQueriesFor("GB").isNotEmpty(),
+                streamableCount = 500,
+                dialCap = RadioBrowserClient.AM_DIAL_CAP,
+                stepMhz = 9.0,
+                thinGrid = true,
+            ),
+        )
+    }
 }

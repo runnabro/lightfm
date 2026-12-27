@@ -48,10 +48,113 @@ class DialAssemblyTest {
         assertTrue(dial.values.any { it.uuid == "c" })
     }
 
+    @Test
+    fun fillEmptySlotsDoesNotPackAmLeftovers() {
+        val grid = AM_US
+        val leftover = Station("x", "Internet Radio", "https://example.com/live")
+        val dial = LinkedHashMap<Int, Station>()
+        DialAssembly.fillEmptySlots(dial, listOf(leftover), grid, lat = 37.77, lon = -122.42)
+        assertTrue(dial.isEmpty())
+        DialAssembly.fillEmptySlots(
+            dial,
+            listOf(leftover),
+            DialGrid.US,
+            lat = 37.77,
+            lon = -122.42,
+            packLeftovers = false,
+        )
+        assertTrue(dial.isEmpty())
+    }
+
+    @Test
+    fun fillParsedAmKhzPlacesOnlyOnGridAndSkipsFmMhz() {
+        val grid = AM_US
+        val dial = LinkedHashMap<Int, Station>()
+        val ksfo = Station("ksfo", "810 KSFO", "https://ksfo.example/live", frequency = 810.0)
+        val fm = Station("kqed", "88.5 KQED", "https://kqed.example/live", frequency = 88.5)
+        val noFreq = Station("web", "SomaFM", "https://soma.example/live")
+        DialAssembly.fillParsedAmKhz(dial, listOf(ksfo, fm, noFreq), grid)
+        val ch = exactChannelForKhz(grid, 810)!!
+        assertEquals("810 KSFO", dial[ch]?.name)
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun genericAmDialPlacesParsedKhzOnly() {
+        val leftover = Station("web", "FluxFM", "https://flux.example/live")
+        val wdr = Station("wdr", "WDR 720 AM", "https://wdr.example/live", frequency = 720.0)
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(leftover, wdr),
+            grid = AM_R1,
+            lat = 50.94,
+            lon = 6.96,
+        )
+        val ch = exactChannelForKhz(AM_R1, 720)!!
+        assertEquals("WDR 720 AM", dial[ch]?.name)
+        assertTrue(dial.values.none { it.name == "FluxFM" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun usAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val fcc = listOf(FccStation("KSFO", 810.0, 37.77, -122.42))
+        val rb = listOf(
+            Station("ksfo", "810 KSFO", "https://ksfo.example/live", frequency = 810.0),
+            Station("web", "Internet Radio", "https://example.com/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            fccAmStations = fcc,
+        )
+        val ch = exactChannelForKhz(AM_US, 810)!!
+        assertEquals("KSFO", dial[ch]?.name)
+        assertEquals("https://ksfo.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun gbAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val ofcom = listOf(OfcomStation("LBC", 1152.0, 51.51, -0.13))
+        val rb = listOf(
+            Station("lbc", "LBC 1152 AM", "https://lbc.example/live", frequency = 1152.0),
+            Station("web", "Community Web", "https://web.example/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+        )
+        val ch = exactChannelForKhz(AM_R1, 1152)!!
+        assertEquals("LBC", dial[ch]?.name)
+        assertEquals("https://lbc.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name.contains("Community") })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun parsedAmKhzDoesNotSnapNineKhzOntoTenKhzGrid() {
+        val grid = AM_US
+        val dial = LinkedHashMap<Int, Station>()
+        val r1 = Station("five", "BBC Radio 5 Live 909 AM", "https://bbc.example/5", frequency = 909.0)
+        DialAssembly.fillParsedAmKhz(dial, listOf(r1), grid)
+        assertTrue(dial.isEmpty())
+    }
+
     private fun fillRbByFrequencyForTest(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
         for (s in rb) {
             val ch = s.frequency?.let(grid::channelForFrequency) ?: continue
             if (ch !in dial) dial[ch] = s
         }
+    }
+
+    companion object {
+        private val AM_US = DialGrid(channelCount = 117, minFreq = 540.0, step = 10.0)
+        private val AM_R1 = DialGrid(channelCount = 120, minFreq = 531.0, step = 9.0)
     }
 }

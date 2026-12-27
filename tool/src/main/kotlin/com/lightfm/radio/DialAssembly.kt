@@ -1,10 +1,18 @@
 package com.lightfm.radio
 
+import kotlin.math.abs
+
+/** AM leftover packing puts internet streams on real empty carriers — FM-only. */
+internal fun isAmGrid(grid: DialGrid): Boolean = grid.step >= 1.0
+
 /**
  * Shared international-dial helpers: overlay pins on Radio Browser rows, then pack leftover
- * streamable stations onto empty channels. Used whether or not a transmitter table is present.
+ * streamable stations onto empty **FM** channels. AM never packs leftovers — only licensees
+ * and Radio Browser rows whose AM kHz parsed onto a real tick.
  */
 internal object DialAssembly {
+
+    const val AM_RADIUS_KM = 90.0
 
     fun applyPins(stations: List<Station>, pins: Map<String, StreamOverride>): List<Station> {
         if (pins.isEmpty() || stations.isEmpty()) return stations
@@ -17,13 +25,86 @@ internal object DialAssembly {
         }
     }
 
+    /**
+     * AM dial: nearby licensees (FCC / `{cc}_am.txt`) first, then Radio Browser only when the
+     * title parsed to a region-valid kHz. Does not call [fillEmptySlots].
+     */
+    fun buildAmDial(
+        rb: List<Station>,
+        grid: DialGrid,
+        lat: Double?,
+        lon: Double?,
+        amLicenseStations: List<OfcomStation> = emptyList(),
+        fccAmStations: List<FccStation> = emptyList(),
+        pins: Map<String, StreamOverride> = emptyMap(),
+        radiusKm: Double = AM_RADIUS_KM,
+    ): Map<Int, Station> {
+        val dial = LinkedHashMap<Int, Station>()
+        val pinned = applyPins(rb, pins)
+        if (lat != null && lon != null) {
+            if (fccAmStations.isNotEmpty()) {
+                for ((ch, f) in FccStations.near(fccAmStations, lat, lon, radiusKm, grid)) {
+                    dial[ch] = Station(
+                        callSign = f.callSign,
+                        frequency = f.frequency,
+                        lat = f.lat,
+                        lon = f.lon,
+                        name = f.callSign,
+                        url = "",
+                        uuid = f.callSign,
+                    )
+                }
+            }
+            if (amLicenseStations.isNotEmpty()) {
+                for ((ch, t) in OfcomStations.near(amLicenseStations, lat, lon, radiusKm, grid)) {
+                    if (ch in dial) continue
+                    dial[ch] = Station(
+                        frequency = t.frequency,
+                        lat = t.lat,
+                        lon = t.lon,
+                        name = t.name,
+                        url = "",
+                        uuid = t.name,
+                    )
+                }
+            }
+        }
+        fillParsedAmKhz(dial, pinned, grid)
+        return dial
+    }
+
+    /**
+     * Place Radio Browser rows onto empty AM ticks when [Station.frequency] is integer kHz on
+     * [grid]. Also attach a stream to a licensee already on that channel. Never invents a kHz.
+     */
+    fun fillParsedAmKhz(
+        dial: MutableMap<Int, Station>,
+        rb: List<Station>,
+        grid: DialGrid,
+    ) {
+        for (s in rb) {
+            val khz = amKhzOf(s) ?: continue
+            val ch = exactChannelForKhz(grid, khz) ?: continue
+            val existing = dial[ch]
+            if (existing == null) {
+                dial[ch] = s.copy(frequency = khz.toDouble())
+                continue
+            }
+            if (!existing.hasStream && s.hasStream) {
+                dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
+            }
+        }
+    }
+
     fun fillEmptySlots(
         dial: MutableMap<Int, Station>,
         rb: List<Station>,
         grid: DialGrid,
         lat: Double?,
         lon: Double?,
+        packLeftovers: Boolean = true,
     ) {
+        if (!packLeftovers || isAmGrid(grid)) return
         val usedUuids = HashSet<String>()
         val usedUrls = HashSet<String>()
         for (s in dial.values) {
@@ -53,4 +134,19 @@ internal object DialAssembly {
             }
         }
     }
+}
+
+/** Integer kHz stored on [Station.frequency]; FM MHz (76–108) is never treated as AM. */
+internal fun amKhzOf(station: Station): Int? {
+    val f = station.frequency ?: return null
+    if (f in 76.0..108.0) return null
+    val khz = f.toInt()
+    if (abs(khz - f) > 0.01) return null
+    return khz
+}
+
+internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {
+    val ch = grid.channelForFrequency(khz.toDouble()) ?: return null
+    if (abs(grid.channelFrequency(ch) - khz) > 0.01) return null
+    return ch
 }

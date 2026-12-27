@@ -223,7 +223,9 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 
 ### Overlays (optional)
 
-US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq/lat/lon) and `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct FM is enough; do not clone the US/UK/IE catalogs country by country.
+US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq MHz/lat/lon) and/or `{cc}_am.txt` (name/freq kHz/lat/lon) plus `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct is enough; do not clone the US/UK/IE catalogs country by country.
+
+AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. US AM licensees come from bundled `fcc_am.csv` when present; GB may later add Ofcom MF as `ofcom_am.txt` or `gb_am.txt`. BBC/RTÉ extra Radio Browser name queries still run on AM.
 
 ### Ireland (IE)
 
