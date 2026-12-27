@@ -212,6 +212,12 @@ fun TunerDial(
 }
 
 private val RailThickness = 1.5.dp
+/** Short axis of every tick — same on AM and FM, active and parked. */
+private val TickThickness = 1.dp
+/** Longest tick (playable). The needle is a hairline of this length on each side of the rail. */
+private const val MaxTickDepthGu = 1.8f
+/** Previous FM needle (4.dp). Length is max tick depth so it doesn't paint over the frequency. */
+private val NeedleThickness = 4.dp
 
 // Horizontal: AM labels + ticks above the rail, FM ticks + labels below. Inactive side is a parked
 // ghost; the live LazyRow is the only thing that flings. Needle is a center hairline.
@@ -233,7 +239,7 @@ private fun HorizontalDualBand(
         val sidePad = ((boxMaxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 1.7f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val needleLen = 2.8f.gridUnitsAsDp()
+        val needleLen = MaxTickDepthGu.gridUnitsAsDp()
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                 HorizontalScale(
@@ -280,7 +286,7 @@ private fun HorizontalDualBand(
         }
         Box(
             Modifier.align(Alignment.Center)
-                .width(4.dp)
+                .width(NeedleThickness)
                 .height(needleLen * 2 + RailThickness)
                 .background(LightThemeTokens.colors.content),
         )
@@ -460,7 +466,7 @@ private fun VerticalDualBand(
         val sidePad = ((boxMaxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val needleLen = 2.8f.gridUnitsAsDp()
+        val needleLen = MaxTickDepthGu.gridUnitsAsDp()
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
                 VerticalScale(
@@ -507,7 +513,7 @@ private fun VerticalDualBand(
         }
         Box(
             Modifier.align(Alignment.Center)
-                .height(4.dp)
+                .height(NeedleThickness)
                 .width(needleLen * 2 + RailThickness)
                 .background(LightThemeTokens.colors.content),
         )
@@ -713,10 +719,10 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
     }
 }
 
-// Shared per-channel styling. depth = tick's long axis (grid units), thickness = its short axis; the
-// selected channel's label brightens to full content, ticks stay faint (number + needle carry the dial),
-// and a known station we can't stream dims so streamable ones pop. Inactive (parked) scales use the
-// same dim language as unstreamable ticks.
+// Shared per-channel styling. depth = tick's long axis (grid units); short-axis thickness is the same
+// on both scales. Active vs parked is alpha only. The selected channel's label brightens to full
+// content; ticks stay faint (number + needle carry the dial). A known station we can't stream dims
+// so streamable ones pop. Parked scales use the same dim language as unstreamable ticks.
 private class TickStyle(
     val depth: Float,
     val thickness: Dp,
@@ -735,7 +741,7 @@ private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean, dimmed
     val hasStation = entry != null
     val playable = entry?.hasStream == true
     val depth = when {
-        playable -> 1.8f
+        playable -> MaxTickDepthGu
         hasStation -> 1.3f
         else -> 0.8f
     }
@@ -753,7 +759,7 @@ private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean, dimmed
         unstreamable -> base.copy(alpha = 0.15f)
         else -> base.copy(alpha = 0.45f)
     }
-    return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, grid, hasStation, selected)
+    return TickStyle(depth, TickThickness, tickColor, labelColor, grid, hasStation, selected)
 }
 
 private fun LazyListState.centeredIndex(): Int {
