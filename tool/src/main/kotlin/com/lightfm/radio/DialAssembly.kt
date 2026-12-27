@@ -37,36 +37,45 @@ internal object DialAssembly {
         lat: Double?,
         lon: Double?,
         amLicenseStations: List<OfcomStation> = emptyList(),
+        countryCode: String? = null,
         fccAmStations: List<FccStation> = emptyList(),
         pins: Map<String, StreamOverride> = emptyMap(),
         radiusKm: Double = AM_RADIUS_KM,
+        usStreamCatalog: UsStreamCatalog? = null,
     ): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
-        val pinned = applyPins(rb, pins)
+        val amGrid = AmGrid.forCountry(countryCode)
+        val pinned = parseAmFromTitles(applyPins(rb, pins), amGrid)
         if (lat != null && lon != null) {
             if (fccAmStations.isNotEmpty()) {
-                for ((ch, f) in FccStations.near(fccAmStations, lat, lon, radiusKm, grid)) {
+                for ((ch, f) in FccStations.nearAm(fccAmStations, lat, lon, radiusKm, amGrid)) {
+                    val pin = usStreamCatalog?.overrideFor(f.callSign, f.frequency)
+                    val khz = Math.round(f.frequency).toInt()
                     dial[ch] = Station(
                         callSign = f.callSign,
                         frequency = f.frequency,
+                        frequencyKhz = khz,
                         lat = f.lat,
                         lon = f.lon,
-                        name = f.callSign,
-                        url = "",
-                        uuid = f.callSign,
+                        name = pin?.name?.ifBlank { f.callSign } ?: f.callSign,
+                        url = pin?.url.orEmpty(),
+                        uuid = pin?.let { "ov_${StreamOverrides.streamKey(f.callSign)}" } ?: f.callSign,
                     )
                 }
             }
             if (amLicenseStations.isNotEmpty()) {
                 for ((ch, t) in OfcomStations.near(amLicenseStations, lat, lon, radiusKm, grid)) {
                     if (ch in dial) continue
+                    val pin = pins[StreamOverrides.matchKey(t.name)]
+                    val khz = Math.round(t.frequency).toInt()
                     dial[ch] = Station(
                         frequency = t.frequency,
+                        frequencyKhz = khz,
                         lat = t.lat,
                         lon = t.lon,
-                        name = t.name,
-                        url = "",
-                        uuid = t.name,
+                        name = pin?.name?.ifBlank { t.name } ?: t.name,
+                        url = pin?.url.orEmpty(),
+                        uuid = pin?.let { "ov_${StreamOverrides.streamKey(t.name)}" } ?: t.name,
                     )
                 }
             }
@@ -74,6 +83,13 @@ internal object DialAssembly {
         fillParsedAmKhz(dial, pinned, grid)
         return dial
     }
+
+    /** Copy region-valid AM kHz from titles onto [Station.frequencyKhz] when missing. */
+    private fun parseAmFromTitles(stations: List<Station>, amGrid: AmGrid): List<Station> =
+        stations.map { s ->
+            val khz = s.frequencyKhz ?: parseAmKhz("${s.name} ${s.tags.orEmpty()}", amGrid)
+            if (khz != null) s.copy(frequency = khz.toDouble(), frequencyKhz = khz) else s
+        }
 
     /**
      * Place Radio Browser rows onto empty AM ticks when [Station.frequency] is integer kHz on
@@ -89,7 +105,7 @@ internal object DialAssembly {
             val ch = exactChannelForKhz(grid, khz) ?: continue
             val existing = dial[ch]
             if (existing == null) {
-                dial[ch] = s.copy(frequency = khz.toDouble())
+                dial[ch] = s.copy(frequency = khz.toDouble(), frequencyKhz = khz)
                 continue
             }
             if (!existing.hasStream && s.hasStream) {
@@ -138,8 +154,9 @@ internal object DialAssembly {
     }
 }
 
-/** Integer kHz stored on [Station.frequency]; FM MHz (76–108) is never treated as AM. */
+/** Integer kHz on [Station.frequencyKhz], or kHz stored on [Station.frequency]; FM MHz is never AM. */
 internal fun amKhzOf(station: Station): Int? {
+    station.frequencyKhz?.let { return it }
     val f = station.frequency ?: return null
     if (f in 76.0..108.0) return null
     val khz = f.toInt()

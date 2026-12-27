@@ -63,7 +63,6 @@ class MarketCatalogsTest {
         assertTrue(ov.streamOverrides.isEmpty())
         assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.fccStations.isEmpty())
-        assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.amLicenseStations.isEmpty())
     }
 

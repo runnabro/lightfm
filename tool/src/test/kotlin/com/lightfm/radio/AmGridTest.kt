@@ -90,4 +90,15 @@ class AmGridTest {
         assertNull(station.frequency)
         assertTrue(station.frequencyKhz!! >= 531)
     }
+
+    @Test
+    fun toDialGridMatchesIntegerKhzGeometry() {
+        assertEquals(DialGrid.US_AM, AmGrid.US.toDialGrid())
+        assertTrue(AmGrid.US.toDialGrid().isKhz)
+        val r1 = AmGrid.forCountry("GB").toDialGrid()
+        assertEquals(531.0, r1.minFreq)
+        assertEquals(9.0, r1.step)
+        assertEquals(120, r1.channelCount)
+        assertEquals("909", r1.channelLabel(r1.channelForFrequency(909.0)!!))
+    }
 }

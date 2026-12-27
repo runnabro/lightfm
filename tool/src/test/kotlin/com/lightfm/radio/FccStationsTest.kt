@@ -9,14 +9,15 @@ class FccStationsTest {
 
     @Test
     fun usAmChannelsAreFiveFortyToSeventeenHundredByTens() {
-        assertEquals(117, AmChannels.CHANNEL_COUNT)
-        assertEquals(0, AmChannels.channelForKhz(540.0))
-        assertEquals(23, AmChannels.channelForKhz(770.0))
-        assertEquals(116, AmChannels.channelForKhz(1700.0))
-        assertEquals(540, AmChannels.khzForChannel(0))
-        assertEquals(1700, AmChannels.khzForChannel(116))
-        assertNull(AmChannels.channelForKhz(530.0))
-        assertNull(AmChannels.channelForKhz(1710.0))
+        val grid = AmGrid.US
+        assertEquals(117, grid.channelCount)
+        assertEquals(0, grid.channelForFrequency(540))
+        assertEquals(23, grid.channelForFrequency(770))
+        assertEquals(116, grid.channelForFrequency(1700))
+        assertEquals(540, grid.channelFrequency(0))
+        assertEquals(1700, grid.channelFrequency(116))
+        assertNull(grid.channelForFrequency(530))
+        assertNull(grid.channelForFrequency(1710))
     }
 
     @Test
@@ -41,9 +42,9 @@ class FccStationsTest {
             FccStation("WBZ", 1030.0, 42.2790, -70.8756),
         )
         val near = FccStations.nearAm(all, lat = 37.77, lon = -122.42, radiusKm = 90.0)
-        assertEquals("KNBR", near[AmChannels.channelForKhz(680.0)]?.callSign)
-        assertEquals("KGO", near[AmChannels.channelForKhz(810.0)]?.callSign)
-        assertNull(near[AmChannels.channelForKhz(1030.0)])
+        assertEquals("KNBR", near[AmGrid.US.channelForFrequency(680)]?.callSign)
+        assertEquals("KGO", near[AmGrid.US.channelForFrequency(810)]?.callSign)
+        assertNull(near[AmGrid.US.channelForFrequency(1030)])
         assertEquals(2, near.size)
     }
 

@@ -107,6 +107,7 @@ class DialAssemblyTest {
             grid = AM_US,
             lat = 37.77,
             lon = -122.42,
+            countryCode = "US",
             fccAmStations = fcc,
         )
         val ch = exactChannelForKhz(AM_US, 810)!!
@@ -129,12 +130,39 @@ class DialAssemblyTest {
             lat = 51.51,
             lon = -0.13,
             amLicenseStations = ofcom,
+            countryCode = "GB",
         )
         val ch = exactChannelForKhz(AM_R1, 1152)!!
         assertEquals("LBC", dial[ch]?.name)
         assertEquals("https://lbc.example/live", dial[ch]?.url)
         assertTrue(dial.values.none { it.name.contains("Community") })
         assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun usAmCatalogPinAttachesToFccLicensee() {
+        val fcc = listOf(FccStation("KSFO", 810.0, 37.77, -122.42))
+        val catalog = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = null,
+            manual = "KSFO-AM\thttps://ksfo.example/iheart\tKSFO\n".toByteArray(),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = emptyList(),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            fccAmStations = fcc,
+            usStreamCatalog = catalog,
+        )
+        val ch = exactChannelForKhz(AM_US, 810)!!
+        assertEquals("KSFO", dial[ch]?.name)
+        assertEquals("https://ksfo.example/iheart", dial[ch]?.url)
+        assertEquals(810, dial[ch]?.frequencyKhz)
     }
 
     @Test

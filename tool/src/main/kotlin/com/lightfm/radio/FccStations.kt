@@ -12,24 +12,6 @@ import kotlin.math.sqrt
  */
 data class FccStation(val callSign: String, val frequency: Double, val lat: Double, val lon: Double)
 
-/**
- * US AM channel list for the FCC AM catalog: 540–1700 kHz in 10 kHz steps.
- * Catalog indices only — not a DialGrid and not wired into the FM dial.
- */
-object AmChannels {
-    const val CHANNEL_COUNT = 117
-    const val MAX_KHZ = 1700
-    const val MIN_KHZ = 540
-    const val STEP_KHZ = 10
-
-    fun channelForKhz(khz: Double): Int? {
-        val c = Math.round((khz - MIN_KHZ) / STEP_KHZ).toInt()
-        return if (c in 0 until CHANNEL_COUNT) c else null
-    }
-
-    fun khzForChannel(channel: Int): Int = MIN_KHZ + channel * STEP_KHZ
-}
-
 object FccStations {
 
     /** Parse bundled `fcc_fm.csv` / `fcc_am.csv` (call,freq,lat,lon per line). */
@@ -73,7 +55,10 @@ object FccStations {
         lat: Double,
         lon: Double,
         radiusKm: Double,
-    ): Map<Int, FccStation> = near(all, lat, lon, radiusKm, AmChannels.CHANNEL_COUNT, AmChannels::channelForKhz)
+        grid: AmGrid = AmGrid.US,
+    ): Map<Int, FccStation> = near(all, lat, lon, radiusKm, grid.channelCount) { freq ->
+        grid.channelForFrequency(Math.round(freq).toInt())
+    }
 
     private fun near(
         all: List<FccStation>,

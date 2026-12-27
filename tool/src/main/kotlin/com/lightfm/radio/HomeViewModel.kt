@@ -336,13 +336,15 @@ class HomeViewModel(
     private fun locatedUsableForDial(located: LocatedStations): Boolean {
         if (located.stations.isNotEmpty()) return true
         if (located.lat == null || located.lon == null) return false
-        return overlay(located.countryCode).hasLicenseTable ||
+        val market = overlay(located.countryCode)
+        return market.hasLicenseTable ||
+            market.hasAmLicenseTable ||
             MarketCatalogs.hasBundledLicenseTable(located.countryCode)
     }
 
     private fun showCachedDial(dial: CachedDial, start: LaunchSnapshot) {
         val grid = DialGrid.forCountry(dial.countryCode)
-        val amGrid = DialGrid.US_AM
+        val amGrid = AmGrid.forCountry(dial.countryCode).toDialGrid()
         val map = dial.toChannelMap()
         val fmChannel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
         val amChannel = dial.amChannel.coerceIn(0, amGrid.lastChannel)
@@ -378,18 +380,23 @@ class HomeViewModel(
     private suspend fun showTuned(located: LocatedStations) {
         val epoch = locationEpoch
         val grid = DialGrid.forCountry(located.countryCode)
-        val map = withContext(Dispatchers.Default) {
-            buildDial(located, located.countryCode, grid)
+        val amGrid = AmGrid.forCountry(located.countryCode).toDialGrid()
+        val (map, amMap) = withContext(Dispatchers.Default) {
+            buildDial(located, located.countryCode, grid) to
+                buildAmDial(located, located.countryCode, amGrid)
         }
         if (epoch != locationEpoch) return
-        if (map.isEmpty()) {
+        if (map.isEmpty() && amMap.isEmpty()) {
             if (_ui.value.mode is HomeMode.Tuned) return
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
             return
         }
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
-        if (samePlace && sameDialSlots(prior.stationByChannel, map)) {
+        if (samePlace &&
+            sameDialSlots(prior.stationByChannel, map) &&
+            sameDialSlots(prior.amStationByChannel, amMap)
+        ) {
             val metadataChanged =
                 lastCountryCode != located.countryCode ||
                     lastLat != located.lat ||
@@ -413,7 +420,6 @@ class HomeViewModel(
             return
         }
         val last = grid.lastChannel
-        val amGrid = DialGrid.US_AM
         val keepFm = when {
             !samePlace -> null
             prior.activeBand == RadioBand.FM -> prior.currentChannel
@@ -439,6 +445,7 @@ class HomeViewModel(
             it.copy(
                 activeBand = band,
                 amGrid = amGrid,
+                amStationByChannel = amMap,
                 currentChannel = initial,
                 dialGrid = grid,
                 displayChannel = keepDisplay ?: initial,
@@ -493,6 +500,26 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             persistMutex.withLock { repo.saveCachedDial(snapshot) }
         }
+    }
+
+    private fun buildAmDial(
+        located: LocatedStations,
+        countryCode: String?,
+        grid: DialGrid,
+    ): Map<Int, Station> {
+        val ov = overlay(countryCode)
+        val pins = ov.streamOverrides + ov.bbcStreamOverrides + ov.rteStreamOverrides
+        return DialAssembly.buildAmDial(
+            rb = located.stations,
+            grid = grid,
+            lat = located.lat,
+            lon = located.lon,
+            amLicenseStations = ov.amLicenseStations,
+            countryCode = countryCode,
+            fccAmStations = ov.fccAmStations,
+            pins = pins,
+            usStreamCatalog = ov.usStreamCatalog,
+        )
     }
 
     private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> {
