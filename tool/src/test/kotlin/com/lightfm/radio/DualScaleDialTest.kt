@@ -17,6 +17,7 @@ class DualScaleDialTest {
             displayChannel = 34,
         )
         assertEquals(RadioBand.FM, state.activeBand)
+        assertTrue(state.showAm)
         assertEquals(DialGrid.US, state.activeGrid)
         assertEquals(34, state.parkedChannel(RadioBand.FM))
         assertEquals(27, state.parkedChannel(RadioBand.AM))

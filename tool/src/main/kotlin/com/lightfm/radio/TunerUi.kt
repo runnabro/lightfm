@@ -1,6 +1,7 @@
 package com.lightfm.radio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -8,6 +9,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,11 +42,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -68,26 +81,28 @@ private const val SCROLL_POLL_ACTIVE_MS = 16L
 private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
- * Retro tuner (top half). A header shows the tuned frequency + station name (flipping live as you
- * scroll); below is the original one-sided LightFM scale for the **active** band (FM or AM).
- * Stations with a stream play (▶ LIVE), known stations with none show static ("no stream"), empties
- * are static. Horizontal (car-radio faceplate) or vertical (hi-fi scale) per state.verticalDial.
+ * Retro tuner (top half). Overflow **Show AM band** (default on). Off paints the original FM-only scale.
+ * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Pointer-down on
+ * a side makes that band live at its parked last-channel; the same gesture can scroll that
+ * list. A tap does not tune under the finger. Overflow still toggles the AM scale.
  */
 @Composable
 fun TunerDial(
     state: HomeUiState,
     commands: SharedFlow<DialCommand>,
     modifier: Modifier = Modifier,
+    onActivateBand: (RadioBand) -> Unit = {},
+    onCenter: (Int) -> Unit,
     onDialTouchScrollStarted: () -> Unit = {},
     onSettled: (Int, Boolean) -> Unit,
     onTapChannel: (Int) -> Unit,
-    onCenter: (Int) -> Unit,
 ) {
     val fmListState = rememberLazyListState()
     val amListState = rememberLazyListState()
-    val listState = if (state.activeBand == RadioBand.AM) amListState else fmListState
+    val amLive = state.showAm && state.activeBand == RadioBand.AM
+    val listState = if (amLive) amListState else fmListState
     val scope = rememberCoroutineScope()
-    val grid = state.activeGrid
+    val grid = if (amLive) state.amGrid else state.dialGrid
     var scrollFromCommand by remember { mutableStateOf(false) }
     var awaitUserSettle by remember { mutableStateOf(false) }
     // Step through every channel index when center jumps (fast fling / wheel animation).
@@ -96,7 +111,6 @@ fun TunerDial(
     val fingerOnBandLatest by rememberUpdatedState(fingerOnBand)
     val channels = remember(grid) { (0..grid.lastChannel).toList() }
     val snap = rememberSnapFlingBehavior(remember(listState) { SnapLayoutInfoProvider(listState, SnapPosition.Center) })
-    val scrollFromCommandLatest by rememberUpdatedState(scrollFromCommand)
     val lastChannelLatest by rememberUpdatedState(grid.lastChannel)
     val armTouchDialScroll = {
         awaitUserSettle = true
@@ -105,14 +119,15 @@ fun TunerDial(
     }
     val armTouchDialScrollLatest by rememberUpdatedState(armTouchDialScroll)
 
-    val centered by remember { derivedStateOf { listState.centeredIndex() } }
+    val centered by remember(listState) { derivedStateOf { listState.centeredIndex() } }
 
     LaunchedEffect(state.activeStations, grid, state.activeBand) {
-        if (listState.isScrollInProgress) return@LaunchedEffect
+        if (listState.isScrollInProgress || fingerOnBand) return@LaunchedEffect
         listState.scrollToItem(state.currentChannel.coerceIn(0, grid.lastChannel))
     }
     // Re-center when the dial flips orientation or band (LazyRow ↔ LazyColumn / AM ↔ FM).
-    LaunchedEffect(state.verticalDial, state.activeBand) {
+    LaunchedEffect(state.verticalDial, state.activeBand, state.showAm) {
+        if (fingerOnBand) return@LaunchedEffect
         listState.scrollToItem(state.displayChannel.coerceIn(0, grid.lastChannel))
     }
     // collectLatest: a new tick cancels the in-flight animation and chases the newest target, so a
@@ -141,15 +156,20 @@ fun TunerDial(
     }
     LaunchedEffect(listState) {
         var wasActive = false
-        snapshotFlow { listState.isScrollInProgress || fingerOnBand }.collect { active ->
+        var wasScrolling = false
+        snapshotFlow { listState.isScrollInProgress to fingerOnBand }.collect { (scrolling, finger) ->
+            val active = scrolling || finger
             if (active) {
-                if (!wasActive) {
+                // Arm settle-snap only when the list actually moves. A stationary press
+                // (band switch) must not retune the parked channel.
+                if (scrolling && !wasScrolling) {
                     if (scrollFromCommand) {
                         scrollFromCommand = false
-                    } else if (!fingerOnBand) {
+                    } else {
                         armTouchDialScrollLatest()
                     }
                 }
+                wasScrolling = scrolling
                 wasActive = true
             } else if (wasActive) {
                 delay(SCROLL_SETTLE_DEBOUNCE_MS)
@@ -158,6 +178,7 @@ fun TunerDial(
                 awaitUserSettle = false
                 stepCenterChannels = false
                 wasActive = false
+                wasScrolling = false
                 onSettled(listState.centeredIndex(), user)
             }
         }
@@ -188,28 +209,65 @@ fun TunerDial(
         onTapChannel(ch)
         scope.launch { listState.animateScrollToItem(ch) }
     }
-    val listPointerModifier = Modifier.pointerInput(state.activeBand) {
+    val onFingerDown = { fingerOnBand = true }
+    val onFingerUp = { fingerOnBand = false }
+    val listPointerModifier = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
-            fingerOnBand = true
-            if (!scrollFromCommandLatest) armTouchDialScrollLatest()
+            onFingerDown()
             waitForUpOrCancellation()
-            fingerOnBand = false
+            onFingerUp()
         }
     }
     val bandModifier = modifier.cappedTunerFlingScroll(vertical = state.verticalDial)
     val listModifier = Modifier.fillMaxSize().then(listPointerModifier)
-    if (state.verticalDial) {
-        VerticalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+    if (!state.showAm) {
+        if (state.verticalDial) {
+            FmOnlyVerticalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+        } else {
+            FmOnlyHorizontalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+        }
+    } else if (state.verticalDial) {
+        DualVerticalBand(
+            amListState = amListState,
+            fmListState = fmListState,
+            modifier = bandModifier,
+            onActivateBand = onActivateBand,
+            onFingerDown = onFingerDown,
+            onFingerUp = onFingerUp,
+            onTap = onTap,
+            state = state,
+        )
     } else {
-        HorizontalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+        DualHorizontalBand(
+            amListState = amListState,
+            fmListState = fmListState,
+            modifier = bandModifier,
+            onActivateBand = onActivateBand,
+            onFingerDown = onFingerDown,
+            onFingerUp = onFingerUp,
+            onTap = onTap,
+            state = state,
+        )
     }
 }
 
-// Horizontal band: ticks stand up from a bottom rail, frequency labels hang below it, center needle
-// marks the tuned channel. Free-scrolls left/right, snaps the selected channel under the needle.
+private val RailThickness = 1.5.dp
+/** Short axis of every tick — same on AM and FM, live and parked. */
+private val TickThickness = 1.dp
+private const val MaxTickDepthGu = 1.4f
+private const val OriginalNeedleLengthGu = 2.8f
+private val OriginalNeedleThickness = 4.dp
+/** FM-only notch sits slightly on the rail instead of flush against its edge. */
+private val FmOnlyNeedleRailOverlap = 1.dp
+/** Dual scale: thicker rail, rectangle marker on the rail (not a bar through labels). */
+private val DualRailThickness = 4.dp
+private val DualMarkerAcrossRail = DualRailThickness
+private const val DualMarkerAlongRailGu = 1.5f
+
+// Original FM-only chrome (Show AM off): ticks up from a bottom rail, labels below, 4.dp × 2.8gu needle.
 @Composable
-private fun HorizontalBand(
+private fun FmOnlyHorizontalBand(
     modifier: Modifier,
     listModifier: Modifier,
     state: HomeUiState,
@@ -224,9 +282,8 @@ private fun HorizontalBand(
         val itemWidth = 4.2f.gridUnitsAsDp()
         val sidePad = ((maxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
         val labelSlot = 1.7f.gridUnitsAsDp()
-        val railThickness = 1.5.dp // ticks/needle sit on the rail's edge so their alphas don't double up
         val gap = 0.25f.gridUnitsAsDp()
-        val stations = state.activeStations
+        val stations = state.stationByChannel
         LazyRow(
             contentPadding = PaddingValues(horizontal = sidePad),
             flingBehavior = snap,
@@ -235,8 +292,7 @@ private fun HorizontalBand(
             verticalAlignment = Alignment.Bottom,
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(grid, stations[channel], channel == centered)
-                // Bottom-aligned: ticks stand on a common baseline, all frequency labels align.
+                val t = fmOnlyTickStyle(grid, stations[channel], channel == centered)
                 Column(
                     modifier = Modifier
                         .width(itemWidth)
@@ -246,41 +302,35 @@ private fun HorizontalBand(
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     Box(Modifier.width(t.thickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
-                    Spacer(Modifier.height(gap + railThickness))
+                    Spacer(Modifier.height(gap + RailThickness))
                     Box(Modifier.height(labelSlot), contentAlignment = Alignment.Center) {
                         if (t.showLabel(channel)) {
-                            LightText(grid.channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor)
+                            LightText(grid.channelLabel(channel), color = t.labelColor, variant = LightTextVariant.Fine)
                         }
                     }
                 }
             }
         }
-        // Dial scale line: a fixed horizontal rail the ticks stand on (connects every tick).
         Box(
             Modifier.align(Alignment.BottomCenter)
                 .offset(y = -(labelSlot + gap))
                 .fillMaxWidth()
-                .height(railThickness)
+                .height(RailThickness)
                 .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
         )
-        // Center needle, standing on the rail's top edge (like the ticks — no alpha overlap).
         Box(
             Modifier.align(Alignment.BottomCenter)
-                .offset(y = -(labelSlot + gap + railThickness))
-                .width(4.dp)
-                .height(2.8f.gridUnitsAsDp())
+                .offset(y = -(labelSlot + gap + RailThickness - FmOnlyNeedleRailOverlap))
+                .width(OriginalNeedleThickness)
+                .height(OriginalNeedleLengthGu.gridUnitsAsDp())
                 .background(LightThemeTokens.colors.content),
         )
-        // Wider than the vertical fade: horizontal channels are ~3.5gu apart (vs 1.7gu tall), so it
-        // takes more width to fade the same number of channels into the edge.
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
     }
 }
 
-// Vertical band: the horizontal one rotated 90° — ticks extend right from a vertical rail, labels sit
-// to the left, a horizontal center needle marks the tuned channel. The whole scale is centered.
 @Composable
-private fun VerticalBand(
+private fun FmOnlyVerticalBand(
     modifier: Modifier,
     listModifier: Modifier,
     state: HomeUiState,
@@ -294,13 +344,11 @@ private fun VerticalBand(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val itemHeight = 2.1f.gridUnitsAsDp()
         val sidePad = ((maxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
-        val labelSlot = 3.8f.gridUnitsAsDp() // wide enough for "107.9" on one line, right-aligned to the rail
-        val railThickness = 1.5.dp
+        val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        // Center the whole scale horizontally (label + rail + longest tick) rather than hugging the edge.
-        val groupWidth = labelSlot + gap + railThickness + 1.8f.gridUnitsAsDp()
+        val groupWidth = labelSlot + gap + RailThickness + 1.8f.gridUnitsAsDp()
         val leftInset = ((maxWidth - groupWidth) / 2f).coerceAtLeast(0.dp)
-        val stations = state.activeStations
+        val stations = state.stationByChannel
         LazyColumn(
             contentPadding = PaddingValues(start = leftInset, top = sidePad, bottom = sidePad),
             flingBehavior = snap,
@@ -309,43 +357,476 @@ private fun VerticalBand(
             state = listState,
         ) {
             itemsIndexed(channels, key = { _, ch -> ch }) { _, channel ->
-                val t = tickStyle(grid, stations[channel], channel == centered)
+                val t = fmOnlyTickStyle(grid, stations[channel], channel == centered)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(itemHeight)
                         .lightClickable(hapticsEnabled = state.hapticFeedback) { onTap(channel) },
-                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.width(labelSlot), contentAlignment = Alignment.CenterEnd) {
                         if (t.showLabel(channel)) {
-                            LightText(grid.channelLabel(channel), variant = LightTextVariant.Fine, color = t.labelColor, maxLines = 1)
+                            LightText(grid.channelLabel(channel), color = t.labelColor, maxLines = 1, variant = LightTextVariant.Fine)
                         }
                     }
-                    Spacer(Modifier.width(gap + railThickness))
+                    Spacer(Modifier.width(gap + RailThickness))
                     Box(Modifier.width(t.depth.gridUnitsAsDp()).height(t.thickness).background(t.tickColor))
                 }
             }
         }
-        // Vertical rail the ticks stand on (their left edge meets its right edge — no alpha overlap).
         Box(
             Modifier.align(Alignment.CenterStart)
                 .offset(x = leftInset + labelSlot + gap)
                 .fillMaxHeight()
-                .width(railThickness)
+                .width(RailThickness)
                 .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
         )
-        // Center needle, on the rail's right edge (like the ticks), marking the tuned channel.
         Box(
             Modifier.align(Alignment.CenterStart)
-                .offset(x = leftInset + labelSlot + gap + railThickness)
-                .height(4.dp)
-                .width(2.8f.gridUnitsAsDp())
+                .offset(x = leftInset + labelSlot + gap + RailThickness - FmOnlyNeedleRailOverlap)
+                .height(OriginalNeedleThickness)
+                .width(OriginalNeedleLengthGu.gridUnitsAsDp())
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
     }
+}
+
+// Show AM on: AM above the rail, FM below. Both sides stay LazyLists so a pointer-down
+// band switch can continue as a scroll on the same gesture.
+@Composable
+private fun DualHorizontalBand(
+    amListState: LazyListState,
+    fmListState: LazyListState,
+    modifier: Modifier,
+    onActivateBand: (RadioBand) -> Unit,
+    onFingerDown: () -> Unit,
+    onFingerUp: () -> Unit,
+    onTap: (Int) -> Unit,
+    state: HomeUiState,
+) {
+    var suppressTickTap by remember { mutableStateOf(false) }
+    val amSnap = rememberSnapFlingBehavior(remember(amListState) { SnapLayoutInfoProvider(amListState, SnapPosition.Center) })
+    val fmSnap = rememberSnapFlingBehavior(remember(fmListState) { SnapLayoutInfoProvider(fmListState, SnapPosition.Center) })
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val itemWidth = 4.2f.gridUnitsAsDp()
+        val sidePad = ((maxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
+        val labelSlot = 1.7f.gridUnitsAsDp()
+        val gap = 0.25f.gridUnitsAsDp()
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.AM,
+                        band = RadioBand.AM,
+                        onActivateBand = onActivateBand,
+                        onSwitchGesture = { suppressTickTap = it },
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                HorizontalScale(
+                    aboveRail = true,
+                    band = RadioBand.AM,
+                    gap = gap,
+                    itemWidth = itemWidth,
+                    labelSlot = labelSlot,
+                    listState = amListState,
+                    onFingerDown = onFingerDown,
+                    onFingerUp = onFingerUp,
+                    onTap = onTap.takeIf { state.activeBand == RadioBand.AM && !suppressTickTap },
+                    sidePad = sidePad,
+                    snap = amSnap,
+                    state = state,
+                )
+            }
+            Box(
+                Modifier.fillMaxWidth().height(DualRailThickness)
+                    .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
+            )
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.FM,
+                        band = RadioBand.FM,
+                        onActivateBand = onActivateBand,
+                        onSwitchGesture = { suppressTickTap = it },
+                    ),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                HorizontalScale(
+                    aboveRail = false,
+                    band = RadioBand.FM,
+                    gap = gap,
+                    itemWidth = itemWidth,
+                    labelSlot = labelSlot,
+                    listState = fmListState,
+                    onFingerDown = onFingerDown,
+                    onFingerUp = onFingerUp,
+                    onTap = onTap.takeIf { state.activeBand == RadioBand.FM && !suppressTickTap },
+                    sidePad = sidePad,
+                    snap = fmSnap,
+                    state = state,
+                )
+            }
+        }
+        Box(
+            Modifier.align(Alignment.Center)
+                .width(DualMarkerAlongRailGu.gridUnitsAsDp())
+                .height(DualMarkerAcrossRail)
+                .background(LightThemeTokens.colors.content),
+        )
+        EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
+    }
+}
+
+@Composable
+private fun HorizontalScale(
+    aboveRail: Boolean,
+    band: RadioBand,
+    gap: Dp,
+    itemWidth: Dp,
+    labelSlot: Dp,
+    listState: LazyListState,
+    onFingerDown: () -> Unit,
+    onFingerUp: () -> Unit,
+    onTap: ((Int) -> Unit)?,
+    sidePad: Dp,
+    snap: FlingBehavior,
+    state: HomeUiState,
+) {
+    val active = state.activeBand == band
+    val grid = state.gridFor(band)
+    val stations = state.stationsFor(band)
+    val channels = remember(grid) { (0..grid.lastChannel).toList() }
+    val centered by remember(listState) { derivedStateOf { listState.centeredIndex() } }
+    val parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel)
+    val onFingerDownLatest = rememberUpdatedState(onFingerDown)
+    val onFingerUpLatest = rememberUpdatedState(onFingerUp)
+    LaunchedEffect(active, parked) {
+        if (!active) listState.scrollToItem(parked)
+    }
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = sidePad),
+        flingBehavior = snap,
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                onFingerDownLatest.value()
+                waitForUpOrCancellation()
+                onFingerUpLatest.value()
+            }
+        },
+        state = listState,
+        verticalAlignment = if (aboveRail) Alignment.Bottom else Alignment.Top,
+    ) {
+        itemsIndexed(channels, key = { _, ch -> "${band}_$ch" }) { _, channel ->
+            val t = tickStyle(grid, stations[channel], channel == centered, dimmed = !active)
+            HorizontalTick(
+                aboveRail = aboveRail,
+                channel = channel,
+                gap = gap,
+                grid = grid,
+                haptic = state.hapticFeedback,
+                itemWidth = itemWidth,
+                labelSlot = labelSlot,
+                onTap = onTap,
+                t = t,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HorizontalTick(
+    aboveRail: Boolean,
+    channel: Int,
+    gap: Dp,
+    grid: DialGrid,
+    haptic: Boolean,
+    itemWidth: Dp,
+    labelSlot: Dp,
+    onTap: ((Int) -> Unit)?,
+    t: TickStyle,
+) {
+    Column(
+        modifier = Modifier
+            .width(itemWidth)
+            .fillMaxHeight()
+            .then(
+                if (onTap != null) Modifier.lightClickable(hapticsEnabled = haptic) { onTap(channel) }
+                else Modifier,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (aboveRail) Arrangement.Bottom else Arrangement.Top,
+    ) {
+        val label = @Composable {
+            Box(Modifier.height(labelSlot), contentAlignment = Alignment.Center) {
+                if (t.showLabel(channel)) {
+                    LightText(grid.channelLabel(channel), color = t.labelColor, variant = LightTextVariant.Fine)
+                }
+            }
+        }
+        val tick = @Composable {
+            Box(Modifier.width(TickThickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
+        }
+        if (aboveRail) {
+            label()
+            Spacer(Modifier.height(gap))
+            tick()
+        } else {
+            tick()
+            Spacer(Modifier.height(gap))
+            label()
+        }
+    }
+}
+
+// Show AM on: AM labels/ticks left of the rail, FM right. Both sides stay LazyLists so a
+// pointer-down band switch can continue as a scroll on the same gesture.
+@Composable
+private fun DualVerticalBand(
+    amListState: LazyListState,
+    fmListState: LazyListState,
+    modifier: Modifier,
+    onActivateBand: (RadioBand) -> Unit,
+    onFingerDown: () -> Unit,
+    onFingerUp: () -> Unit,
+    onTap: (Int) -> Unit,
+    state: HomeUiState,
+) {
+    var suppressTickTap by remember { mutableStateOf(false) }
+    val amSnap = rememberSnapFlingBehavior(remember(amListState) { SnapLayoutInfoProvider(amListState, SnapPosition.Center) })
+    val fmSnap = rememberSnapFlingBehavior(remember(fmListState) { SnapLayoutInfoProvider(fmListState, SnapPosition.Center) })
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val itemHeight = 2.1f.gridUnitsAsDp()
+        val sidePad = ((maxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
+        val labelSlot = 3.8f.gridUnitsAsDp()
+        val gap = 0.25f.gridUnitsAsDp()
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.AM,
+                        band = RadioBand.AM,
+                        onActivateBand = onActivateBand,
+                        onSwitchGesture = { suppressTickTap = it },
+                    ),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                VerticalScale(
+                    band = RadioBand.AM,
+                    gap = gap,
+                    itemHeight = itemHeight,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = true,
+                    listState = amListState,
+                    onFingerDown = onFingerDown,
+                    onFingerUp = onFingerUp,
+                    onTap = onTap.takeIf { state.activeBand == RadioBand.AM && !suppressTickTap },
+                    sidePad = sidePad,
+                    snap = amSnap,
+                    state = state,
+                )
+            }
+            Box(
+                Modifier.fillMaxHeight().width(DualRailThickness)
+                    .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
+            )
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.FM,
+                        band = RadioBand.FM,
+                        onActivateBand = onActivateBand,
+                        onSwitchGesture = { suppressTickTap = it },
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                VerticalScale(
+                    band = RadioBand.FM,
+                    gap = gap,
+                    itemHeight = itemHeight,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = false,
+                    listState = fmListState,
+                    onFingerDown = onFingerDown,
+                    onFingerUp = onFingerUp,
+                    onTap = onTap.takeIf { state.activeBand == RadioBand.FM && !suppressTickTap },
+                    sidePad = sidePad,
+                    snap = fmSnap,
+                    state = state,
+                )
+            }
+        }
+        Box(
+            Modifier.align(Alignment.Center)
+                .width(DualMarkerAcrossRail)
+                .height(DualMarkerAlongRailGu.gridUnitsAsDp())
+                .background(LightThemeTokens.colors.content),
+        )
+        EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
+    }
+}
+
+@Composable
+private fun VerticalScale(
+    band: RadioBand,
+    gap: Dp,
+    itemHeight: Dp,
+    labelSlot: Dp,
+    labelsTowardStart: Boolean,
+    listState: LazyListState,
+    onFingerDown: () -> Unit,
+    onFingerUp: () -> Unit,
+    onTap: ((Int) -> Unit)?,
+    sidePad: Dp,
+    snap: FlingBehavior,
+    state: HomeUiState,
+) {
+    val active = state.activeBand == band
+    val grid = state.gridFor(band)
+    val stations = state.stationsFor(band)
+    val channels = remember(grid) { (0..grid.lastChannel).toList() }
+    val centered by remember(listState) { derivedStateOf { listState.centeredIndex() } }
+    val parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel)
+    val onFingerDownLatest = rememberUpdatedState(onFingerDown)
+    val onFingerUpLatest = rememberUpdatedState(onFingerUp)
+    LaunchedEffect(active, parked) {
+        if (!active) listState.scrollToItem(parked)
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(top = sidePad, bottom = sidePad),
+        flingBehavior = snap,
+        horizontalAlignment = if (labelsTowardStart) Alignment.End else Alignment.Start,
+        modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                onFingerDownLatest.value()
+                waitForUpOrCancellation()
+                onFingerUpLatest.value()
+            }
+        },
+        state = listState,
+    ) {
+        itemsIndexed(channels, key = { _, ch -> "${band}_$ch" }) { _, channel ->
+            val t = tickStyle(grid, stations[channel], channel == centered, dimmed = !active)
+            VerticalTick(
+                channel = channel,
+                gap = gap,
+                grid = grid,
+                haptic = state.hapticFeedback,
+                itemHeight = itemHeight,
+                labelSlot = labelSlot,
+                labelsTowardStart = labelsTowardStart,
+                onTap = onTap,
+                t = t,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerticalTick(
+    channel: Int,
+    gap: Dp,
+    grid: DialGrid,
+    haptic: Boolean,
+    itemHeight: Dp,
+    labelSlot: Dp,
+    labelsTowardStart: Boolean,
+    onTap: ((Int) -> Unit)?,
+    t: TickStyle,
+) {
+    val label = @Composable {
+        Box(
+            Modifier.width(labelSlot),
+            contentAlignment = if (labelsTowardStart) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            if (t.showLabel(channel)) {
+                LightText(grid.channelLabel(channel), color = t.labelColor, maxLines = 1, variant = LightTextVariant.Fine)
+            }
+        }
+    }
+    val tick = @Composable {
+        Box(Modifier.width(t.depth.gridUnitsAsDp()).height(TickThickness).background(t.tickColor))
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(itemHeight)
+            .then(
+                if (onTap != null) Modifier.lightClickable(hapticsEnabled = haptic) { onTap(channel) }
+                else Modifier,
+            ),
+        horizontalArrangement = if (labelsTowardStart) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (labelsTowardStart) {
+            label()
+            Spacer(Modifier.width(gap))
+            tick()
+        } else {
+            tick()
+            Spacer(Modifier.width(gap))
+            label()
+        }
+    }
+}
+
+/**
+ * Inactive side: pointer-down activates without consuming, so the same gesture can scroll.
+ * TalkBack and keyboard get a labeled, focusable switch action; they do not use pointer-down.
+ */
+@Composable
+private fun Modifier.activateBandOnPointerDown(
+    active: Boolean,
+    band: RadioBand,
+    onActivateBand: (RadioBand) -> Unit,
+    onSwitchGesture: (Boolean) -> Unit,
+): Modifier {
+    val activeLatest = rememberUpdatedState(active)
+    val onActivateLatest = rememberUpdatedState(onActivateBand)
+    val onSwitchLatest = rememberUpdatedState(onSwitchGesture)
+    val name = if (band == RadioBand.AM) "AM" else "FM"
+    val switchLabel = "Switch to $name"
+    val interactionSource = remember { MutableInteractionSource() }
+    return pointerInput(band) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            val switching = !activeLatest.value
+            if (switching) {
+                onSwitchLatest.value(true)
+                onActivateLatest.value(band)
+            }
+            waitForUpOrCancellation()
+            if (switching) onSwitchLatest.value(false)
+        }
+    }
+        .semantics(mergeDescendants = !active) {
+            if (!active) {
+                contentDescription = name
+                onClick(label = switchLabel) {
+                    onActivateLatest.value(band)
+                    true
+                }
+                role = Role.Button
+            }
+        }
+        .indication(interactionSource, null)
+        .focusable(enabled = !active, interactionSource = interactionSource)
+        .onKeyEvent { event ->
+            if (activeLatest.value) return@onKeyEvent false
+            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            val activate = event.key == Key.DirectionCenter ||
+                event.key == Key.Enter ||
+                event.key == Key.NumPadEnter ||
+                event.key == Key.Spacebar
+            if (!activate) return@onKeyEvent false
+            onActivateLatest.value(band)
+            true
+        }
 }
 
 // Fades the band into the background at the two edges it scrolls toward (top/bottom vertical,
@@ -361,24 +842,23 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
     }
 }
 
-// Shared per-channel styling. depth = tick's long axis (grid units), thickness = its short axis; the
-// selected channel's label brightens to full content, ticks stay faint (number + needle carry the dial),
-// and a known station we can't stream dims so streamable ones pop.
-private class TickStyle(
+// Shared per-channel styling. depth = tick's long axis (grid units). Short-axis thickness is always
+// the hairline — selected channel brightens the number, never a thicker bar. Parked (dimmed) uses
+// the same even ticks at lower alpha. AM left / FM right; thickness is not heavier on the live side.
+private data class TickStyle(
     val depth: Float,
-    val thickness: Dp,
+    val thickness: Dp = TickThickness,
     val tickColor: Color,
     val labelColor: Color,
     private val grid: DialGrid,
     private val hasStation: Boolean,
     private val selected: Boolean,
 ) {
-    // Sparse labels, dense ticks: show a number only for stations, the selected channel, or every 2 MHz.
     fun showLabel(channel: Int): Boolean = hasStation || selected || grid.showMajorLabel(channel)
 }
 
 @Composable
-private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean): TickStyle {
+private fun fmOnlyTickStyle(grid: DialGrid, entry: Station?, selected: Boolean): TickStyle {
     val hasStation = entry != null
     val playable = entry?.hasStream == true
     val depth = when {
@@ -387,11 +867,33 @@ private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean): TickS
         else -> 0.8f
     }
     val base = if (selected) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
-    // A known station we can't stream (call sign only → static) reads clearly dimmer so streamable
-    // ones pop; the selected channel still lifts a bit (via base) so the tuned frequency stays legible.
     val labelColor = if (hasStation && !playable) base.copy(alpha = 0.3f) else base
     val tickColor = base.copy(alpha = if (hasStation && !playable) 0.15f else 0.45f)
     return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, grid, hasStation, selected)
+}
+
+@Composable
+private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean, dimmed: Boolean): TickStyle {
+    val hasStation = entry != null
+    val playable = entry?.hasStream == true
+    val depth = when {
+        playable -> MaxTickDepthGu
+        hasStation -> 1.05f
+        else -> 0.6f
+    }
+    val base = if (selected && !dimmed) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
+    val unstreamable = hasStation && !playable
+    val labelColor = when {
+        dimmed -> LightThemeTokens.colors.contentSecondary.copy(alpha = if (selected) 0.45f else 0.28f)
+        unstreamable -> base.copy(alpha = 0.3f)
+        else -> base
+    }
+    val tickColor = when {
+        dimmed -> LightThemeTokens.colors.contentSecondary.copy(alpha = 0.18f)
+        unstreamable -> base.copy(alpha = 0.15f)
+        else -> base.copy(alpha = 0.4f)
+    }
+    return TickStyle(depth, TickThickness, tickColor, labelColor, grid, hasStation, selected)
 }
 
 private fun LazyListState.centeredIndex(): Int {

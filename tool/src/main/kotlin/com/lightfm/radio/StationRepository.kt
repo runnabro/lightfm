@@ -71,6 +71,7 @@ class StationRepository(
             presets = List(presetSize) { slot -> savedPresets.firstOrNull { it.slot == slot } },
             saved = saved,
             seed = seed,
+            showAm = p[K_SHOW_AM] ?: true,
             snapToStations = p[K_SNAP] ?: false,
             verticalDial = p[K_VERTICAL] ?: false,
             wheelTunes = p[K_WHEEL] ?: true,
@@ -227,6 +228,10 @@ class StationRepository(
         runCatching { dataStore.edit { it[K_HAPTICS] = enabled } }
     }
 
+    suspend fun saveShowAm(enabled: Boolean) {
+        runCatching { dataStore.edit { it[K_SHOW_AM] = enabled } }
+    }
+
     companion object {
         private val K_AM_STATIONS = stringPreferencesKey("lightfm_am_stations")
         private val K_COUNTRY = stringPreferencesKey("lightfm_country")
@@ -236,6 +241,7 @@ class StationRepository(
         private val K_LAT = stringPreferencesKey("lightfm_lat")
         private val K_LON = stringPreferencesKey("lightfm_lon")
         private val K_PRESETS = stringPreferencesKey("lightfm_presets")
+        private val K_SHOW_AM = booleanPreferencesKey("lightfm_show_am")
         private val K_SNAP = booleanPreferencesKey("lightfm_snap")
         private val K_STATIONS = stringPreferencesKey("lightfm_stations")
         private val K_USER_QUERY = stringPreferencesKey("lightfm_user_query")
@@ -250,6 +256,7 @@ data class LaunchSnapshot(
     val presets: List<RadioPreset?>,
     val saved: StationQuery?,
     val seed: LocatedStations?,
+    val showAm: Boolean,
     val snapToStations: Boolean,
     val verticalDial: Boolean,
     val wheelTunes: Boolean,
