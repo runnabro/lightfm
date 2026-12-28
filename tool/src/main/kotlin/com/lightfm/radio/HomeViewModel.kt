@@ -334,7 +334,7 @@ class HomeViewModel(
 
     /** License-table dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
     private fun locatedUsableForDial(located: LocatedStations): Boolean {
-        if (located.stations.isNotEmpty()) return true
+        if (located.stations.isNotEmpty() || located.amStations.isNotEmpty()) return true
         if (located.lat == null || located.lon == null) return false
         val market = overlay(located.countryCode)
         return market.hasLicenseTable ||

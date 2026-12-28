@@ -650,7 +650,7 @@ WGTE	https://26443.live.streamtheworld.com:443/WGTEFM_SC	WGTE
 WGUC	https://stream.cinradio.org/wguc	90.9 WGUC
 WGVS	https://18323.live.streamtheworld.com:443/WGVUFM_SC	WGVU News
 WGVU	https://18123.live.streamtheworld.com:443/WGVUFM_SC	WGVU News
-WHA-AM	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR News
+WHA-AM	https://wpr-ice.streamguys1.com/wpr-ideas-mp3-64	WPR News
 WHAA	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
 WHAD	https://wpr-ice.streamguys1.com/wpr-music-mp3-96	WPR Music
 WHAN-AM	https://26423.live.streamtheworld.com/WNRNFM.mp3	WNRN

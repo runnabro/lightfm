@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -21,6 +22,9 @@ ASSETS = ROOT / "tool" / "src" / "main" / "assets"
 OUT = ASSETS / "fcc_am.csv"
 COVERAGE = ROOT / "scripts" / "us_am_coverage.txt"
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from us_am_stream_keys import already_am_key_suffix, call_base, is_am_branded  # noqa: E402
+
 UA = "LightFM/1.7 (am catalog; https://github.com/runnabro/lightfm)"
 AMQ_URL = (
     "https://transition.fcc.gov/fcc-bin/amq?"
@@ -28,7 +32,6 @@ AMQ_URL = (
     "&facid=&class=&list=4&ThisTab=Results+to+This+Page%2FTab&size=9"
 )
 FREQ_RE = re.compile(r"(\d+)\s*kHz", re.I)
-NON_ALNUM = re.compile(r"[^A-Z0-9]")
 CALL_SUFFIX_RE = re.compile(r"-(AM|FM|LP)$", re.I)
 HOURS_RANK = {"UNL": 0, "DAY": 1, "CRI": 2, "NIG": 3}
 
@@ -41,10 +44,6 @@ STREAM_CATALOGS = (
     "radiogarden_streams.txt",
     "simulcast_streams.txt",
 )
-
-
-def stream_key(raw: str) -> str:
-    return NON_ALNUM.sub("", raw.upper())
 
 
 def dms(hemi: str, deg: str, minutes: str, seconds: str) -> float:
@@ -116,8 +115,9 @@ def write_csv(rows: list[tuple[str, int, float, float]], path: Path) -> None:
     path.write_text("".join(lines), encoding="utf-8")
 
 
-def load_stream_keys() -> set[str]:
-    keys: set[str] = set()
+def load_am_covered_calls() -> set[str]:
+    """FCC call signs that have an AM-qualified catalog row (CALL-AM or AM-branded title)."""
+    covered: set[str] = set()
     for name in STREAM_CATALOGS:
         path = ASSETS / name
         if not path.exists():
@@ -126,15 +126,18 @@ def load_stream_keys() -> set[str]:
             parts = line.split("\t")
             if len(parts) < 2 or not parts[1].strip().startswith("https://"):
                 continue
-            keys.add(stream_key(parts[0]))
-    return keys
+            key = parts[0]
+            title = parts[2] if len(parts) > 2 else key
+            if already_am_key_suffix(key) or is_am_branded(title):
+                covered.add(call_base(key))
+    return covered
 
 
 def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> None:
     unique_calls = sorted({r[0] for r in rows})
-    streams = load_stream_keys()
-    covered = [c for c in unique_calls if stream_key(c) in streams]
-    gap = [c for c in unique_calls if stream_key(c) not in streams]
+    streams = load_am_covered_calls()
+    covered = [c for c in unique_calls if c in streams]
+    gap = [c for c in unique_calls if c not in streams]
     lines = [
         "US AM stream coverage audit (FCC unique call signs vs bundled streams)",
         f"unique_fcc_am_calls: {len(unique_calls)}",

@@ -68,6 +68,18 @@ class UsStreamCatalogTest {
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("850 AM / 94.1 FM KOA", 94.1))
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("1010 WINS 92.3", 92.3))
         assertFalse(UsFmStreamRules.amBrandingWrongForFm("NewsRadio 95 WXTK", 95.1))
+        assertFalse(UsFmStreamRules.amBrandingWrongForFm("Power 103", 103.7))
+        assertFalse(UsFmStreamRules.amBrandingWrongForFm("Live 105", 105.3))
+    }
+
+    @Test
+    fun wholeNumberFmBrandingDoesNotRejectSameCall() {
+        val cat = catalog(
+            iheart = "KCDD\thttps://example.com/kcdd\tPower 103\n" +
+                "KITS\thttps://example.com/kits\tLive 105\n",
+        )
+        assertEquals("Power 103", cat.overrideFor("KCDD", 103.7)?.name)
+        assertEquals("Live 105", cat.overrideFor("KITS", 105.3)?.name)
     }
 
     @Test
@@ -173,6 +185,16 @@ class UsStreamCatalogTest {
         val cat = catalog(npr = "KUAZ-AM\thttps://azpm.streamguys1.com/kuaz128.mp3\tNPR 89.1\n")
         assertEquals("NPR 89.1", cat.overrideFor("KUAZ", 1550.0)?.name)
         assertNull(cat.overrideFor("KUAZ", 89.1))
+    }
+
+    @Test
+    fun nprWhaAmUsesNewsMount() {
+        val cat = catalog(
+            npr = "WHA-AM\thttps://wpr-ice.streamguys1.com/wpr-ideas-mp3-64\tWPR News\n" +
+                "WHAA\thttps://wpr-ice.streamguys1.com/wpr-music-mp3-96\tWPR Music\n",
+        )
+        assertTrue(cat.overrideFor("WHA", 970.0)!!.url.contains("wpr-ideas"))
+        assertFalse(cat.overrideFor("WHA", 970.0)!!.url.contains("wpr-music"))
     }
 
     @Test

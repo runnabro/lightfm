@@ -97,15 +97,16 @@ internal object UsFmStreamRules {
         val parsed = FM_FREQ_IN_NAME.findAll(brandName.uppercase()).map { m ->
             m.groupValues[1].toInt() + m.groupValues[2].toInt() / 10.0
         }.toMutableList()
-        for (m in FM_WHOLE_MHZ_IN_NAME.findAll(brandName.uppercase())) {
-            parsed.add(m.groupValues[1].toInt().toDouble())
-        }
         for (m in AM_FREQ_IN_NAME.findAll(brandName.uppercase())) {
             val digits = m.groupValues[1].toIntOrNull() ?: continue
             compactFmMhzFromDigits(digits)?.let { parsed.add(it) }
         }
         return parsed.distinct()
     }
+
+    /** "NewsRadio 95" / "Power 103" — whole MHz branding, not used for 0.15 rejection. */
+    fun wholeFmMhzInTitle(brandName: String): List<Int> =
+        FM_WHOLE_MHZ_IN_NAME.findAll(brandName.uppercase()).map { it.groupValues[1].toInt() }.distinct().toList()
 
     fun amKhzInTitle(brandName: String): List<Int> {
         val out = ArrayList<Int>()
@@ -128,7 +129,8 @@ internal object UsFmStreamRules {
     fun titleFmMatchesDial(brandName: String, fmFrequencyMHz: Double): Boolean {
         val fmLabel = String.format(Locale.US, "%.1f", fmFrequencyMHz)
         if (brandName.contains(fmLabel, ignoreCase = true)) return true
-        return fmFrequenciesInTitle(brandName).any { abs(it - fmFrequencyMHz) < 0.15 }
+        if (fmFrequenciesInTitle(brandName).any { abs(it - fmFrequencyMHz) < 0.15 }) return true
+        return wholeFmMhzInTitle(brandName).any { it == fmFrequencyMHz.toInt() }
     }
 
     fun titleAmMatchesDial(brandName: String, amKhz: Double): Boolean {

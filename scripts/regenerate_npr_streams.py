@@ -88,7 +88,7 @@ def service_score(stream: dict, brand: dict) -> int | None:
     if band == "AM":
         if has_fm and not has_am:
             return None
-        if music:
+        if music and name and name not in title:
             return None
     else:
         if music and name and name not in title:
@@ -117,6 +117,8 @@ def pick_stream_url(payload: dict) -> str | None:
     for stream in streams:
         score = service_score(stream, brand)
         if score is None:
+            continue
+        if pick_encoding(stream) is None:
             continue
         scored.append((score, stream))
     if not scored:
@@ -207,6 +209,40 @@ def _self_check() -> None:
     assert pick_stream_url(wnyc_am) is None
     assert pick_stream_url(wnyc_fm) == "https://fm939.wnyc.org/wnycfm-npr"
     assert pick_stream_url(iowa_am) == "https://news-stream.iowapublicradio.org/News.mp3"
+    wpr_music_am = {
+        "attributes": {
+            "brand": {"band": "AM", "call": "WLBL", "frequency": "930", "name": "WPR Music"},
+            "streamsV2": [
+                {
+                    "title": "WPR Music",
+                    "primary": True,
+                    "isMusicOnly": True,
+                    "urls": [{"href": "https://wpr-ice.streamguys1.com/wpr-music-mp3-96", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+                }
+            ],
+        }
+    }
+    assert pick_stream_url(wpr_music_am) == "https://wpr-ice.streamguys1.com/wpr-music-mp3-96"
+    unplayable_then_https = {
+        "attributes": {
+            "brand": {"band": "AM", "call": "TEST", "frequency": "810", "name": "TEST"},
+            "streamsV2": [
+                {
+                    "title": "TEST AM",
+                    "primary": True,
+                    "isMusicOnly": False,
+                    "urls": [{"href": "http://example.com/live.mp3", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+                },
+                {
+                    "title": "TEST AM extra",
+                    "primary": False,
+                    "isMusicOnly": False,
+                    "urls": [{"href": "https://example.com/ok.mp3", "rel": "stream-mp3-audio", "content-type": "audio/mp3"}],
+                },
+            ],
+        }
+    }
+    assert pick_stream_url(unplayable_then_https) == "https://example.com/ok.mp3"
 
 
 def main() -> None:
