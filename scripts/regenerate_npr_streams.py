@@ -34,18 +34,41 @@ MANUAL_AM = {
 }
 
 
+class FetchIncomplete(Exception):
+    """Timeout, 5xx, or other incomplete NPR Station Finder response."""
+
+
+def station_from_http(status: int, body: bytes) -> dict | None:
+    """Interpret a completed HTTP response. 404 is a missing org; anything else unusable aborts."""
+    if status == 404:
+        return None
+    if status != 200:
+        raise FetchIncomplete(f"HTTP {status}")
+    try:
+        return json.loads(body.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as e:
+        raise FetchIncomplete("invalid json") from e
+
+
 def fetch_station(org_id: int) -> dict | None:
+    """Return station JSON, or None if this org id does not exist.
+
+    Raises FetchIncomplete on timeouts, 5xx, and truncated/invalid bodies so regen
+    can abort instead of treating those as missing organizations.
+    """
     req = urllib.request.Request(
         API.format(org_id=org_id),
         headers={"User-Agent": UA, "Accept": "application/json"},
     )
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
-            if resp.status != 200:
-                return None
-            return json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, json.JSONDecodeError):
-        return None
+            return station_from_http(resp.status, resp.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise FetchIncomplete(f"org {org_id}: HTTP {e.code}") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise FetchIncomplete(f"org {org_id}: {e}") from e
 
 
 def pick_encoding(stream: dict) -> str | None:
@@ -243,6 +266,18 @@ def _self_check() -> None:
         }
     }
     assert pick_stream_url(unplayable_then_https) == "https://example.com/ok.mp3"
+    assert station_from_http(404, b"") is None
+    assert station_from_http(200, b'{"attributes":{}}') == {"attributes": {}}
+    try:
+        station_from_http(503, b"unavailable")
+        raise AssertionError("503 should be incomplete")
+    except FetchIncomplete:
+        pass
+    try:
+        station_from_http(200, b"not-json")
+        raise AssertionError("invalid json should be incomplete")
+    except FetchIncomplete:
+        pass
 
 
 def main() -> None:
@@ -255,12 +290,16 @@ def main() -> None:
 
     existing = load_existing() if args.am_only else {}
     found: dict[str, tuple[str, str, str]] = dict(existing)
-    am_n = fm_n = 0
+    am_n = fm_n = failures = 0
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futs = {pool.submit(fetch_station, i): i for i in range(1, args.max_id + 1)}
         for fut in as_completed(futs):
-            payload = fut.result()
+            try:
+                payload = fut.result()
+            except FetchIncomplete:
+                failures += 1
+                continue
             if not payload:
                 continue
             row = catalog_row(payload)
@@ -280,6 +319,9 @@ def main() -> None:
                 found[sk] = (key, url, name)
                 fm_n += 1
 
+    if failures:
+        print(f"{failures} NPR fetches failed; leaving {OUT} unchanged", file=sys.stderr)
+        sys.exit(1)
     if am_n + fm_n == 0:
         print(f"no NPR rows this run; leaving {OUT} unchanged", file=sys.stderr)
         sys.exit(1)

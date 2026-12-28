@@ -96,6 +96,12 @@ def parse_rows(text: str) -> list[tuple[str, int, float, float, str, str]]:
     return out
 
 
+def catalog_from_dump(text: str) -> list[tuple[str, int, float, float]] | None:
+    """Collapsed US LIC AM rows, or None when the dump is empty or unrecognized."""
+    collapsed = collapse_hours(parse_rows(text))
+    return collapsed or None
+
+
 def collapse_hours(
     rows: list[tuple[str, int, float, float, str, str]],
 ) -> list[tuple[str, int, float, float]]:
@@ -154,7 +160,26 @@ def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> Non
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _self_check() -> None:
+    fields = [""] * 27
+    fields[1] = "KGO"
+    fields[2] = "810 kHz"
+    fields[3] = "AM"
+    fields[5] = "UNL"
+    fields[9] = "LIC"
+    fields[12] = "US"
+    fields[18] = "27930"
+    fields[19:27] = ["N", "37", "26", "21", "W", "121", "59", "1"]
+    sample = "|".join(fields)
+    rows = catalog_from_dump(sample)
+    assert rows is not None and rows[0][0] == "KGO" and rows[0][1] == 810
+    assert catalog_from_dump("") is None
+    assert catalog_from_dump("<html>error</html>") is None
+    assert catalog_from_dump("|not|an|fcc|row") is None
+
+
 def main() -> None:
+    _self_check()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dump", type=Path, help="reuse a saved AM Query list=4 dump")
     ap.add_argument("--audit-only", action="store_true", help="rewrite coverage from existing fcc_am.csv")
@@ -172,7 +197,10 @@ def main() -> None:
         return
 
     text = args.dump.read_text(encoding="latin-1") if args.dump else fetch_dump()
-    collapsed = collapse_hours(parse_rows(text))
+    collapsed = catalog_from_dump(text)
+    if collapsed is None:
+        print("no US LIC AM rows in dump; leaving catalog unchanged", file=sys.stderr)
+        sys.exit(1)
     write_csv(collapsed, OUT)
     write_coverage(collapsed, COVERAGE)
     print(f"wrote {OUT} ({len(collapsed)} US LIC AM facilities)")
