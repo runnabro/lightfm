@@ -71,7 +71,7 @@ class StationRepository(
             presets = List(presetSize) { slot -> savedPresets.firstOrNull { it.slot == slot } },
             saved = saved,
             seed = seed,
-            showAm = p[K_SHOW_AM] ?: false,
+            showAm = p[K_SHOW_AM] ?: true,
             snapToStations = p[K_SNAP] ?: false,
             verticalDial = p[K_VERTICAL] ?: false,
             wheelTunes = p[K_WHEEL] ?: true,

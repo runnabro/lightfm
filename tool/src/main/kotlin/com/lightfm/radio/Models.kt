@@ -199,7 +199,7 @@ data class HomeUiState(
     val wheelTunes: Boolean = true,
     val verticalDial: Boolean = false,
     val sheetOpen: Boolean = false,
-    val showAm: Boolean = false,
+    val showAm: Boolean = true,
 ) {
     val activeGrid: DialGrid get() = if (activeBand == RadioBand.AM) amGrid else dialGrid
     val activeStations: Map<Int, Station>

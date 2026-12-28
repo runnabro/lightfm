@@ -68,7 +68,7 @@ private const val SCROLL_POLL_ACTIVE_MS = 16L
 private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
- * Retro tuner (top half). Overflow **Show AM band** (default off) paints the original FM-only scale.
+ * Retro tuner (top half). Overflow **Show AM band** (default on). Off paints the original FM-only scale.
  * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Tap a side to make
  * that band live; overflow still toggles the AM scale. Inactive side is a parked ghost
  * (independent last-channel). Dual-mode pointer is a thicker rail plus a tall rectangle

@@ -4,7 +4,6 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DualScaleDialTest {
@@ -18,7 +17,7 @@ class DualScaleDialTest {
             displayChannel = 34,
         )
         assertEquals(RadioBand.FM, state.activeBand)
-        assertFalse(state.showAm)
+        assertTrue(state.showAm)
         assertEquals(DialGrid.US, state.activeGrid)
         assertEquals(34, state.parkedChannel(RadioBand.FM))
         assertEquals(27, state.parkedChannel(RadioBand.AM))
