@@ -140,6 +140,63 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun majorMarketAmPinsAttachToFccWithoutLooseningTokens() {
+        val fcc = listOf(
+            FccStation("KJR", 950.0, 47.43, -122.47),
+            FccStation("KCBS", 740.0, 38.14, -122.53),
+            FccStation("WEPN", 1050.0, 40.78, -74.05),
+            FccStation("KEAR", 610.0, 37.85, -122.30),
+        )
+        val catalog = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = "KJR\thttps://stream.revma.ihrhls.com/zc2577\tSportsRadio 93.3 KJR\n".toByteArray(),
+            manual = (
+                "KJR-AM\thttps://stream.revma.ihrhls.com/zc2565\tSportsRadio 950 KJR\n" +
+                    "KCBS-AM\thttps://live.amperwave.net/direct/audacy-kcbsamaac-imc\tKCBS 740\n" +
+                    "WEPN-AM\thttps://live.amperwave.net/direct/goodkarma-wepnamaac-ibc\tESPN 1050\n" +
+                    "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2638_64.aac\tFamily Radio 610\n"
+                ).toByteArray(),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(Station("kjrg", "950 KJRG", "https://kjrg.example/live", frequency = 950.0)),
+            grid = AM_US,
+            lat = 47.61,
+            lon = -122.33,
+            countryCode = "US",
+            fccAmStations = fcc,
+            usStreamCatalog = catalog,
+            radiusKm = 5000.0,
+        )
+        assertEquals("https://stream.revma.ihrhls.com/zc2565", dial[exactChannelForKhz(AM_US, 950)!!]?.url)
+        assertEquals("SportsRadio 950 KJR", dial[exactChannelForKhz(AM_US, 950)!!]?.name)
+        assertEquals("https://live.amperwave.net/direct/audacy-kcbsamaac-imc", dial[exactChannelForKhz(AM_US, 740)!!]?.url)
+        assertEquals("https://live.amperwave.net/direct/goodkarma-wepnamaac-ibc", dial[exactChannelForKhz(AM_US, 1050)!!]?.url)
+        assertEquals("https://ais-sa3.cdnstream1.com/2638_64.aac", dial[exactChannelForKhz(AM_US, 610)!!]?.url)
+        assertTrue(dial.values.none { it.url.contains("kjrg.example") })
+        assertTrue(dial.values.none { it.url.contains("zc2577") })
+    }
+
+    @Test
+    fun cjobParsesOntoEmptyCanadianTickWithoutLeftoverPack() {
+        val leftover = Station("web", "Internet Radio", "https://example.com/live")
+        val cjob = Station("cjob", "CJOB 680 Winnipeg, MB", "https://cjob.example/live", frequency = 680.0)
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(leftover, cjob),
+            grid = AM_US,
+            lat = 49.90,
+            lon = -97.14,
+            countryCode = "CA",
+        )
+        val ch = exactChannelForKhz(AM_US, 680)!!
+        assertEquals("CJOB 680 Winnipeg, MB", dial[ch]?.name)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
     fun usAmCatalogPinAttachesToFccLicensee() {
         val fcc = listOf(FccStation("KSFO", 810.0, 37.77, -122.42))
         val catalog = UsStreamCatalog.from(

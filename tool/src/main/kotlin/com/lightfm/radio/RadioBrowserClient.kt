@@ -59,8 +59,16 @@ private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 /** "AM", "kHz", "MW", "NewsRadio"; not the AM inside FAMILY / WHAM. */
 private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
 
-/** North-American K/W call signs, optional -AM/-FM ("KSFO", "KFI", "WABC-AM"). */
-private val AM_CALL_SIGN = Regex("""(?<![A-Z])[KW][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+/**
+ * Call signs that count as kHz context: US/MX K/W, CA Cxxx, MX XE, JP JO, AU 2GB/3AW.
+ * Optional -AM/-FM. Complete tokens only (KJR, not the KJR inside KJRG).
+ */
+private val AM_CALL_SIGN = Regex(
+    """(?<![A-Z0-9])(?:[KW][A-Z]{2,3}|C[A-Z]{2,3}|XE[A-Z]{0,3}|JO[A-Z]{2,3}|[2-8][A-Z]{2,3})(?:-[AF]M)?(?![A-Z])""",
+)
+
+/** Region 1 brand next to on-grid kHz ("LBC 1152"). Not used on 10 kHz Americas. */
+private val AM_BRAND_TOKEN = Regex("""(?<![A-Z0-9])[A-Z]{2,}(?![A-Z0-9])""")
 
 private const val YEAR_MAX = 2099
 private const val YEAR_MIN = 1900
@@ -93,20 +101,27 @@ internal fun parseFrequency(name: String): Double? {
 }
 
 /**
- * Integer kHz from an AM title ("810 KSFO", "KFI AM 640", "909 kHz").
+ * Integer kHz from an AM title ("810 KSFO", "CJOB 680", "LBC 1152", "909 kHz").
  * FM decimals ("94.9"), compact FM ("949"), years, and street numbers without AM / kHz /
- * call-sign context are not AM. Does not write AM as 0.61 into [Station.frequency].
+ * call-sign (or Region 1 brand) context are not AM. Does not write AM as 0.61 into
+ * [Station.frequency].
  */
 internal fun parseAmKhz(name: String, amGrid: AmGrid): Int? {
     val n = name.uppercase()
     val hasAmContext = AM_CONTEXT.containsMatchIn(n)
     val callRanges = AM_CALL_SIGN.findAll(n).map { it.range }.toList()
+    val brandRanges = if (amGrid.stepKhz == 9) {
+        AM_BRAND_TOKEN.findAll(n).map { it.range }.toList()
+    } else {
+        emptyList()
+    }
     for (m in AM_KHZ_TOKEN.findAll(n)) {
         val khz = m.groupValues[1].toInt()
         if (khz in YEAR_MIN..YEAR_MAX) continue
         if (!amGrid.contains(khz)) continue
         val nearCall = callRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
-        if (!hasAmContext && !nearCall) continue
+        val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
+        if (!hasAmContext && !nearCall && !nearBrand) continue
         return khz
     }
     return null
@@ -138,8 +153,31 @@ internal fun radioBrowserDialCap(countryCode: String?, am: Boolean = false): Int
     }
 }
 
-internal fun extraQueriesFor(countryCode: String?): List<String> =
-    RadioBrowserClient.extraQueries(countryCode)
+internal fun extraQueriesFor(countryCode: String?, am: Boolean = false): List<String> =
+    RadioBrowserClient.extraQueries(countryCode, am)
+
+/** Radio Browser `tag` values that mean medium-wave AM. Exact match so "dreamwave" is not MW. */
+internal val AM_RADIO_BROWSER_TAGS = listOf("mw", "am")
+
+internal fun radioBrowserSearchParams(
+    countryCode: String?,
+    state: String?,
+    limit: Int,
+    httpsOnly: Boolean,
+    tag: String? = null,
+): String = buildList {
+    if (!countryCode.isNullOrBlank()) add("countrycode=$countryCode")
+    if (!state.isNullOrBlank()) add("state=${URLEncoder.encode(state.trim(), "UTF-8")}")
+    add("hidebroken=true")
+    if (httpsOnly) add("is_https=true")
+    if (!tag.isNullOrBlank()) {
+        add("tag=${URLEncoder.encode(tag.trim(), "UTF-8")}")
+        add("tagExact=true")
+    }
+    add("order=votes")
+    add("reverse=true")
+    add("limit=$limit")
+}.joinToString("&")
 
 internal fun amKhzRange(countryCode: String?): Triple<Int, Int, Int> {
     val grid = AmGrid.forCountry(countryCode)
@@ -210,8 +248,9 @@ class RadioBrowserClient(private val http: HttpClient) {
     /**
      * Local stations for a country/state. Fetches a popularity-ordered pool (including HTTP
      * Icecast that [normalizeStreamUrl] can upgrade), then — when the user's coordinates are
-     * known — reorders nearest-first. Optional extra name queries per ISO2 (BBC, RTÉ, …) still
-     * run for AM. Pass [am] to parse integer kHz and raise the dial cap like 0.1 MHz FM.
+     * known — reorders nearest-first. AM also searches `tag=mw` / `tag=am` (exact) and MW name
+     * extras (Talksport, LBC, BBC 5 Live, NHK Radio 1, 3AW, CJOB). Pass [am] to parse integer
+     * kHz. FM extras (BBC 1–6, RTÉ) stay on the FM fetch.
      */
     suspend fun stations(
         countryCode: String?,
@@ -222,7 +261,7 @@ class RadioBrowserClient(private val http: HttpClient) {
         am: Boolean = false,
     ): List<Station> {
         val cc = countryCode?.uppercase()
-        val extra = EXTRA_QUERIES[cc].orEmpty()
+        val extra = extraQueries(cc, am)
         val poolLimit = if (extra.isNotEmpty()) NAME_QUERY_POOL_LIMIT else limit
         val dialCap = radioBrowserDialCap(cc, am)
 
@@ -242,7 +281,15 @@ class RadioBrowserClient(private val http: HttpClient) {
         }
         // HTTPS-first so un-upgradable Icecast cannot consume the whole popularity cap.
         // Then HTTP for CDNs we can rewrite. Extra-query markets also pull a national pool.
+        // AM adds exact mw/am tags before the mixed popularity list so MW rows are not
+        // crowded out by FM titles that later fail parseAmKhz.
         suspend fun absorbPool(stateFilter: String?) {
+            if (am) {
+                for (tag in AM_RADIO_BROWSER_TAGS) {
+                    safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true, tag = tag) }
+                    safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false, tag = tag) }
+                }
+            }
             safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true) }
             safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false) }
         }
@@ -270,16 +317,9 @@ class RadioBrowserClient(private val http: HttpClient) {
         state: String?,
         limit: Int,
         httpsOnly: Boolean,
+        tag: String? = null,
     ): List<StationDto> {
-        val params = buildList {
-            if (!countryCode.isNullOrBlank()) add("countrycode=$countryCode")
-            if (!state.isNullOrBlank()) add("state=${enc(state)}")
-            add("hidebroken=true")
-            if (httpsOnly) add("is_https=true")
-            add("order=votes")
-            add("reverse=true")
-            add("limit=$limit")
-        }.joinToString("&")
+        val params = radioBrowserSearchParams(countryCode, state, limit, httpsOnly, tag)
         return http.get("${mirror()}/json/stations/search?$params").body()
     }
 
@@ -324,12 +364,14 @@ class RadioBrowserClient(private val http: HttpClient) {
         internal const val DIAL_CAP = 120     // stations shown on a 200 kHz dial
         private const val NAME_QUERY_POOL_LIMIT = 500
         internal const val FINE_DIAL_CAP = 220 // 0.1 MHz dials have ~2× the slots
-        /** MW ~120 slots; same headroom as 0.1 MHz FM because the popularity pool is mixed FM/AM. */
-        internal const val AM_DIAL_CAP = 220
+        /** After tag=mw/am + MW extras, keep more parsed AM than the mixed-FM leftover cap. */
+        internal const val AM_DIAL_CAP = 320
         private const val EARTH_RADIUS_KM = 6371.0
 
-        internal fun extraQueries(countryCode: String?): List<String> =
-            EXTRA_QUERIES[countryCode?.uppercase()].orEmpty()
+        internal fun extraQueries(countryCode: String?, am: Boolean = false): List<String> {
+            val cc = countryCode?.uppercase() ?: return emptyList()
+            return if (am) AM_EXTRA_QUERIES[cc].orEmpty() else EXTRA_QUERIES[cc].orEmpty()
+        }
 
         private val BBC_NATIONAL_QUERIES = listOf(
             "BBC Radio 1",
@@ -355,10 +397,24 @@ class RadioBrowserClient(private val http: HttpClient) {
             "SPIN South West",
         )
 
-        /** Extra Radio Browser name lookups (BBC, RTÉ); the same list still runs for AM fetches. */
+        /** Extra Radio Browser name lookups for FM (BBC, RTÉ). AM uses [AM_EXTRA_QUERIES]. */
         private val EXTRA_QUERIES = mapOf(
             "GB" to BBC_NATIONAL_QUERIES,
             "IE" to IE_NATIONAL_QUERIES,
+        )
+
+        /** MW name lookups — titles that are actually AM, not BBC 1–6 / RTÉ FM. */
+        private val AM_EXTRA_QUERIES = mapOf(
+            "AU" to listOf("3AW"),
+            "CA" to listOf("CJOB"),
+            "GB" to listOf(
+                "BBC Radio 5 Live",
+                "BBC Radio 5 live",
+                "LBC",
+                "Talksport",
+                "talkSPORT",
+            ),
+            "JP" to listOf("NHK Radio 1"),
         )
     }
 }
