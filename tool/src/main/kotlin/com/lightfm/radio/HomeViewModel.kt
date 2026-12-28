@@ -169,6 +169,7 @@ class HomeViewModel(
                 mode = HomeMode.Loading,
                 presets = start.presets,
                 hapticFeedback = start.hapticFeedback,
+                showAm = start.showAm,
                 snapToStations = start.snapToStations,
                 wheelTunes = start.wheelTunes,
                 verticalDial = start.verticalDial,
@@ -349,7 +350,7 @@ class HomeViewModel(
         val amMap = dial.toAmChannelMap()
         val fmChannel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
         val amChannel = dial.amChannel.coerceIn(0, amGrid.lastChannel)
-        val band = dial.activeBand
+        val band = if (start.showAm) dial.activeBand else RadioBand.FM
         val channel = if (band == RadioBand.AM) amChannel else fmChannel
         lastCountryCode = dial.countryCode
         lastLat = dial.lat
@@ -370,6 +371,7 @@ class HomeViewModel(
                 parkedAmChannel = amChannel,
                 parkedFmChannel = fmChannel,
                 presets = start.presets,
+                showAm = start.showAm,
                 snapToStations = start.snapToStations,
                 stationByChannel = map,
                 verticalDial = start.verticalDial,
@@ -1252,6 +1254,14 @@ class HomeViewModel(
         _ui.update { it.copy(hapticFeedback = enabled) }
         syncDialHapticsEnabled()
         viewModelScope.launch { repo.saveHapticFeedback(enabled) }
+    }
+
+    fun toggleShowAm() {
+        val prior = _ui.value
+        val enabled = !prior.showAm
+        if (!enabled && prior.activeBand == RadioBand.AM) activateBand(RadioBand.FM)
+        _ui.update { it.copy(showAm = enabled) }
+        viewModelScope.launch { repo.saveShowAm(enabled) }
     }
 
     // ---- Location (from autocomplete) ----

@@ -93,10 +93,11 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                                 state = state,
                                 commands = viewModel.dialCommands,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                                onActivateBand = viewModel::activateBand,
+                                onCenter = viewModel::onCenterChanged,
                                 onDialTouchScrollStarted = viewModel::onDialTouchScrollStarted,
                                 onSettled = viewModel::onSettled,
                                 onTapChannel = viewModel::tuneAndPlay,
-                                onCenter = viewModel::onCenterChanged,
                             )
                             PresetRow(
                                 state = state,
@@ -113,20 +114,16 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
 
                 if (state.sheetOpen) {
                     OptionsSheet(
-                        amOn = state.activeBand == RadioBand.AM,
                         hapticsOn = state.hapticFeedback,
                         location = state.label,
                         onDismiss = viewModel::closeSheet,
                         onSetLocation = { viewModel.closeSheet(); openLocationSearch() },
-                        onToggleAm = {
-                            viewModel.activateBand(
-                                if (state.activeBand == RadioBand.AM) RadioBand.FM else RadioBand.AM,
-                            )
-                        },
                         onToggleHaptics = viewModel::toggleHapticFeedback,
+                        onToggleShowAm = viewModel::toggleShowAm,
                         onToggleSnap = viewModel::toggleSnap,
                         onToggleVertical = viewModel::toggleVerticalDial,
                         onToggleWheel = viewModel::toggleWheelTunes,
+                        showAm = state.showAm,
                         snapOn = state.snapToStations,
                         verticalOn = state.verticalDial,
                         wheelTunes = state.wheelTunes,
@@ -252,16 +249,16 @@ private fun statusText(state: HomeUiState): String = when {
 
 @Composable
 private fun OptionsSheet(
-    amOn: Boolean,
     hapticsOn: Boolean,
     location: String,
     onDismiss: () -> Unit,
     onSetLocation: () -> Unit,
-    onToggleAm: () -> Unit,
     onToggleHaptics: () -> Unit,
+    onToggleShowAm: () -> Unit,
     onToggleSnap: () -> Unit,
     onToggleVertical: () -> Unit,
     onToggleWheel: () -> Unit,
+    showAm: Boolean,
     snapOn: Boolean,
     verticalOn: Boolean,
     wheelTunes: Boolean,
@@ -278,7 +275,7 @@ private fun OptionsSheet(
                 .background(LightThemeTokens.colors.background)
                 .padding(vertical = 0.8f.gridUnitsAsDp()),
         ) {
-            SheetRow(label = "AM band", onClick = onToggleAm, toggle = amOn)
+            SheetRow(label = "Show AM", onClick = onToggleShowAm, toggle = showAm)
             SheetRow(label = "Haptic feedback", onClick = onToggleHaptics, toggle = hapticsOn)
             SheetRow(label = "Snap to stations", onClick = onToggleSnap, toggle = snapOn)
             SheetRow(label = "Wheel tunes the dial", onClick = onToggleWheel, toggle = wheelTunes)
