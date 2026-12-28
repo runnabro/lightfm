@@ -1931,7 +1931,6 @@ WEND	https://stream.revma.ihrhls.com/zc1597	106.5 The End
 WENE-AM	https://stream.revma.ihrhls.com/zc3544	Fox Sports 1430
 WENY	https://ice3.securenetsystems.net/WENYFM	Magic 106.7 WENY
 WEOW	https://ice42.securenetsystems.net/WEOW	92.7 WEOW FM
-WEPN-AM	https://live.amperwave.net/direct/goodkarma-whsqamaac-ibc	ESPN 880
 WERC	https://stream.revma.ihrhls.com/zc3085	NewsRadio 105.5 WERC
 WERP-FL	https://streaming.live365.com/a48184	M2D2 RADIO WERP
 WERSOUL-FL	https://ice26.securenetsystems.net/WERSOUL95	We R Soul 95
@@ -2085,6 +2084,7 @@ WHQT	https://cmg.streamguys1.com/mia1051/mia1051-encoder.aac/playlist.m3u8?aw_0_
 WHRK	https://stream.revma.ihrhls.com/zc2141	K97
 WHRP	https://playerservices.streamtheworld.com/api/livestream-redirect/WHRPFMAAC.aac	94.1 WHRP
 WHSQ	https://live.amperwave.net/direct/audacy-metsradioaac-imc	Mets Radio
+WHSQ-AM	https://live.amperwave.net/direct/goodkarma-whsqamaac-ibc	ESPN 880
 WHTK-AM	https://stream.revma.ihrhls.com/zc1509	Fox Sports 1280
 WHTP	https://ice9.securenetsystems.net/WHTP	Hot Radio Maine WHTP
 WHTS	https://playerservices.streamtheworld.com/api/livestream-redirect/WHTSFMAAC.aac	105.3 Hot FM

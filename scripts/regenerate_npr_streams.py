@@ -280,6 +280,9 @@ def main() -> None:
                 found[sk] = (key, url, name)
                 fm_n += 1
 
+    if am_n + fm_n == 0:
+        print(f"no NPR rows this run; leaving {OUT} unchanged", file=sys.stderr)
+        sys.exit(1)
     write_rows(found)
     print(f"wrote {OUT} ({len(found)} rows; AM {am_n} this run, FM {fm_n} this run)")
 

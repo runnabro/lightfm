@@ -220,6 +220,17 @@ class UsStreamCatalogTest {
     }
 
     @Test
+    fun espn880AttachesToWhsqNotWepn() {
+        val cat = catalog(
+            iheart = "WHSQ-AM\thttps://live.amperwave.net/direct/goodkarma-whsqamaac-ibc\tESPN 880\n" +
+                "WHSQ\thttps://live.amperwave.net/direct/audacy-metsradioaac-imc\tMets Radio\n",
+        )
+        assertEquals("ESPN 880", cat.overrideFor("WHSQ", 880.0)?.name)
+        assertNull(cat.overrideFor("WEPN", 1050.0))
+        assertEquals("Mets Radio", cat.overrideFor("WHSQ", 98.7)?.name)
+    }
+
+    @Test
     fun wxtkNewsRadioStaysOnFm() {
         val cat = catalog(iheart = "WXTK\thttps://stream.revma.ihrhls.com/zc6675\tNewsRadio 95 WXTK\n")
         assertEquals("NewsRadio 95 WXTK", cat.overrideFor("WXTK", 95.1)?.name)
