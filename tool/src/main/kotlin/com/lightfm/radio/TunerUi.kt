@@ -1,6 +1,7 @@
 package com.lightfm.radio
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -8,6 +9,8 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,11 +42,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -760,7 +773,10 @@ private fun VerticalTick(
     }
 }
 
-/** Inactive side: activate on pointer-down without consuming, so the same gesture can scroll. */
+/**
+ * Inactive side: pointer-down activates without consuming, so the same gesture can scroll.
+ * TalkBack and keyboard get a labeled, focusable switch action; they do not use pointer-down.
+ */
 @Composable
 private fun Modifier.activateBandOnPointerDown(
     active: Boolean,
@@ -771,6 +787,9 @@ private fun Modifier.activateBandOnPointerDown(
     val activeLatest = rememberUpdatedState(active)
     val onActivateLatest = rememberUpdatedState(onActivateBand)
     val onSwitchLatest = rememberUpdatedState(onSwitchGesture)
+    val name = if (band == RadioBand.AM) "AM" else "FM"
+    val switchLabel = "Switch to $name"
+    val interactionSource = remember { MutableInteractionSource() }
     return pointerInput(band) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
@@ -783,6 +802,29 @@ private fun Modifier.activateBandOnPointerDown(
             if (switching) onSwitchLatest.value(false)
         }
     }
+        .semantics(mergeDescendants = !active) {
+            if (!active) {
+                contentDescription = name
+                onClick(label = switchLabel) {
+                    onActivateLatest.value(band)
+                    true
+                }
+                role = Role.Button
+            }
+        }
+        .indication(interactionSource, null)
+        .focusable(enabled = !active, interactionSource = interactionSource)
+        .onKeyEvent { event ->
+            if (activeLatest.value) return@onKeyEvent false
+            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            val activate = event.key == Key.DirectionCenter ||
+                event.key == Key.Enter ||
+                event.key == Key.NumPadEnter ||
+                event.key == Key.Spacebar
+            if (!activate) return@onKeyEvent false
+            onActivateLatest.value(band)
+            true
+        }
 }
 
 // Fades the band into the background at the two edges it scrolls toward (top/bottom vertical,
