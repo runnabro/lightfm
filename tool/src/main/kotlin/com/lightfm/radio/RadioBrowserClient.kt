@@ -63,29 +63,35 @@ private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 /** "AM", "kHz", "MW", "NewsRadio"; not the AM inside FAMILY / WHAM. */
 private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
 
+/** Optional -AM only. -FM is not AM evidence ("3MBS-FM 1035"). */
+private const val AM_CALL_SUFFIX = """(?:-AM)?(?!-FM)"""
+
 /**
  * US-style K/W calls. Left lookbehind is letters only so digit-prefixed titles
  * ("810KSFO") still parse. Complete tokens only (KJR, not the KJR inside KJRG).
  */
-private val AM_KW_CALL = Regex("""(?<![A-Z])[KW][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+private val AM_KW_CALL = Regex("""(?<![A-Z])[KW][A-Z]{2,3}$AM_CALL_SUFFIX(?![A-Z])""")
 
 /**
  * Canadian prefixes CF/CH/CJ/CK/CB plus CI except CITY. Stricter left boundary
  * so digits cannot glue a C-word onto a kHz. Market-scoped to CA.
  */
-private val AM_CA_CALL = Regex("""(?<![A-Z0-9])C(?:B|F|H|J|K|I(?!TY))[A-Z]{1,2}(?:-[AF]M)?(?![A-Z])""")
+private val AM_CA_CALL = Regex("""(?<![A-Z0-9])C(?:B|F|H|J|K|I(?!TY))[A-Z]{1,2}$AM_CALL_SUFFIX(?![A-Z])""")
 
 /** Mexican XE calls. Market-scoped to MX. */
-private val AM_MX_CALL = Regex("""(?<![A-Z0-9])XE[A-Z]{0,3}(?:-[AF]M)?(?![A-Z])""")
+private val AM_MX_CALL = Regex("""(?<![A-Z0-9])XE[A-Z]{0,3}$AM_CALL_SUFFIX(?![A-Z])""")
 
 /** Japanese JO calls (JOAK). Market-scoped to JP. */
-private val AM_JP_CALL = Regex("""(?<![A-Z0-9])JO[A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+private val AM_JP_CALL = Regex("""(?<![A-Z0-9])JO[A-Z]{2,3}$AM_CALL_SUFFIX(?![A-Z])""")
 
 /** Australian numeric calls (2GB, 3AW). Market-scoped to AU. */
-private val AM_AU_CALL = Regex("""(?<![A-Z0-9])[2-8][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+private val AM_AU_CALL = Regex("""(?<![A-Z0-9])[2-8][A-Z]{2,3}$AM_CALL_SUFFIX(?![A-Z])""")
 
-/** Known Region 1 MW brands next to on-grid kHz ("LBC 1152"). Not FM/POP/any letters. */
-private val AM_MW_BRAND = Regex("""(?<![A-Z0-9])(?:LBC|TALKSPORT)(?![A-Z0-9])""")
+/** Known Region 1 MW brands next to on-grid kHz ("Talksport 1089"). Not FM/POP/any letters. */
+private val AM_MW_BRAND = Regex("""(?<![A-Z0-9])TALKSPORT(?![A-Z0-9])""")
+
+/** "FM" next to a kHz token; that number is a compact/FM label, not AM. */
+private val FM_LABEL = Regex("""(?<![A-Z])FM(?![A-Z])""")
 
 private const val YEAR_MAX = 2099
 private const val YEAR_MIN = 1900
@@ -118,11 +124,12 @@ internal fun parseFrequency(name: String): Double? {
 }
 
 /**
- * Integer kHz from an AM title ("810 KSFO", "CJOB 680", "LBC 1152", "909 kHz").
- * FM decimals ("94.9"), compact FM ("949", "FM 999"), years, and street numbers
- * without AM / kHz / call-sign (or a known Region 1 MW brand) context are not AM.
- * New call patterns are market-scoped; K/W stays global. Does not write AM as
- * 0.61 into [Station.frequency].
+ * Integer kHz from an AM title ("810 KSFO", "CJOB 680", "Talksport 1089", "909 kHz").
+ * FM decimals ("94.9"), compact FM ("949", "FM 999"), years, -FM calls, numbers
+ * labeled FM ("3MBS 1035 FM"), and street numbers without AM / kHz / call-sign
+ * (or a known Region 1 MW brand) context are not AM. New call patterns are
+ * market-scoped; K/W stays global. Does not write AM as 0.61 into
+ * [Station.frequency].
  */
 internal fun parseAmKhz(name: String, amGrid: AmGrid, countryCode: String? = null): Int? {
     val n = name.uppercase()
@@ -133,10 +140,12 @@ internal fun parseAmKhz(name: String, amGrid: AmGrid, countryCode: String? = nul
     } else {
         emptyList()
     }
+    val fmRanges = FM_LABEL.findAll(n).map { it.range }.toList()
     for (m in AM_KHZ_TOKEN.findAll(n)) {
         val khz = m.groupValues[1].toInt()
         if (khz in YEAR_MIN..YEAR_MAX) continue
         if (!amGrid.contains(khz)) continue
+        if (fmRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }) continue
         val nearCall = callRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
         val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
         if (!hasAmContext && !nearCall && !nearBrand) continue
@@ -302,7 +311,7 @@ class RadioBrowserClient(private val http: HttpClient) {
      * Local stations for a country/state. Fetches a popularity-ordered pool (including HTTP
      * Icecast that [normalizeStreamUrl] can upgrade), then — when the user's coordinates are
      * known — reorders nearest-first. AM also searches `tag=mw` / `tag=am` (exact) and MW name
-     * extras (Talksport, LBC, BBC 5 Live, NHK Radio 1, 3AW, CJOB). Pass [am] to parse integer
+     * extras (Talksport, BBC 5 Live, NHK Radio 1, 3AW, CJOB). Pass [am] to parse integer
      * kHz. FM extras (BBC 1–6, RTÉ) stay on the FM fetch.
      */
     suspend fun stations(
@@ -480,7 +489,6 @@ class RadioBrowserClient(private val http: HttpClient) {
             "GB" to listOf(
                 "BBC Radio 5 Live",
                 "BBC Radio 5 live",
-                "LBC",
                 "Talksport",
                 "talkSPORT",
             ),
