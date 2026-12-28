@@ -3,6 +3,10 @@ package com.lightfm.radio
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URLEncoder
@@ -60,15 +64,28 @@ private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
 
 /**
- * Call signs that count as kHz context: US/MX K/W, CA Cxxx, MX XE, JP JO, AU 2GB/3AW.
- * Optional -AM/-FM. Complete tokens only (KJR, not the KJR inside KJRG).
+ * US-style K/W calls. Left lookbehind is letters only so digit-prefixed titles
+ * ("810KSFO") still parse. Complete tokens only (KJR, not the KJR inside KJRG).
  */
-private val AM_CALL_SIGN = Regex(
-    """(?<![A-Z0-9])(?:[KW][A-Z]{2,3}|C[A-Z]{2,3}|XE[A-Z]{0,3}|JO[A-Z]{2,3}|[2-8][A-Z]{2,3})(?:-[AF]M)?(?![A-Z])""",
-)
+private val AM_KW_CALL = Regex("""(?<![A-Z])[KW][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
 
-/** Region 1 brand next to on-grid kHz ("LBC 1152"). Not used on 10 kHz Americas. */
-private val AM_BRAND_TOKEN = Regex("""(?<![A-Z0-9])[A-Z]{2,}(?![A-Z0-9])""")
+/**
+ * Canadian prefixes CF/CH/CJ/CK/CB plus CI except CITY. Stricter left boundary
+ * so digits cannot glue a C-word onto a kHz. Market-scoped to CA.
+ */
+private val AM_CA_CALL = Regex("""(?<![A-Z0-9])C(?:B|F|H|J|K|I(?!TY))[A-Z]{1,2}(?:-[AF]M)?(?![A-Z])""")
+
+/** Mexican XE calls. Market-scoped to MX. */
+private val AM_MX_CALL = Regex("""(?<![A-Z0-9])XE[A-Z]{0,3}(?:-[AF]M)?(?![A-Z])""")
+
+/** Japanese JO calls (JOAK). Market-scoped to JP. */
+private val AM_JP_CALL = Regex("""(?<![A-Z0-9])JO[A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+
+/** Australian numeric calls (2GB, 3AW). Market-scoped to AU. */
+private val AM_AU_CALL = Regex("""(?<![A-Z0-9])[2-8][A-Z]{2,3}(?:-[AF]M)?(?![A-Z])""")
+
+/** Known Region 1 MW brands next to on-grid kHz ("LBC 1152"). Not FM/POP/any letters. */
+private val AM_MW_BRAND = Regex("""(?<![A-Z0-9])(?:LBC|TALKSPORT)(?![A-Z0-9])""")
 
 private const val YEAR_MAX = 2099
 private const val YEAR_MIN = 1900
@@ -102,16 +119,17 @@ internal fun parseFrequency(name: String): Double? {
 
 /**
  * Integer kHz from an AM title ("810 KSFO", "CJOB 680", "LBC 1152", "909 kHz").
- * FM decimals ("94.9"), compact FM ("949"), years, and street numbers without AM / kHz /
- * call-sign (or Region 1 brand) context are not AM. Does not write AM as 0.61 into
- * [Station.frequency].
+ * FM decimals ("94.9"), compact FM ("949", "FM 999"), years, and street numbers
+ * without AM / kHz / call-sign (or a known Region 1 MW brand) context are not AM.
+ * New call patterns are market-scoped; K/W stays global. Does not write AM as
+ * 0.61 into [Station.frequency].
  */
-internal fun parseAmKhz(name: String, amGrid: AmGrid): Int? {
+internal fun parseAmKhz(name: String, amGrid: AmGrid, countryCode: String? = null): Int? {
     val n = name.uppercase()
     val hasAmContext = AM_CONTEXT.containsMatchIn(n)
-    val callRanges = AM_CALL_SIGN.findAll(n).map { it.range }.toList()
+    val callRanges = amCallRanges(n, countryCode)
     val brandRanges = if (amGrid.stepKhz == 9) {
-        AM_BRAND_TOKEN.findAll(n).map { it.range }.toList()
+        AM_MW_BRAND.findAll(n).map { it.range }.toList()
     } else {
         emptyList()
     }
@@ -128,7 +146,21 @@ internal fun parseAmKhz(name: String, amGrid: AmGrid): Int? {
 }
 
 internal fun parseAmKhz(name: String, countryCode: String?): Int? =
-    parseAmKhz(name, AmGrid.forCountry(countryCode))
+    parseAmKhz(name, AmGrid.forCountry(countryCode), countryCode)
+
+/** K/W everywhere; CA/MX/JP/AU calls only in those markets. */
+private fun amCallRanges(text: String, countryCode: String?): List<IntRange> {
+    val cc = countryCode?.uppercase()
+    val ranges = mutableListOf<IntRange>()
+    AM_KW_CALL.findAll(text).mapTo(ranges) { it.range }
+    when (cc) {
+        "CA" -> AM_CA_CALL.findAll(text).mapTo(ranges) { it.range }
+        "MX" -> AM_MX_CALL.findAll(text).mapTo(ranges) { it.range }
+        "JP" -> AM_JP_CALL.findAll(text).mapTo(ranges) { it.range }
+        "AU" -> AM_AU_CALL.findAll(text).mapTo(ranges) { it.range }
+    }
+    return ranges
+}
 
 /** True when only whitespace/punctuation sits between two spans ("810 KSFO", "KSFO-AM 810"). */
 private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): Boolean {
@@ -158,6 +190,27 @@ internal fun extraQueriesFor(countryCode: String?, am: Boolean = false): List<St
 
 /** Radio Browser `tag` values that mean medium-wave AM. Exact match so "dreamwave" is not MW. */
 internal val AM_RADIO_BROWSER_TAGS = listOf("mw", "am")
+
+/** One Radio Browser pool search: HTTPS then HTTP, tagged AM before mixed. */
+internal data class RadioBrowserPoolFetch(
+    val httpsOnly: Boolean,
+    val tag: String? = null,
+)
+
+/** Pool searches in precedence order. AM: mw/am tags then untagged popularity. */
+internal fun radioBrowserPoolFetches(am: Boolean): List<RadioBrowserPoolFetch> = buildList {
+    if (am) {
+        for (tag in AM_RADIO_BROWSER_TAGS) {
+            add(RadioBrowserPoolFetch(httpsOnly = true, tag = tag))
+            add(RadioBrowserPoolFetch(httpsOnly = false, tag = tag))
+        }
+    }
+    add(RadioBrowserPoolFetch(httpsOnly = true))
+    add(RadioBrowserPoolFetch(httpsOnly = false))
+}
+
+/** In-flight pool GETs after the mirror is resolved. */
+internal const val RADIO_BROWSER_POOL_FETCH_CONCURRENCY = 4
 
 internal fun radioBrowserSearchParams(
     countryCode: String?,
@@ -264,6 +317,7 @@ class RadioBrowserClient(private val http: HttpClient) {
         val extra = extraQueries(cc, am)
         val poolLimit = if (extra.isNotEmpty()) NAME_QUERY_POOL_LIMIT else limit
         val dialCap = radioBrowserDialCap(cc, am)
+        mirror()
 
         val merged = LinkedHashMap<String, StationDto>()
         fun absorb(batch: List<StationDto>) {
@@ -271,27 +325,18 @@ class RadioBrowserClient(private val http: HttpClient) {
                 if (s.stationuuid.isNotBlank()) merged.putIfAbsent(s.stationuuid, s)
             }
         }
-        suspend fun safeAbsorb(fetch: suspend () -> List<StationDto>) {
-            try {
-                absorb(fetch())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
-        }
         // HTTPS-first so un-upgradable Icecast cannot consume the whole popularity cap.
         // Then HTTP for CDNs we can rewrite. Extra-query markets also pull a national pool.
         // AM adds exact mw/am tags before the mixed popularity list so MW rows are not
-        // crowded out by FM titles that later fail parseAmKhz.
+        // crowded out by FM titles that later fail parseAmKhz. Fetches run concurrently
+        // after the mirror; results merge in request order so precedence is unchanged.
         suspend fun absorbPool(stateFilter: String?) {
-            if (am) {
-                for (tag in AM_RADIO_BROWSER_TAGS) {
-                    safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true, tag = tag) }
-                    safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false, tag = tag) }
-                }
+            val fetches = radioBrowserPoolFetches(am)
+            val batches = fetchConcurrent(fetches.size) { i ->
+                val spec = fetches[i]
+                searchPool(cc, stateFilter, poolLimit, spec.httpsOnly, spec.tag)
             }
-            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = true) }
-            safeAbsorb { searchPool(cc, stateFilter, poolLimit, httpsOnly = false) }
+            for (batch in batches) absorb(batch)
         }
         absorbPool(state)
         if (shouldAbsorbCountryPool(
@@ -305,11 +350,36 @@ class RadioBrowserClient(private val http: HttpClient) {
         ) {
             absorbPool(null)
         }
-        for (query in extra) {
-            safeAbsorb { searchByNameRaw(query, limit = 20, httpsOnly = false, countryCode = cc) }
+        val extraBatches = fetchConcurrent(extra.size) { i ->
+            searchByNameRaw(extra[i], limit = 20, httpsOnly = false, countryCode = cc)
         }
+        for (batch in extraBatches) absorb(batch)
         val pool = merged.values.mapNotNull { it.toStationOrNull(am, cc) }
         return localFirst(pool, userLat, userLon).take(dialCap)
+    }
+
+    private suspend fun fetchConcurrent(
+        count: Int,
+        fetch: suspend (Int) -> List<StationDto>,
+    ): List<List<StationDto>> {
+        if (count == 0) return emptyList()
+        return coroutineScope {
+            val gate = Semaphore(RADIO_BROWSER_POOL_FETCH_CONCURRENCY)
+            val jobs = List(count) { i ->
+                async {
+                    gate.withPermit {
+                        try {
+                            fetch(i)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                }
+            }
+            jobs.map { it.await() }
+        }
     }
 
     private suspend fun searchPool(

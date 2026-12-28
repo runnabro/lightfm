@@ -197,6 +197,19 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun cityRadioDoesNotParseAsUsAm() {
+        val city = Station("city", "810 City Radio", "https://example.com/city")
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(city),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+        )
+        assertTrue(dial.isEmpty())
+    }
+
+    @Test
     fun usAmCatalogPinAttachesToFccLicensee() {
         val fcc = listOf(FccStation("KSFO", 810.0, 37.77, -122.42))
         val catalog = UsStreamCatalog.from(
