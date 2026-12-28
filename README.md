@@ -123,8 +123,9 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
   **Berlin, Berlin, Germany**).
 - **Presets (horizontally-scrolling row of filled tiles)** — L-Message-avatar-style tiles with a subtle
   dark-gray fill, landscape, ~3.5 show at once (the 4th is cropped as the scroll affordance); the playing
-  one brightens to white. Tap a saved preset to play it (city and dial stay put — a London 94.9
-  tick is not replaced by an SF station);
+  one brightens to white. Tap a saved preset to play it: if that station is on this location's
+  dial the needle jumps to it; if it isn't (a London save while you're in SF) the city and scale
+  stay put;
   **hold** any slot to save the tuned station into it; **keep holding** (a *"Keep holding to remove."*
   hint appears) to clear it. Starts with 6 blank slots; once all are filled a plain **"+"** (no
   background) appends the tuned station as a new slot (grows past 6). Persisted (DataStore).

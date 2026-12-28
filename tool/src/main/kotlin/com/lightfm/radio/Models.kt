@@ -63,6 +63,50 @@ fun Station.presetFrequencyLabel(): String? =
 @Serializable
 data class RadioPreset(val slot: Int, val station: Station)
 
+/** Tick on this location's dial that a memory should jump to, if any. */
+data class PresetDialHit(val band: RadioBand, val channel: Int)
+
+/**
+ * A memory jumps the needle only when that station is on this location's visible dial.
+ * Same frequency in another market is not a match. AM ticks count only while the AM scale is shown.
+ */
+internal fun presetOnCurrentDial(state: HomeUiState, station: Station): PresetDialHit? {
+    val fm = channelMatchingPreset(state.stationByChannel, station)?.let { PresetDialHit(RadioBand.FM, it) }
+    val am = if (state.showAm) {
+        channelMatchingPreset(state.amStationByChannel, station)?.let { PresetDialHit(RadioBand.AM, it) }
+    } else {
+        null
+    }
+    val preferAm = station.frequencyKhz != null
+    return when {
+        preferAm && am != null -> am
+        !preferAm && fm != null -> fm
+        state.activeBand == RadioBand.AM && am != null -> am
+        fm != null -> fm
+        else -> am
+    }
+}
+
+private fun channelMatchingPreset(map: Map<Int, Station>, preset: Station): Int? =
+    map.entries.firstOrNull { stationsMatchForPreset(it.value, preset) }?.key
+
+/** Identity, not frequency: uuid, stream URL, or the same call on the same band. */
+internal fun stationsMatchForPreset(dial: Station, preset: Station): Boolean {
+    if (preset.uuid.isNotBlank() && dial.uuid == preset.uuid) return true
+    if (preset.url.isNotBlank() && dial.url == preset.url) return true
+    val dialCall = presetCallCore(dial.callSign)
+    val presetCall = presetCallCore(preset.callSign)
+    return dialCall != null && dialCall == presetCall && sameBroadcastBand(dial, preset)
+}
+
+private fun presetCallCore(callSign: String?): String? {
+    val core = callSign?.uppercase()?.substringBefore('-')?.filter { it.isLetterOrDigit() }
+    return core?.takeIf { it.length >= 3 }
+}
+
+private fun sameBroadcastBand(a: Station, b: Station): Boolean =
+    (a.frequencyKhz != null) == (b.frequencyKhz != null)
+
 /** Location resolved to a Radio Browser query + a human label for the top bar. */
 @Serializable
 data class StationQuery(

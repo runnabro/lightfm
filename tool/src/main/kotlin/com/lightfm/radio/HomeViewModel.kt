@@ -1195,8 +1195,43 @@ class HomeViewModel(
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
         if (!preset.station.hasStream) return
-        _ui.update { it.copy(activePresetSlot = slot) }
+        val hit = presetOnCurrentDial(_ui.value, preset.station)
+        if (hit != null) jumpDialToPreset(hit, slot) else _ui.update { it.copy(activePresetSlot = slot) }
         playStation(preset.station)
+    }
+
+    /** Move the visible scale under the needle. Off-market memories do not call this. */
+    private fun jumpDialToPreset(hit: PresetDialHit, slot: Int) {
+        val prior = _ui.value
+        val leaving = prior.displayChannel.coerceIn(0, prior.activeGrid.lastChannel)
+        val channel = hit.channel.coerceIn(0, prior.gridFor(hit.band).lastChannel)
+        wheelTarget = -1
+        wheelPendingDetents = 0
+        wheelGestureActive = false
+        takeNextSettleAsUserDial = false
+        _ui.update {
+            it.copy(
+                activeBand = hit.band,
+                activePresetSlot = slot,
+                currentChannel = channel,
+                dialPreviewing = false,
+                displayChannel = channel,
+                parkedAmChannel = when {
+                    prior.activeBand == RadioBand.AM && hit.band != RadioBand.AM -> leaving
+                    hit.band == RadioBand.AM -> channel
+                    else -> it.parkedAmChannel
+                },
+                parkedFmChannel = when {
+                    prior.activeBand == RadioBand.FM && hit.band != RadioBand.FM -> leaving
+                    hit.band == RadioBand.FM -> channel
+                    else -> it.parkedFmChannel
+                },
+            )
+        }
+        persistCurrentDial(channel)
+        if (hit.band == prior.activeBand) {
+            _dialCommands.tryEmit(DialCommand.To(channel, userGesture = false))
+        }
     }
 
     /** Save the currently tuned station into a memory slot (only real, streamable stations). */
