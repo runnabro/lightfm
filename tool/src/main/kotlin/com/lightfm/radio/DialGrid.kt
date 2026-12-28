@@ -68,6 +68,13 @@ data class DialGrid(
     val lastChannel: Int get() = channelCount - 1
 
     /**
+     * Frequency numbers on the scale: a real station on that tick, or a cadence major.
+     * Empty selected ticks stay unlabeled; the header already shows the tuned channel.
+     */
+    fun showScaleLabel(channel: Int, hasStation: Boolean): Boolean =
+        hasStation || showMajorLabel(channel)
+
+    /**
      * FM: a number every 2 MHz. US AM: 540 then every 100 kHz (600, 700, …). 9 kHz AM: every
      * 11 channels (~99 kHz from 531) so the scale is not only 531 and 900.
      */

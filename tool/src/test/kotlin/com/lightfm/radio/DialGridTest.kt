@@ -104,6 +104,10 @@ class DialGridTest {
         assertTrue(grid.showMajorLabel(0))
         assertTrue(grid.showMajorLabel(grid.channelForFrequency(600.0)!!))
         assertTrue(!grid.showMajorLabel(27)) // 810 is a station/parked number, not a 100 kHz major
+        assertTrue(grid.showScaleLabel(27, hasStation = true))
+        assertTrue(!grid.showScaleLabel(27, hasStation = false))
+        assertTrue(grid.showScaleLabel(grid.channelForFrequency(600.0)!!, hasStation = false))
+        assertTrue(grid.showScaleLabel(grid.channelForFrequency(600.0)!!, hasStation = true))
     }
 
     @Test
@@ -116,6 +120,19 @@ class DialGridTest {
         assertTrue(!grid.showMajorLabel(1))
         val majors = (0..grid.lastChannel).count { grid.showMajorLabel(it) }
         assertTrue(majors > 2)
+        assertTrue(grid.showScaleLabel(0, hasStation = false))
+        assertTrue(!grid.showScaleLabel(1, hasStation = false))
+        assertTrue(grid.showScaleLabel(1, hasStation = true))
+    }
+
+    @Test
+    fun scaleLabelsSkipEmptyNonMajorTicks() {
+        val fm = DialGrid.US
+        assertTrue(fm.showMajorLabel(0))
+        assertTrue(fm.showScaleLabel(0, hasStation = false))
+        assertTrue(!fm.showMajorLabel(34))
+        assertTrue(!fm.showScaleLabel(34, hasStation = false))
+        assertTrue(fm.showScaleLabel(34, hasStation = true))
     }
 
     @Test

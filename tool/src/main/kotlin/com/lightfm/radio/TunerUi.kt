@@ -633,7 +633,11 @@ private fun HorizontalTick(
             }
         }
         val tick = @Composable {
-            Box(Modifier.width(TickThickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
+            RailTick(
+                railAlignment = if (aboveRail) Alignment.BottomCenter else Alignment.TopCenter,
+                t = t,
+                vertical = false,
+            )
         }
         if (aboveRail) {
             label()
@@ -814,7 +818,11 @@ private fun VerticalTick(
         }
     }
     val tick = @Composable {
-        Box(Modifier.width(t.depth.gridUnitsAsDp()).height(TickThickness).background(t.tickColor))
+        RailTick(
+            railAlignment = if (labelsTowardStart) Alignment.CenterEnd else Alignment.CenterStart,
+            t = t,
+            vertical = true,
+        )
     }
     Row(
         modifier = Modifier
@@ -835,6 +843,24 @@ private fun VerticalTick(
             tick()
             Spacer(Modifier.width(gap))
             label()
+        }
+    }
+}
+
+/**
+ * Ticks sit in a MaxTickDepthGu slot against the rail so shorter no-stream ticks do not pull
+ * the frequency numbers inward.
+ */
+@Composable
+private fun RailTick(railAlignment: Alignment, t: TickStyle, vertical: Boolean) {
+    val slot = MaxTickDepthGu.gridUnitsAsDp()
+    if (vertical) {
+        Box(Modifier.width(slot), contentAlignment = railAlignment) {
+            Box(Modifier.width(t.depth.gridUnitsAsDp()).height(TickThickness).background(t.tickColor))
+        }
+    } else {
+        Box(Modifier.height(slot), contentAlignment = railAlignment) {
+            Box(Modifier.width(TickThickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
         }
     }
 }
@@ -907,8 +933,9 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
 }
 
 // Shared per-channel styling. depth = tick's long axis (grid units). Short-axis thickness is always
-// the hairline — selected channel brightens the number, never a thicker bar. Parked (dimmed) uses
-// the same even ticks at lower alpha. AM left / FM right; thickness is not heavier on the live side.
+// the hairline — a real selected station brightens the number, never a thicker bar. Empty ticks
+// (no station) stay unlabeled except cadence majors, and never take the selected highlight.
+// Parked (dimmed) uses the same even ticks at lower alpha. AM left / FM right.
 private data class TickStyle(
     val depth: Float,
     val thickness: Dp = TickThickness,
@@ -916,9 +943,8 @@ private data class TickStyle(
     val labelColor: Color,
     private val grid: DialGrid,
     private val hasStation: Boolean,
-    private val selected: Boolean,
 ) {
-    fun showLabel(channel: Int): Boolean = hasStation || selected || grid.showMajorLabel(channel)
+    fun showLabel(channel: Int): Boolean = grid.showScaleLabel(channel, hasStation)
 }
 
 @Composable
@@ -930,10 +956,11 @@ private fun fmOnlyTickStyle(grid: DialGrid, entry: Station?, selected: Boolean):
         hasStation -> 1.3f
         else -> 0.8f
     }
-    val base = if (selected) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
+    val highlight = selected && hasStation
+    val base = if (highlight) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
     val labelColor = if (hasStation && !playable) base.copy(alpha = 0.3f) else base
     val tickColor = base.copy(alpha = if (hasStation && !playable) 0.15f else 0.45f)
-    return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, grid, hasStation, selected)
+    return TickStyle(depth, if (hasStation) 2.dp else 1.dp, tickColor, labelColor, grid, hasStation)
 }
 
 @Composable
@@ -945,10 +972,11 @@ private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean, dimmed
         hasStation -> 1.05f
         else -> 0.6f
     }
-    val base = if (selected && !dimmed) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
+    val highlight = selected && hasStation
+    val base = if (highlight && !dimmed) LightThemeTokens.colors.content else LightThemeTokens.colors.contentSecondary
     val unstreamable = hasStation && !playable
     val labelColor = when {
-        dimmed -> LightThemeTokens.colors.contentSecondary.copy(alpha = if (selected) 0.45f else 0.28f)
+        dimmed -> LightThemeTokens.colors.contentSecondary.copy(alpha = if (highlight) 0.45f else 0.28f)
         unstreamable -> base.copy(alpha = 0.3f)
         else -> base
     }
@@ -957,7 +985,7 @@ private fun tickStyle(grid: DialGrid, entry: Station?, selected: Boolean, dimmed
         unstreamable -> base.copy(alpha = 0.15f)
         else -> base.copy(alpha = 0.4f)
     }
-    return TickStyle(depth, TickThickness, tickColor, labelColor, grid, hasStation, selected)
+    return TickStyle(depth, TickThickness, tickColor, labelColor, grid, hasStation)
 }
 
 private fun LazyListState.centeredIndex(): Int {
