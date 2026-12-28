@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PresetDialTest {
 
@@ -157,5 +158,18 @@ class PresetDialTest {
         assertNull(DialCommand.To(41, userGesture = false).pendingUserSettleAfter())
         assertEquals(true, DialCommand.To(41, userGesture = true).pendingUserSettleAfter())
         assertEquals(41, DialCommand.ToPreset(41).targetIndex(0))
+    }
+
+    @Test
+    fun settleFromAPreviousBandIsIgnored() {
+        assertTrue(ignoreDialSettle(RadioBand.AM, 1, RadioBand.FM, 1))
+        assertFalse(ignoreDialSettle(RadioBand.AM, 2, RadioBand.AM, 2))
+    }
+
+    @Test
+    fun settleFromAReplacedMoveIsIgnored() {
+        assertTrue(ignoreDialSettle(RadioBand.FM, 2, RadioBand.FM, 1))
+        assertEquals(5, DialCommand.ToPreset(41, epoch = 5).dialEpoch)
+        assertEquals(1, DialCommand.To(10, epoch = 1, userGesture = true).dialEpoch)
     }
 }

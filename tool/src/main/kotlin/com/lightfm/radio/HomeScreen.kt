@@ -92,6 +92,7 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
                             TunerDial(
                                 state = state,
                                 commands = viewModel.dialCommands,
+                                presetCommands = viewModel.presetCommands,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 onActivateBand = viewModel::activateBand,
                                 onCenter = viewModel::onCenterChanged,

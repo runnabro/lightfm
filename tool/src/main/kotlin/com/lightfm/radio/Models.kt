@@ -124,11 +124,18 @@ data class StationQuery(
 
 /** ViewModel → dial: move the tuner by a delta (wheel) or to a channel (recall/tap). */
 sealed interface DialCommand {
-    data class By(val delta: Int, val userGesture: Boolean = true) : DialCommand
-    data class To(val index: Int, val userGesture: Boolean = false) : DialCommand
+    data class By(val delta: Int, val epoch: Int = 0, val userGesture: Boolean = true) : DialCommand
+    data class To(val index: Int, val epoch: Int = 0, val userGesture: Boolean = false) : DialCommand
     /** Same-band memory recall. Clears a pending wheel settle so it cannot undo the jump. */
-    data class ToPreset(val index: Int) : DialCommand
+    data class ToPreset(val index: Int, val epoch: Int = 0) : DialCommand
 }
+
+internal val DialCommand.dialEpoch: Int
+    get() = when (this) {
+        is DialCommand.By -> epoch
+        is DialCommand.To -> epoch
+        is DialCommand.ToPreset -> epoch
+    }
 
 /**
  * Whether this command should arm (`true`), clear (`false`), or leave (`null`) a pending
@@ -146,6 +153,14 @@ internal fun DialCommand.targetIndex(current: Int): Int = when (this) {
     is DialCommand.To -> index
     is DialCommand.ToPreset -> index
 }
+
+/** True when a late settle belongs to a previous band or a move that a preset already replaced. */
+internal fun ignoreDialSettle(
+    activeBand: RadioBand,
+    liveEpoch: Int,
+    settleBand: RadioBand,
+    settleEpoch: Int,
+): Boolean = settleBand != activeBand || settleEpoch != liveEpoch
 
 /** A location the user picked from autocomplete (city or ZIP). */
 data class GeoChoice(
