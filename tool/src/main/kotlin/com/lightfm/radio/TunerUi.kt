@@ -548,7 +548,7 @@ private fun ParkedHorizontalScale(
     parked: Int,
     stations: Map<Int, Station>,
 ) {
-    val visible = (boxMaxWidth / itemWidth).toInt().coerceAtLeast(1)
+    val visible = oddSlotCount((boxMaxWidth / itemWidth).toInt())
     val center = visible / 2
     Row(
         Modifier.fillMaxSize().lightClickable(hapticsEnabled = haptic, onClick = onActivate),
@@ -771,7 +771,7 @@ private fun ParkedVerticalScale(
     parked: Int,
     stations: Map<Int, Station>,
 ) {
-    val visible = (boxMaxHeight / itemHeight).toInt().coerceAtLeast(1)
+    val visible = oddSlotCount((boxMaxHeight / itemHeight).toInt())
     val center = visible / 2
     Column(
         Modifier.fillMaxSize().lightClickable(hapticsEnabled = haptic, onClick = onActivate),
@@ -798,6 +798,12 @@ private fun ParkedVerticalScale(
             }
         }
     }
+}
+
+/** Odd count so the parked channel sits in the middle slot, aligned with the marker. */
+private fun oddSlotCount(fit: Int): Int {
+    val n = fit.coerceAtLeast(1)
+    return if (n % 2 == 0) n - 1 else n
 }
 
 // Fades the band into the background at the two edges it scrolls toward (top/bottom vertical,
