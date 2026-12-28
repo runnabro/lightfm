@@ -68,7 +68,7 @@ private const val SCROLL_POLL_ACTIVE_MS = 16L
 private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
- * Retro tuner (top half). Overflow **Show AM** (default off) paints the original FM-only scale.
+ * Retro tuner (top half). Overflow **Show AM band** (default off) paints the original FM-only scale.
  * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Tap a side to make
  * that band live; overflow still toggles the AM scale. Inactive side is a parked ghost
  * (independent last-channel). Dual-mode pointer is a thicker rail plus a tall rectangle
@@ -221,6 +221,8 @@ private val TickThickness = 1.dp
 private const val MaxTickDepthGu = 1.4f
 private const val OriginalNeedleLengthGu = 2.8f
 private val OriginalNeedleThickness = 4.dp
+/** FM-only notch sits slightly on the rail instead of flush against its edge. */
+private val FmOnlyNeedleRailOverlap = 1.dp
 /** Dual scale: thicker rail, rectangle marker on the rail (not a bar through labels). */
 private val DualRailThickness = 4.dp
 private val DualMarkerAcrossRail = DualRailThickness
@@ -281,7 +283,7 @@ private fun FmOnlyHorizontalBand(
         )
         Box(
             Modifier.align(Alignment.BottomCenter)
-                .offset(y = -(labelSlot + gap + RailThickness))
+                .offset(y = -(labelSlot + gap + RailThickness - FmOnlyNeedleRailOverlap))
                 .width(OriginalNeedleThickness)
                 .height(OriginalNeedleLengthGu.gridUnitsAsDp())
                 .background(LightThemeTokens.colors.content),
@@ -346,7 +348,7 @@ private fun FmOnlyVerticalBand(
         )
         Box(
             Modifier.align(Alignment.CenterStart)
-                .offset(x = leftInset + labelSlot + gap + RailThickness)
+                .offset(x = leftInset + labelSlot + gap + RailThickness - FmOnlyNeedleRailOverlap)
                 .height(OriginalNeedleThickness)
                 .width(OriginalNeedleLengthGu.gridUnitsAsDp())
                 .background(LightThemeTokens.colors.content),

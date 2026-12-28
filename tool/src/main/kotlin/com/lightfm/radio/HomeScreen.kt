@@ -275,7 +275,7 @@ private fun OptionsSheet(
                 .background(LightThemeTokens.colors.background)
                 .padding(vertical = 0.8f.gridUnitsAsDp()),
         ) {
-            SheetRow(label = "Show AM", onClick = onToggleShowAm, toggle = showAm)
+            SheetRow(label = "Show AM band", onClick = onToggleShowAm, toggle = showAm)
             SheetRow(label = "Haptic feedback", onClick = onToggleHaptics, toggle = hapticsOn)
             SheetRow(label = "Snap to stations", onClick = onToggleSnap, toggle = snapOn)
             SheetRow(label = "Wheel tunes the dial", onClick = onToggleWheel, toggle = wheelTunes)
