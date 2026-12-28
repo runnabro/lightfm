@@ -62,7 +62,7 @@ private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 /** "AM", "kHz", "MW", "NewsRadio"; not the AM inside FAMILY / WHAM. */
 private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
 
-/** Optional -AM only. -FM is not AM evidence ("3MBS-FM 1035"). */
+/** Optional -AM only. -FM is not AM evidence ("3MBS-FM 1035"). Space/en-dash + FM is handled in [callHasAttachedFm]. */
 private const val AM_CALL_SUFFIX = """(?:-AM)?(?!-FM)"""
 
 /**
@@ -95,6 +95,12 @@ private val FM_LABEL = Regex("""(?<![A-Z])FM(?![A-Z])""")
 private const val YEAR_MAX = 2099
 private const val YEAR_MIN = 1900
 
+/** Compact FM branding digits (87.5–108.0) that also sit on MW grids (1035 = 103.5 / 1035 kHz). */
+private val COMPACT_FM_DIGITS = 875..1080
+
+/** `/` and `|` split simulcast titles so an FM label does not veto the AM segment. */
+private val FM_SEGMENT_BREAKS = charArrayOf('/', '|')
+
 /**
  * Merge a nationwide Radio Browser pool after a state filter when:
  * - GB/IE (and any market with extra name queries) always need nationals alongside locals, or
@@ -125,8 +131,10 @@ internal fun parseFrequency(name: String): Double? {
 /**
  * Integer kHz from an AM title ("810 KSFO", "CJOB 680", "Talksport 1089", "909 kHz").
  * FM decimals ("94.9"), compact FM ("949", "FM 999"), years, -FM calls, numbers
- * labeled FM ("3MBS 1035 FM"), and street numbers without AM / kHz / call-sign
- * (or a known Region 1 MW brand) context are not AM. New call patterns are
+ * labeled FM ("3MBS 1035 FM", "1035 3MBS FM", "1035 3MBS–FM"), and street
+ * numbers without AM / kHz / call-sign (or a known Region 1 MW brand) context
+ * are not AM. Compact-FM-range kHz with an `fm` tag need independent AM
+ * evidence (`mw` / `AM`), not a call sign alone. New call patterns are
  * market-scoped; K/W stays global. Does not write AM as 0.61 into
  * [Station.frequency].
  */
@@ -139,7 +147,9 @@ internal fun parseAmKhz(
     val n = name.uppercase()
     val tagText = tags?.uppercase().orEmpty()
     val hasAmContext = AM_CONTEXT.containsMatchIn(n) || AM_CONTEXT.containsMatchIn(tagText)
+    val tagHasFm = FM_LABEL.containsMatchIn(tagText)
     val callRanges = amCallRanges(n, countryCode)
+    val amEvidenceCalls = callRanges.filterNot { callHasAttachedFm(n, it) }
     val brandRanges = if (amGrid.stepKhz == 9) {
         AM_MW_BRAND.findAll(n).map { it.range }.toList()
     } else {
@@ -151,10 +161,11 @@ internal fun parseAmKhz(
         val khz = m.groupValues[1].toInt()
         if (khz in YEAR_MIN..YEAR_MAX) continue
         if (!amGrid.contains(khz)) continue
-        if (fmRanges.any { fmLabelVetoesKhz(n, m.range, it) }) continue
-        val nearCall = callRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
+        if (fmRanges.any { fmLabelVetoesKhz(n, m.range, it, callRanges) }) continue
+        val nearCall = amEvidenceCalls.any { rangesTouchOnlyBySeparator(n, m.range, it) }
         val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) } || tagHasBrand
         if (!hasAmContext && !nearCall && !nearBrand) continue
+        if (khz in COMPACT_FM_DIGITS && tagHasFm && !hasAmContext) continue
         return khz
     }
     return null
@@ -177,31 +188,51 @@ private fun amCallRanges(text: String, countryCode: String?): List<IntRange> {
     return ranges
 }
 
-/** True when only whitespace/punctuation sits between two spans ("810 KSFO", "KSFO-AM 810"). */
-private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): Boolean {
-    val (from, to) = if (a.last < b.first) {
-        a.last + 1 to b.first
-    } else if (b.last < a.first) {
-        b.last + 1 to a.first
-    } else {
-        return true
-    }
-    if (from >= to) return true
-    return text.substring(from, to).none { it.isLetterOrDigit() }
+/** Characters strictly between two ranges, or null when they overlap. */
+private fun spanBetween(a: IntRange, b: IntRange): IntRange? = when {
+    a.last < b.first -> (a.last + 1) until b.first
+    b.last < a.first -> (b.last + 1) until a.first
+    else -> null
 }
 
-/** FM veto stays in the same `/` segment so `AM 810 / FM 99.9` still yields 810. */
-private fun fmLabelVetoesKhz(text: String, khzRange: IntRange, fmRange: IntRange): Boolean {
-    if (!rangesTouchOnlyBySeparator(text, khzRange, fmRange)) return false
-    val (from, to) = if (khzRange.last < fmRange.first) {
-        khzRange.last + 1 to fmRange.first
-    } else if (fmRange.last < khzRange.first) {
-        fmRange.last + 1 to khzRange.first
-    } else {
-        return true
+/** True when only whitespace/punctuation sits between two spans ("810 KSFO", "KSFO-AM 810"). */
+private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): Boolean {
+    val gap = spanBetween(a, b) ?: return true
+    if (gap.isEmpty()) return true
+    return text.substring(gap.first, gap.last + 1).none { it.isLetterOrDigit() }
+}
+
+/** `/` and `|` split AM/FM simulcast titles into separate labels. */
+private fun sameFmSegment(text: String, a: IntRange, b: IntRange): Boolean {
+    val gap = spanBetween(a, b) ?: return true
+    if (gap.isEmpty()) return true
+    return text.substring(gap.first, gap.last + 1).indexOfAny(FM_SEGMENT_BREAKS) < 0
+}
+
+/** FM glued to a call with a dash, en-dash, em-dash, or space ("3MBS FM", "3MBS–FM"). */
+private fun callHasAttachedFm(text: String, call: IntRange): Boolean =
+    FM_LABEL.findAll(text).any { fm ->
+        sameFmSegment(text, call, fm.range) && rangesTouchOnlyBySeparator(text, call, fm.range)
     }
-    if (from >= to) return true
-    return '/' !in text.substring(from, to)
+
+/**
+ * FM veto stays in the same `/` or `|` segment so `AM 810 / FM 99.9` and
+ * `AM 810 | FM 99.9` still yield 810. A call between the number and `FM`
+ * (`1035 3MBS FM`) still counts as FM evidence.
+ */
+private fun fmLabelVetoesKhz(
+    text: String,
+    khzRange: IntRange,
+    fmRange: IntRange,
+    callRanges: List<IntRange>,
+): Boolean {
+    if (!sameFmSegment(text, khzRange, fmRange)) return false
+    if (rangesTouchOnlyBySeparator(text, khzRange, fmRange)) return true
+    val gap = spanBetween(khzRange, fmRange) ?: return true
+    return callRanges.any { call ->
+        call.first >= gap.first && call.last <= gap.last &&
+            rangesTouchOnlyBySeparator(text, call, fmRange)
+    }
 }
 
 /** Dial cap for the Radio Browser pool: 200 kHz FM, 0.1 MHz FM, or AM MW. */
