@@ -69,9 +69,9 @@ private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
  * Retro tuner (top half). Overflow **Show AM band** (default on). Off paints the original FM-only scale.
- * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Tap a side to make
- * that band live; overflow still toggles the AM scale. Inactive side is a parked ghost
- * (independent last-channel). Dual-mode pointer is a thicker rail plus a tall rectangle
+ * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Pointer-down on
+ * a side makes that band live at its parked last-channel (does not tune under the finger);
+ * overflow still toggles the AM scale. Dual-mode pointer is a thicker rail plus a rectangle
  * that rides the rail — not a bar through the frequency labels.
  */
 @Composable
@@ -226,7 +226,7 @@ private val FmOnlyNeedleRailOverlap = 1.dp
 /** Dual scale: thicker rail, rectangle marker on the rail (not a bar through labels). */
 private val DualRailThickness = 4.dp
 private val DualMarkerAcrossRail = DualRailThickness
-private const val DualMarkerAlongRailGu = 1.8f
+private const val DualMarkerAlongRailGu = 1.5f
 
 // Original FM-only chrome (Show AM off): ticks up from a bottom rail, labels below, 4.dp × 2.8gu needle.
 @Composable
@@ -377,7 +377,15 @@ private fun DualHorizontalBand(
         val labelSlot = 1.7f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
         Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.AM,
+                        band = RadioBand.AM,
+                        onActivateBand = onActivateBand,
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
                 HorizontalScale(
                     aboveRail = true,
                     band = RadioBand.AM,
@@ -389,7 +397,6 @@ private fun DualHorizontalBand(
                     labelSlot = labelSlot,
                     listModifier = listModifier,
                     listState = listState,
-                    onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
                     snap = snap,
@@ -400,7 +407,15 @@ private fun DualHorizontalBand(
                 Modifier.fillMaxWidth().height(DualRailThickness)
                     .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
             )
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.FM,
+                        band = RadioBand.FM,
+                        onActivateBand = onActivateBand,
+                    ),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 HorizontalScale(
                     aboveRail = false,
                     band = RadioBand.FM,
@@ -412,7 +427,6 @@ private fun DualHorizontalBand(
                     labelSlot = labelSlot,
                     listModifier = listModifier,
                     listState = listState,
-                    onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
                     snap = snap,
@@ -442,7 +456,6 @@ private fun HorizontalScale(
     labelSlot: Dp,
     listModifier: Modifier,
     listState: LazyListState,
-    onActivateBand: (RadioBand) -> Unit,
     onTap: (Int) -> Unit,
     sidePad: Dp,
     snap: FlingBehavior,
@@ -480,10 +493,8 @@ private fun HorizontalScale(
             boxMaxWidth = boxMaxWidth,
             gap = gap,
             grid = grid,
-            haptic = state.hapticFeedback,
             itemWidth = itemWidth,
             labelSlot = labelSlot,
-            onActivate = { onActivateBand(band) },
             parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel),
             stations = stations,
         )
@@ -541,17 +552,15 @@ private fun ParkedHorizontalScale(
     boxMaxWidth: Dp,
     gap: Dp,
     grid: DialGrid,
-    haptic: Boolean,
     itemWidth: Dp,
     labelSlot: Dp,
-    onActivate: () -> Unit,
     parked: Int,
     stations: Map<Int, Station>,
 ) {
     val visible = oddSlotCount((boxMaxWidth / itemWidth).toInt())
     val center = visible / 2
     Row(
-        Modifier.fillMaxSize().lightClickable(hapticsEnabled = haptic, onClick = onActivate),
+        Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = if (aboveRail) Alignment.Bottom else Alignment.Top,
     ) {
@@ -597,7 +606,15 @@ private fun DualVerticalBand(
         val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.AM,
+                        band = RadioBand.AM,
+                        onActivateBand = onActivateBand,
+                    ),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
                 VerticalScale(
                     band = RadioBand.AM,
                     boxMaxHeight = boxMaxHeight,
@@ -609,7 +626,6 @@ private fun DualVerticalBand(
                     labelsTowardStart = true,
                     listModifier = listModifier,
                     listState = listState,
-                    onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
                     snap = snap,
@@ -620,7 +636,15 @@ private fun DualVerticalBand(
                 Modifier.fillMaxHeight().width(DualRailThickness)
                     .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
             )
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .activateBandOnPointerDown(
+                        active = state.activeBand == RadioBand.FM,
+                        band = RadioBand.FM,
+                        onActivateBand = onActivateBand,
+                    ),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 VerticalScale(
                     band = RadioBand.FM,
                     boxMaxHeight = boxMaxHeight,
@@ -632,7 +656,6 @@ private fun DualVerticalBand(
                     labelsTowardStart = false,
                     listModifier = listModifier,
                     listState = listState,
-                    onActivateBand = onActivateBand,
                     onTap = onTap,
                     sidePad = sidePad,
                     snap = snap,
@@ -662,7 +685,6 @@ private fun VerticalScale(
     labelsTowardStart: Boolean,
     listModifier: Modifier,
     listState: LazyListState,
-    onActivateBand: (RadioBand) -> Unit,
     onTap: (Int) -> Unit,
     sidePad: Dp,
     snap: FlingBehavior,
@@ -699,11 +721,9 @@ private fun VerticalScale(
             boxMaxHeight = boxMaxHeight,
             gap = gap,
             grid = grid,
-            haptic = state.hapticFeedback,
             itemHeight = itemHeight,
             labelSlot = labelSlot,
             labelsTowardStart = labelsTowardStart,
-            onActivate = { onActivateBand(band) },
             parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel),
             stations = stations,
         )
@@ -763,18 +783,16 @@ private fun ParkedVerticalScale(
     boxMaxHeight: Dp,
     gap: Dp,
     grid: DialGrid,
-    haptic: Boolean,
     itemHeight: Dp,
     labelSlot: Dp,
     labelsTowardStart: Boolean,
-    onActivate: () -> Unit,
     parked: Int,
     stations: Map<Int, Station>,
 ) {
     val visible = oddSlotCount((boxMaxHeight / itemHeight).toInt())
     val center = visible / 2
     Column(
-        Modifier.fillMaxSize().lightClickable(hapticsEnabled = haptic, onClick = onActivate),
+        Modifier.fillMaxSize(),
         horizontalAlignment = if (labelsTowardStart) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -804,6 +822,24 @@ private fun ParkedVerticalScale(
 private fun oddSlotCount(fit: Int): Int {
     val n = fit.coerceAtLeast(1)
     return if (n % 2 == 0) n - 1 else n
+}
+
+/** Inactive side: activate on pointer-down (not click-up) so a later drag still scrolls. */
+private fun Modifier.activateBandOnPointerDown(
+    active: Boolean,
+    band: RadioBand,
+    onActivateBand: (RadioBand) -> Unit,
+): Modifier = if (active) {
+    this
+} else {
+    pointerInput(band) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            onActivateBand(band)
+            waitForUpOrCancellation()
+        }
+    }
 }
 
 // Fades the band into the background at the two edges it scrolls toward (top/bottom vertical,
