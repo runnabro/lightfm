@@ -36,10 +36,9 @@ private data class StationDto(
         val url = normalizeStreamUrl(urlResolved) ?: return null
         val title = name.trim()
         if (stationuuid.isBlank() || title.isBlank()) return null
-        val blob = "$title ${tags.orEmpty()}"
         if (am) {
             // AM fetch keeps only parsed kHz so fill is not the FM leftover pack.
-            val khz = parseAmKhz(blob, countryCode) ?: return null
+            val khz = parseAmKhz(title, countryCode, tags) ?: return null
             return Station(
                 stationuuid, title, url, codec, bitrate, tags, geoLat, geoLon,
                 frequency = khz.toDouble(),
@@ -131,31 +130,38 @@ internal fun parseFrequency(name: String): Double? {
  * market-scoped; K/W stays global. Does not write AM as 0.61 into
  * [Station.frequency].
  */
-internal fun parseAmKhz(name: String, amGrid: AmGrid, countryCode: String? = null): Int? {
+internal fun parseAmKhz(
+    name: String,
+    amGrid: AmGrid,
+    countryCode: String? = null,
+    tags: String? = null,
+): Int? {
     val n = name.uppercase()
-    val hasAmContext = AM_CONTEXT.containsMatchIn(n)
+    val tagText = tags?.uppercase().orEmpty()
+    val hasAmContext = AM_CONTEXT.containsMatchIn(n) || AM_CONTEXT.containsMatchIn(tagText)
     val callRanges = amCallRanges(n, countryCode)
     val brandRanges = if (amGrid.stepKhz == 9) {
         AM_MW_BRAND.findAll(n).map { it.range }.toList()
     } else {
         emptyList()
     }
+    val tagHasBrand = amGrid.stepKhz == 9 && AM_MW_BRAND.containsMatchIn(tagText)
     val fmRanges = FM_LABEL.findAll(n).map { it.range }.toList()
     for (m in AM_KHZ_TOKEN.findAll(n)) {
         val khz = m.groupValues[1].toInt()
         if (khz in YEAR_MIN..YEAR_MAX) continue
         if (!amGrid.contains(khz)) continue
-        if (fmRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }) continue
+        if (fmRanges.any { fmLabelVetoesKhz(n, m.range, it) }) continue
         val nearCall = callRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
-        val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) }
+        val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) } || tagHasBrand
         if (!hasAmContext && !nearCall && !nearBrand) continue
         return khz
     }
     return null
 }
 
-internal fun parseAmKhz(name: String, countryCode: String?): Int? =
-    parseAmKhz(name, AmGrid.forCountry(countryCode), countryCode)
+internal fun parseAmKhz(name: String, countryCode: String?, tags: String? = null): Int? =
+    parseAmKhz(name, AmGrid.forCountry(countryCode), countryCode, tags)
 
 /** K/W everywhere; CA/MX/JP/AU calls only in those markets. */
 private fun amCallRanges(text: String, countryCode: String?): List<IntRange> {
@@ -182,6 +188,20 @@ private fun rangesTouchOnlyBySeparator(text: String, a: IntRange, b: IntRange): 
     }
     if (from >= to) return true
     return text.substring(from, to).none { it.isLetterOrDigit() }
+}
+
+/** FM veto stays in the same `/` segment so `AM 810 / FM 99.9` still yields 810. */
+private fun fmLabelVetoesKhz(text: String, khzRange: IntRange, fmRange: IntRange): Boolean {
+    if (!rangesTouchOnlyBySeparator(text, khzRange, fmRange)) return false
+    val (from, to) = if (khzRange.last < fmRange.first) {
+        khzRange.last + 1 to fmRange.first
+    } else if (fmRange.last < khzRange.first) {
+        fmRange.last + 1 to khzRange.first
+    } else {
+        return true
+    }
+    if (from >= to) return true
+    return '/' !in text.substring(from, to)
 }
 
 /** Dial cap for the Radio Browser pool: 200 kHz FM, 0.1 MHz FM, or AM MW. */

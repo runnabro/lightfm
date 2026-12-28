@@ -91,7 +91,7 @@ internal object DialAssembly {
         countryCode: String?,
     ): List<Station> =
         stations.map { s ->
-            val khz = s.frequencyKhz ?: parseAmKhz("${s.name} ${s.tags.orEmpty()}", amGrid, countryCode)
+            val khz = s.frequencyKhz ?: parseAmKhz(s.name, amGrid, countryCode, s.tags)
             if (khz != null) s.copy(frequency = khz.toDouble(), frequencyKhz = khz) else s
         }
 
