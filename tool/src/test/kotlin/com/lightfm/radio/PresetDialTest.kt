@@ -2,6 +2,7 @@ package com.lightfm.radio
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class PresetDialTest {
@@ -109,5 +110,52 @@ class PresetDialTest {
     fun callSignMatchIgnoresAmSuffix() {
         val saved = kjrAm.copy(callSign = "KJR", uuid = "saved-kjr", url = "https://example.com/other")
         assertEquals(PresetDialHit(RadioBand.AM, 41), presetOnCurrentDial(sfDial(), saved))
+    }
+
+    @Test
+    fun sharedOverlayUuidDoesNotJumpAmPresetToFmSister() {
+        val am = kjrAm.copy(uuid = "ov_KJR")
+        val fm = kjrFm.copy(uuid = "ov_KJR")
+        val hiddenAm = sfDial(showAm = false).copy(
+            amStationByChannel = mapOf(41 to am),
+            stationByChannel = mapOf(26 to fm, 34 to kyld),
+        )
+        assertNull(presetOnCurrentDial(hiddenAm, am))
+        assertFalse(stationsMatchForPreset(fm, am))
+        val shown = sfDial().copy(
+            amStationByChannel = mapOf(27 to ksfo, 41 to am),
+            stationByChannel = mapOf(26 to fm, 34 to kyld),
+        )
+        assertEquals(PresetDialHit(RadioBand.AM, 41), presetOnCurrentDial(shown, am))
+    }
+
+    @Test
+    fun sharedStreamUrlDoesNotMatchConflictingCallSigns() {
+        val shared = "https://streaming.live365.com/a23236"
+        val kbvm = Station(
+            callSign = "KBVM",
+            frequency = 88.3,
+            name = "Mater Dei Radio",
+            url = shared,
+            uuid = "ov_KBVM",
+        )
+        val kmme = Station(
+            callSign = "KMME",
+            frequency = 100.5,
+            name = "Mater Dei Radio",
+            url = shared,
+            uuid = "ov_KMME",
+        )
+        assertFalse(stationsMatchForPreset(kbvm, kmme))
+        val state = sfDial().copy(stationByChannel = mapOf(1 to kbvm, 34 to kyld))
+        assertNull(presetOnCurrentDial(state, kmme))
+    }
+
+    @Test
+    fun presetJumpClearsPendingUserSettleWithoutChangingSnapFollowUp() {
+        assertEquals(false, DialCommand.ToPreset(41).pendingUserSettleAfter())
+        assertNull(DialCommand.To(41, userGesture = false).pendingUserSettleAfter())
+        assertEquals(true, DialCommand.To(41, userGesture = true).pendingUserSettleAfter())
+        assertEquals(41, DialCommand.ToPreset(41).targetIndex(0))
     }
 }

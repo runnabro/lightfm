@@ -1230,7 +1230,7 @@ class HomeViewModel(
         }
         persistCurrentDial(channel)
         if (hit.band == prior.activeBand) {
-            _dialCommands.tryEmit(DialCommand.To(channel, userGesture = false))
+            _dialCommands.tryEmit(DialCommand.ToPreset(channel))
         }
     }
 

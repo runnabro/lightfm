@@ -134,19 +134,16 @@ fun TunerDial(
     // fast spin scrolls smoothly forward instead of queuing one full animation per detent.
     LaunchedEffect(listState) {
         commands.collectLatest { cmd ->
-            val userGesture = when (cmd) {
-                is DialCommand.By -> cmd.userGesture
-                is DialCommand.To -> cmd.userGesture
-            }
-            if (userGesture) {
-                awaitUserSettle = true
-                stepCenterChannels = true
+            when (val pending = cmd.pendingUserSettleAfter()) {
+                true -> {
+                    awaitUserSettle = true
+                    stepCenterChannels = true
+                }
+                false -> awaitUserSettle = false
+                null -> {}
             }
             scrollFromCommand = true
-            val target = when (cmd) {
-                is DialCommand.By -> listState.centeredIndex() + cmd.delta
-                is DialCommand.To -> cmd.index
-            }.coerceIn(0, lastChannelLatest)
+            val target = cmd.targetIndex(listState.centeredIndex()).coerceIn(0, lastChannelLatest)
             try {
                 listState.animateScrollToItem(target)
             } finally {

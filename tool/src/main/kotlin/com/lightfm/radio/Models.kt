@@ -90,13 +90,18 @@ internal fun presetOnCurrentDial(state: HomeUiState, station: Station): PresetDi
 private fun channelMatchingPreset(map: Map<Int, Station>, preset: Station): Int? =
     map.entries.firstOrNull { stationsMatchForPreset(it.value, preset) }?.key
 
-/** Identity, not frequency: uuid, stream URL, or the same call on the same band. */
+/**
+ * Identity, not frequency. Same band first; known conflicting calls never match, even when a
+ * shared overlay uuid (`ov_KJR`) or stream URL (KBVM/KMME) would otherwise collide.
+ */
 internal fun stationsMatchForPreset(dial: Station, preset: Station): Boolean {
-    if (preset.uuid.isNotBlank() && dial.uuid == preset.uuid) return true
-    if (preset.url.isNotBlank() && dial.url == preset.url) return true
+    if (!sameBroadcastBand(dial, preset)) return false
     val dialCall = presetCallCore(dial.callSign)
     val presetCall = presetCallCore(preset.callSign)
-    return dialCall != null && dialCall == presetCall && sameBroadcastBand(dial, preset)
+    if (dialCall != null && presetCall != null && dialCall != presetCall) return false
+    if (preset.uuid.isNotBlank() && dial.uuid == preset.uuid) return true
+    if (preset.url.isNotBlank() && dial.url == preset.url) return true
+    return dialCall != null && dialCall == presetCall
 }
 
 private fun presetCallCore(callSign: String?): String? {
@@ -121,6 +126,25 @@ data class StationQuery(
 sealed interface DialCommand {
     data class By(val delta: Int, val userGesture: Boolean = true) : DialCommand
     data class To(val index: Int, val userGesture: Boolean = false) : DialCommand
+    /** Same-band memory recall. Clears a pending wheel settle so it cannot undo the jump. */
+    data class ToPreset(val index: Int) : DialCommand
+}
+
+/**
+ * Whether this command should arm (`true`), clear (`false`), or leave (`null`) a pending
+ * user settle. Snap follow-up uses [DialCommand.To] with `userGesture = false` so an
+ * in-flight user settle still counts; [DialCommand.ToPreset] clears it.
+ */
+internal fun DialCommand.pendingUserSettleAfter(): Boolean? = when (this) {
+    is DialCommand.By -> if (userGesture) true else null
+    is DialCommand.To -> if (userGesture) true else null
+    is DialCommand.ToPreset -> false
+}
+
+internal fun DialCommand.targetIndex(current: Int): Int = when (this) {
+    is DialCommand.By -> current + delta
+    is DialCommand.To -> index
+    is DialCommand.ToPreset -> index
 }
 
 /** A location the user picked from autocomplete (city or ZIP). */
