@@ -71,8 +71,8 @@ private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
  * Retro tuner (top half). Overflow **Show AM** (default off) paints the original FM-only scale.
  * When on: AM left of the rail, FM right (horizontal: AM above, FM below). Tap a side to make
  * that band live; overflow still toggles the AM scale. Inactive side is a parked ghost
- * (independent last-channel). Dual-mode needle is the original 2.8gu length, doubled, so it
- * overlaps both sides without spanning the screen.
+ * (independent last-channel). Dual-mode pointer is a thicker rail plus a tall rectangle
+ * that rides the rail — not a bar through the frequency labels.
  */
 @Composable
 fun TunerDial(
@@ -219,10 +219,12 @@ private val RailThickness = 1.5.dp
 /** Short axis of every tick — same on AM and FM, live and parked. */
 private val TickThickness = 1.dp
 private const val MaxTickDepthGu = 1.4f
-/** Original FM-only needle length; dual mode doubles it so it overlaps both sides of the rail. */
 private const val OriginalNeedleLengthGu = 2.8f
-private const val DualNeedleLengthGu = OriginalNeedleLengthGu * 2f
 private val OriginalNeedleThickness = 4.dp
+/** Dual scale: thicker rail, rectangle marker on the rail (not a bar through labels). */
+private val DualRailThickness = 4.dp
+private val DualMarkerAcrossRail = 8.dp
+private const val DualMarkerAlongRailGu = OriginalNeedleLengthGu
 
 // Original FM-only chrome (Show AM off): ticks up from a bottom rail, labels below, 4.dp × 2.8gu needle.
 @Composable
@@ -353,7 +355,7 @@ private fun FmOnlyVerticalBand(
     }
 }
 
-// Show AM on: AM above the rail, FM below. Inactive side is a parked ghost. Doubled-length needle.
+// Show AM on: AM above the rail, FM below. Inactive side is a parked ghost. Marker rides the rail.
 @Composable
 private fun DualHorizontalBand(
     modifier: Modifier,
@@ -393,7 +395,7 @@ private fun DualHorizontalBand(
                 )
             }
             Box(
-                Modifier.fillMaxWidth().height(RailThickness)
+                Modifier.fillMaxWidth().height(DualRailThickness)
                     .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
             )
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -418,8 +420,8 @@ private fun DualHorizontalBand(
         }
         Box(
             Modifier.align(Alignment.Center)
-                .width(OriginalNeedleThickness)
-                .height(DualNeedleLengthGu.gridUnitsAsDp())
+                .width(DualMarkerAlongRailGu.gridUnitsAsDp())
+                .height(DualMarkerAcrossRail)
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
@@ -613,7 +615,7 @@ private fun DualVerticalBand(
                 )
             }
             Box(
-                Modifier.fillMaxHeight().width(RailThickness)
+                Modifier.fillMaxHeight().width(DualRailThickness)
                     .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
             )
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
@@ -638,8 +640,8 @@ private fun DualVerticalBand(
         }
         Box(
             Modifier.align(Alignment.Center)
-                .width(DualNeedleLengthGu.gridUnitsAsDp())
-                .height(OriginalNeedleThickness)
+                .width(DualMarkerAcrossRail)
+                .height(DualMarkerAlongRailGu.gridUnitsAsDp())
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = true, size = 3.5f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
