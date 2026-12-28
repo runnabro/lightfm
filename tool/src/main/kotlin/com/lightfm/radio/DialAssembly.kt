@@ -167,17 +167,31 @@ internal fun amKhzOf(station: Station): Int? {
 /** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
 internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
-    return listOfNotNull(licensee.callSign, licensee.name).any { amCallNameAffinity(it, hay) }
+    val call = licensee.callSign?.takeIf { it.isNotBlank() }
+    if (call != null) return amCallTokenMatches(call, hay)
+    return amBrandNameAffinity(licensee.name, hay)
 }
 
-internal fun amCallNameAffinity(licensee: String, candidate: String): Boolean {
+/** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
+internal fun amCallTokenMatches(call: String, candidate: String): Boolean {
+    val base = UsFmStreamRules.callBase(call)
+    if (base.length < 3) return false
+    val want = setOf(base, "${base}AM", "${base}FM")
+    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+        tok in want || StreamOverrides.matchKey(tok) in want
+    }
+}
+
+internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
     val a = StreamOverrides.matchKey(licensee)
     val b = StreamOverrides.matchKey(candidate)
     if (a.isEmpty() || b.isEmpty()) return false
     if (a == b) return true
-    if (a.length >= 3 && b.contains(a)) return true
-    if (b.length >= 3 && a.contains(b)) return true
-    return false
+    if (a.length >= 6 && (b.contains(a) || a.contains(b))) return true
+    val want = setOf(a, "${a}AM", "${a}FM")
+    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+        tok in want || StreamOverrides.matchKey(tok) in want
+    }
 }
 
 internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {

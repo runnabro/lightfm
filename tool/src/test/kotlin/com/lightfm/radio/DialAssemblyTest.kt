@@ -188,6 +188,64 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun fillParsedAmKhzRequiresCompleteCallTokens() {
+        val grid = AM_US
+        val kjrCh = exactChannelForKhz(grid, 950)!!
+        val wolCh = exactChannelForKhz(grid, 1450)!!
+        val kjr = Station(
+            uuid = "KJR",
+            name = "KJR",
+            url = "",
+            callSign = "KJR",
+            frequency = 950.0,
+            frequencyKhz = 950,
+        )
+        val wol = Station(
+            uuid = "WOL",
+            name = "WOL",
+            url = "",
+            callSign = "WOL",
+            frequency = 1450.0,
+            frequencyKhz = 1450,
+        )
+        val kjrDial = linkedMapOf(kjrCh to kjr)
+        DialAssembly.fillParsedAmKhz(
+            kjrDial,
+            listOf(Station("kjrg", "950 KJRG", "https://kjrg.example/live", frequency = 950.0)),
+            grid,
+        )
+        assertEquals("", kjrDial[kjrCh]?.url)
+        DialAssembly.fillParsedAmKhz(
+            kjrDial,
+            listOf(Station("kjr-rb", "950 KJR", "https://kjr.example/live", frequency = 950.0)),
+            grid,
+        )
+        assertEquals("https://kjr.example/live", kjrDial[kjrCh]?.url)
+
+        val kjrAm = linkedMapOf(kjrCh to kjr.copy(url = ""))
+        DialAssembly.fillParsedAmKhz(
+            kjrAm,
+            listOf(Station("kjr-am", "KJR-AM 950", "https://kjr.example/am", frequency = 950.0)),
+            grid,
+        )
+        assertEquals("https://kjr.example/am", kjrAm[kjrCh]?.url)
+
+        val wolDial = linkedMapOf(wolCh to wol)
+        DialAssembly.fillParsedAmKhz(
+            wolDial,
+            listOf(Station("woly", "1450 WOLY", "https://woly.example/live", frequency = 1450.0)),
+            grid,
+        )
+        assertEquals("", wolDial[wolCh]?.url)
+        DialAssembly.fillParsedAmKhz(
+            wolDial,
+            listOf(Station("wol-rb", "1450 WOL", "https://wol.example/live", frequency = 1450.0)),
+            grid,
+        )
+        assertEquals("https://wol.example/live", wolDial[wolCh]?.url)
+    }
+
+    @Test
     fun parsedAmKhzDoesNotSnapNineKhzOntoTenKhzGrid() {
         val grid = AM_US
         val dial = LinkedHashMap<Int, Station>()
