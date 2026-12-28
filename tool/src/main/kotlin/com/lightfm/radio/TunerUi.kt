@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -68,10 +67,10 @@ private const val SCROLL_POLL_ACTIVE_MS = 16L
 private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
- * Retro tuner (top half). Original one-sided LightFM chrome, evolved toward a Braun SK2/T3 scale:
- * one rail, even hairline ticks, quiet numbers, both AM and FM on that same bar. The overflow
- * "AM band" toggle still chooses which grid is live; the other band is a dim parked ghost under
- * the needle (independent last-channel — the needle is not analog-mapped across bands).
+ * Retro tuner (top half). One bar: AM labels/ticks left of the rail, FM right (horizontal: AM
+ * above, FM below). Hairline even ticks. Overflow "AM band" still chooses which grid is live;
+ * the other band is a dim parked ghost under the needle (independent last-channel — the needle
+ * is not analog-mapped across bands).
  */
 @Composable
 fun TunerDial(
@@ -200,9 +199,9 @@ fun TunerDial(
     val bandModifier = modifier.cappedTunerFlingScroll(vertical = state.verticalDial)
     val listModifier = Modifier.fillMaxSize().then(listPointerModifier)
     if (state.verticalDial) {
-        VerticalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+        VerticalBand(bandModifier, listModifier, state, listState, snap, channels, centered, onTap)
     } else {
-        HorizontalBand(bandModifier, listModifier, state, grid, listState, snap, channels, centered, onTap)
+        HorizontalBand(bandModifier, listModifier, state, listState, snap, channels, centered, onTap)
     }
 }
 
@@ -210,18 +209,14 @@ private val RailThickness = 1.5.dp
 /** Short axis of every tick — same on AM and FM, live and parked. */
 private val TickThickness = 1.dp
 private val NeedleThickness = TickThickness
-/** Longest live tick (playable). Parked ticks are shorter so they nest on the same bar. */
 private const val MaxTickDepthGu = 1.4f
-private const val ParkedTickDepthGu = 0.7f
 
-// Horizontal: original ticks-up / labels-below chrome. FM numbers sit closer to the rail, AM
-// further below. Parked ghost is drawn behind the live list so both bands share one bar.
+// Horizontal: AM above the rail, FM below. Inactive side is a parked ghost. Hairline needle.
 @Composable
 private fun HorizontalBand(
     modifier: Modifier,
     listModifier: Modifier,
     state: HomeUiState,
-    grid: DialGrid,
     listState: LazyListState,
     snap: FlingBehavior,
     channels: List<Int>,
@@ -229,56 +224,57 @@ private fun HorizontalBand(
     onTap: (Int) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val boxMaxWidth = maxWidth
         val itemWidth = 4.2f.gridUnitsAsDp()
-        val sidePad = ((maxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
-        val fmLabelSlot = 1.4f.gridUnitsAsDp()
-        val amLabelSlot = 1.4f.gridUnitsAsDp()
-        val labelsHeight = fmLabelSlot + amLabelSlot
+        val sidePad = ((boxMaxWidth - itemWidth) / 2f).coerceAtLeast(0.dp)
+        val labelSlot = 1.7f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val live = state.activeBand
-        val parkedBand = if (live == RadioBand.AM) RadioBand.FM else RadioBand.AM
-        ParkedHorizontalScale(
-            gap = gap,
-            itemWidth = itemWidth,
-            labelsHeight = labelsHeight,
-            maxWidth = maxWidth,
-            parkedBand = parkedBand,
-            state = state,
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = sidePad),
-            flingBehavior = snap,
-            modifier = listModifier,
-            state = listState,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            itemsIndexed(channels, key = { _, ch -> "live_$ch" }) { _, channel ->
-                val t = tickStyle(grid, state.activeStations[channel], channel == centered, dimmed = false)
-                HorizontalChannel(
-                    amLabelSlot = amLabelSlot,
-                    channel = channel,
-                    fmLabelSlot = fmLabelSlot,
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                HorizontalScale(
+                    aboveRail = true,
+                    band = RadioBand.AM,
+                    boxMaxWidth = boxMaxWidth,
+                    centered = centered,
+                    channels = channels,
                     gap = gap,
-                    grid = grid,
-                    haptic = state.hapticFeedback,
                     itemWidth = itemWidth,
-                    live = live,
+                    labelSlot = labelSlot,
+                    listModifier = listModifier,
+                    listState = listState,
                     onTap = onTap,
-                    t = t,
+                    sidePad = sidePad,
+                    snap = snap,
+                    state = state,
+                )
+            }
+            Box(
+                Modifier.fillMaxWidth().height(RailThickness)
+                    .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                HorizontalScale(
+                    aboveRail = false,
+                    band = RadioBand.FM,
+                    boxMaxWidth = boxMaxWidth,
+                    centered = centered,
+                    channels = channels,
+                    gap = gap,
+                    itemWidth = itemWidth,
+                    labelSlot = labelSlot,
+                    listModifier = listModifier,
+                    listState = listState,
+                    onTap = onTap,
+                    sidePad = sidePad,
+                    snap = snap,
+                    state = state,
                 )
             }
         }
         Box(
-            Modifier.align(Alignment.BottomCenter)
-                .offset(y = -(labelsHeight + gap))
-                .fillMaxWidth()
-                .height(RailThickness)
-                .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
-        )
-        Box(
-            Modifier.align(Alignment.BottomCenter)
+            Modifier.align(Alignment.Center)
+                .fillMaxHeight()
                 .width(NeedleThickness)
-                .height(MaxTickDepthGu.gridUnitsAsDp() + RailThickness + gap + labelsHeight)
                 .background(LightThemeTokens.colors.content),
         )
         EdgeFades(vertical = false, size = 6f.gridUnitsAsDp(), color = LightThemeTokens.colors.background)
@@ -286,15 +282,71 @@ private fun HorizontalBand(
 }
 
 @Composable
-private fun HorizontalChannel(
-    amLabelSlot: Dp,
+private fun HorizontalScale(
+    aboveRail: Boolean,
+    band: RadioBand,
+    boxMaxWidth: Dp,
+    centered: Int,
+    channels: List<Int>,
+    gap: Dp,
+    itemWidth: Dp,
+    labelSlot: Dp,
+    listModifier: Modifier,
+    listState: LazyListState,
+    onTap: (Int) -> Unit,
+    sidePad: Dp,
+    snap: FlingBehavior,
+    state: HomeUiState,
+) {
+    val active = state.activeBand == band
+    val grid = if (active) state.activeGrid else state.gridFor(band)
+    val stations = state.stationsFor(band)
+    if (active) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = sidePad),
+            flingBehavior = snap,
+            modifier = listModifier,
+            state = listState,
+            verticalAlignment = if (aboveRail) Alignment.Bottom else Alignment.Top,
+        ) {
+            itemsIndexed(channels, key = { _, ch -> "${band}_$ch" }) { _, channel ->
+                val t = tickStyle(grid, stations[channel], channel == centered, dimmed = false)
+                HorizontalTick(
+                    aboveRail = aboveRail,
+                    channel = channel,
+                    gap = gap,
+                    grid = grid,
+                    haptic = state.hapticFeedback,
+                    itemWidth = itemWidth,
+                    labelSlot = labelSlot,
+                    onTap = onTap,
+                    t = t,
+                )
+            }
+        }
+    } else {
+        ParkedHorizontalScale(
+            aboveRail = aboveRail,
+            boxMaxWidth = boxMaxWidth,
+            gap = gap,
+            grid = grid,
+            itemWidth = itemWidth,
+            labelSlot = labelSlot,
+            parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel),
+            stations = stations,
+        )
+    }
+}
+
+@Composable
+private fun HorizontalTick(
+    aboveRail: Boolean,
     channel: Int,
-    fmLabelSlot: Dp,
     gap: Dp,
     grid: DialGrid,
     haptic: Boolean,
     itemWidth: Dp,
-    live: RadioBand,
+    labelSlot: Dp,
     onTap: ((Int) -> Unit)?,
     t: TickStyle,
 ) {
@@ -307,58 +359,60 @@ private fun HorizontalChannel(
                 else Modifier,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
+        verticalArrangement = if (aboveRail) Arrangement.Bottom else Arrangement.Top,
     ) {
-        Box(Modifier.width(TickThickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
-        Spacer(Modifier.height(gap + RailThickness))
-        Box(Modifier.height(fmLabelSlot), contentAlignment = Alignment.Center) {
-            if (live == RadioBand.FM && t.showLabel(channel)) {
-                LightText(grid.channelLabel(channel), color = t.labelColor, variant = LightTextVariant.Fine)
+        val label = @Composable {
+            Box(Modifier.height(labelSlot), contentAlignment = Alignment.Center) {
+                if (t.showLabel(channel)) {
+                    LightText(grid.channelLabel(channel), color = t.labelColor, variant = LightTextVariant.Fine)
+                }
             }
         }
-        Box(Modifier.height(amLabelSlot), contentAlignment = Alignment.Center) {
-            if (live == RadioBand.AM && t.showLabel(channel)) {
-                LightText(grid.channelLabel(channel), color = t.labelColor, variant = LightTextVariant.Fine)
-            }
+        val tick = @Composable {
+            Box(Modifier.width(TickThickness).height(t.depth.gridUnitsAsDp()).background(t.tickColor))
+        }
+        if (aboveRail) {
+            label()
+            Spacer(Modifier.height(gap))
+            tick()
+        } else {
+            tick()
+            Spacer(Modifier.height(gap))
+            label()
         }
     }
 }
 
 @Composable
 private fun ParkedHorizontalScale(
+    aboveRail: Boolean,
+    boxMaxWidth: Dp,
     gap: Dp,
+    grid: DialGrid,
     itemWidth: Dp,
-    labelsHeight: Dp,
-    maxWidth: Dp,
-    parkedBand: RadioBand,
-    state: HomeUiState,
+    labelSlot: Dp,
+    parked: Int,
+    stations: Map<Int, Station>,
 ) {
-    val grid = state.gridFor(parkedBand)
-    val stations = state.stationsFor(parkedBand)
-    val parked = state.parkedChannel(parkedBand).coerceIn(0, grid.lastChannel)
-    val fmLabelSlot = labelsHeight / 2
-    val amLabelSlot = labelsHeight / 2
-    val visible = (maxWidth / itemWidth).toInt().coerceAtLeast(1)
+    val visible = (boxMaxWidth / itemWidth).toInt().coerceAtLeast(1)
     val center = visible / 2
     Row(
         Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = if (aboveRail) Alignment.Bottom else Alignment.Top,
     ) {
         repeat(visible) { i ->
             val channel = parked + (i - center)
             if (channel in 0..grid.lastChannel) {
                 val t = tickStyle(grid, stations[channel], selected = channel == parked, dimmed = true)
-                    .copy(depth = ParkedTickDepthGu)
-                HorizontalChannel(
-                    amLabelSlot = amLabelSlot,
+                HorizontalTick(
+                    aboveRail = aboveRail,
                     channel = channel,
-                    fmLabelSlot = fmLabelSlot,
                     gap = gap,
                     grid = grid,
                     haptic = false,
                     itemWidth = itemWidth,
-                    live = parkedBand,
+                    labelSlot = labelSlot,
                     onTap = null,
                     t = t,
                 )
@@ -369,14 +423,12 @@ private fun ParkedHorizontalScale(
     }
 }
 
-// Vertical: original labels-left / ticks-right chrome. AM numbers sit further from the rail, FM
-// closer. Parked ghost is behind the live list so both bands share one bar. Hairline needle.
+// Vertical: AM labels/ticks left of the rail, FM right. Inactive side is a parked ghost.
 @Composable
 private fun VerticalBand(
     modifier: Modifier,
     listModifier: Modifier,
     state: HomeUiState,
-    grid: DialGrid,
     listState: LazyListState,
     snap: FlingBehavior,
     channels: List<Int>,
@@ -384,59 +436,56 @@ private fun VerticalBand(
     onTap: (Int) -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val boxMaxHeight = maxHeight
         val itemHeight = 2.1f.gridUnitsAsDp()
-        val sidePad = ((maxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
-        val amLabelSlot = 2.6f.gridUnitsAsDp()
-        val fmLabelSlot = 3.2f.gridUnitsAsDp()
+        val sidePad = ((boxMaxHeight - itemHeight) / 2f).coerceAtLeast(0.dp)
+        val labelSlot = 3.8f.gridUnitsAsDp()
         val gap = 0.25f.gridUnitsAsDp()
-        val groupWidth = amLabelSlot + fmLabelSlot + gap + RailThickness + MaxTickDepthGu.gridUnitsAsDp()
-        val leftInset = ((maxWidth - groupWidth) / 2f).coerceAtLeast(0.dp)
-        val live = state.activeBand
-        val parkedBand = if (live == RadioBand.AM) RadioBand.FM else RadioBand.AM
-        ParkedVerticalScale(
-            amLabelSlot = amLabelSlot,
-            fmLabelSlot = fmLabelSlot,
-            gap = gap,
-            itemHeight = itemHeight,
-            leftInset = leftInset,
-            maxHeight = maxHeight,
-            parkedBand = parkedBand,
-            state = state,
-        )
-        LazyColumn(
-            contentPadding = PaddingValues(start = leftInset, top = sidePad, bottom = sidePad),
-            flingBehavior = snap,
-            horizontalAlignment = Alignment.Start,
-            modifier = listModifier,
-            state = listState,
-        ) {
-            itemsIndexed(channels, key = { _, ch -> "live_$ch" }) { _, channel ->
-                val t = tickStyle(grid, state.activeStations[channel], channel == centered, dimmed = false)
-                VerticalChannel(
-                    amLabelSlot = amLabelSlot,
-                    channel = channel,
-                    fmLabelSlot = fmLabelSlot,
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterEnd) {
+                VerticalScale(
+                    band = RadioBand.AM,
+                    boxMaxHeight = boxMaxHeight,
+                    centered = centered,
+                    channels = channels,
                     gap = gap,
-                    grid = grid,
-                    haptic = state.hapticFeedback,
                     itemHeight = itemHeight,
-                    live = live,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = true,
+                    listModifier = listModifier,
+                    listState = listState,
                     onTap = onTap,
-                    t = t,
+                    sidePad = sidePad,
+                    snap = snap,
+                    state = state,
+                )
+            }
+            Box(
+                Modifier.fillMaxHeight().width(RailThickness)
+                    .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
+            )
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                VerticalScale(
+                    band = RadioBand.FM,
+                    boxMaxHeight = boxMaxHeight,
+                    centered = centered,
+                    channels = channels,
+                    gap = gap,
+                    itemHeight = itemHeight,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = false,
+                    listModifier = listModifier,
+                    listState = listState,
+                    onTap = onTap,
+                    sidePad = sidePad,
+                    snap = snap,
+                    state = state,
                 )
             }
         }
         Box(
-            Modifier.align(Alignment.CenterStart)
-                .offset(x = leftInset + amLabelSlot + fmLabelSlot + gap)
-                .fillMaxHeight()
-                .width(RailThickness)
-                .background(LightThemeTokens.colors.contentSecondary.copy(alpha = 0.5f)),
-        )
-        Box(
-            Modifier.align(Alignment.CenterStart)
-                .offset(x = leftInset)
-                .width(groupWidth)
+            Modifier.align(Alignment.Center)
+                .fillMaxWidth()
                 .height(NeedleThickness)
                 .background(LightThemeTokens.colors.content),
         )
@@ -445,18 +494,87 @@ private fun VerticalBand(
 }
 
 @Composable
-private fun VerticalChannel(
-    amLabelSlot: Dp,
+private fun VerticalScale(
+    band: RadioBand,
+    boxMaxHeight: Dp,
+    centered: Int,
+    channels: List<Int>,
+    gap: Dp,
+    itemHeight: Dp,
+    labelSlot: Dp,
+    labelsTowardStart: Boolean,
+    listModifier: Modifier,
+    listState: LazyListState,
+    onTap: (Int) -> Unit,
+    sidePad: Dp,
+    snap: FlingBehavior,
+    state: HomeUiState,
+) {
+    val active = state.activeBand == band
+    val grid = if (active) state.activeGrid else state.gridFor(band)
+    val stations = state.stationsFor(band)
+    if (active) {
+        LazyColumn(
+            contentPadding = PaddingValues(top = sidePad, bottom = sidePad),
+            flingBehavior = snap,
+            horizontalAlignment = if (labelsTowardStart) Alignment.End else Alignment.Start,
+            modifier = listModifier,
+            state = listState,
+        ) {
+            itemsIndexed(channels, key = { _, ch -> "${band}_$ch" }) { _, channel ->
+                val t = tickStyle(grid, stations[channel], channel == centered, dimmed = false)
+                VerticalTick(
+                    channel = channel,
+                    gap = gap,
+                    grid = grid,
+                    haptic = state.hapticFeedback,
+                    itemHeight = itemHeight,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = labelsTowardStart,
+                    onTap = onTap,
+                    t = t,
+                )
+            }
+        }
+    } else {
+        ParkedVerticalScale(
+            boxMaxHeight = boxMaxHeight,
+            gap = gap,
+            grid = grid,
+            itemHeight = itemHeight,
+            labelSlot = labelSlot,
+            labelsTowardStart = labelsTowardStart,
+            parked = state.parkedChannel(band).coerceIn(0, grid.lastChannel),
+            stations = stations,
+        )
+    }
+}
+
+@Composable
+private fun VerticalTick(
     channel: Int,
-    fmLabelSlot: Dp,
     gap: Dp,
     grid: DialGrid,
     haptic: Boolean,
     itemHeight: Dp,
-    live: RadioBand,
+    labelSlot: Dp,
+    labelsTowardStart: Boolean,
     onTap: ((Int) -> Unit)?,
     t: TickStyle,
 ) {
+    val label = @Composable {
+        Box(
+            Modifier.width(labelSlot),
+            contentAlignment = if (labelsTowardStart) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            if (t.showLabel(channel)) {
+                LightText(grid.channelLabel(channel), color = t.labelColor, maxLines = 1, variant = LightTextVariant.Fine)
+            }
+        }
+    }
+    val tick = @Composable {
+        Box(Modifier.width(t.depth.gridUnitsAsDp()).height(TickThickness).background(t.tickColor))
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -465,59 +583,51 @@ private fun VerticalChannel(
                 if (onTap != null) Modifier.lightClickable(hapticsEnabled = haptic) { onTap(channel) }
                 else Modifier,
             ),
-        horizontalArrangement = Arrangement.Start,
+        horizontalArrangement = if (labelsTowardStart) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(amLabelSlot), contentAlignment = Alignment.CenterEnd) {
-            if (live == RadioBand.AM && t.showLabel(channel)) {
-                LightText(grid.channelLabel(channel), color = t.labelColor, maxLines = 1, variant = LightTextVariant.Fine)
-            }
+        if (labelsTowardStart) {
+            label()
+            Spacer(Modifier.width(gap))
+            tick()
+        } else {
+            tick()
+            Spacer(Modifier.width(gap))
+            label()
         }
-        Box(Modifier.width(fmLabelSlot), contentAlignment = Alignment.CenterEnd) {
-            if (live == RadioBand.FM && t.showLabel(channel)) {
-                LightText(grid.channelLabel(channel), color = t.labelColor, maxLines = 1, variant = LightTextVariant.Fine)
-            }
-        }
-        Spacer(Modifier.width(gap + RailThickness))
-        Box(Modifier.width(t.depth.gridUnitsAsDp()).height(TickThickness).background(t.tickColor))
     }
 }
 
 @Composable
 private fun ParkedVerticalScale(
-    amLabelSlot: Dp,
-    fmLabelSlot: Dp,
+    boxMaxHeight: Dp,
     gap: Dp,
+    grid: DialGrid,
     itemHeight: Dp,
-    leftInset: Dp,
-    maxHeight: Dp,
-    parkedBand: RadioBand,
-    state: HomeUiState,
+    labelSlot: Dp,
+    labelsTowardStart: Boolean,
+    parked: Int,
+    stations: Map<Int, Station>,
 ) {
-    val grid = state.gridFor(parkedBand)
-    val stations = state.stationsFor(parkedBand)
-    val parked = state.parkedChannel(parkedBand).coerceIn(0, grid.lastChannel)
-    val visible = (maxHeight / itemHeight).toInt().coerceAtLeast(1)
+    val visible = (boxMaxHeight / itemHeight).toInt().coerceAtLeast(1)
     val center = visible / 2
     Column(
-        Modifier.fillMaxSize().offset(x = leftInset),
-        horizontalAlignment = Alignment.Start,
+        Modifier.fillMaxSize(),
+        horizontalAlignment = if (labelsTowardStart) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.Center,
     ) {
         repeat(visible) { i ->
             val channel = parked + (i - center)
             if (channel in 0..grid.lastChannel) {
                 val t = tickStyle(grid, stations[channel], selected = channel == parked, dimmed = true)
-                    .copy(depth = ParkedTickDepthGu)
-                VerticalChannel(
-                    amLabelSlot = amLabelSlot,
+                VerticalTick(
                     channel = channel,
-                    fmLabelSlot = fmLabelSlot,
                     gap = gap,
                     grid = grid,
                     haptic = false,
                     itemHeight = itemHeight,
-                    live = parkedBand,
+                    labelSlot = labelSlot,
+                    labelsTowardStart = labelsTowardStart,
                     onTap = null,
                     t = t,
                 )
@@ -543,7 +653,7 @@ private fun BoxScope.EdgeFades(vertical: Boolean, size: Dp, color: Color) {
 
 // Shared per-channel styling. depth = tick's long axis (grid units). Short-axis thickness is always
 // the hairline — selected channel brightens the number, never a thicker bar. Parked (dimmed) uses
-// the same even ticks at lower alpha so both bands can share one bar.
+// the same even ticks at lower alpha. AM left / FM right; thickness is not heavier on the live side.
 private data class TickStyle(
     val depth: Float,
     val tickColor: Color,
