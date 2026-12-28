@@ -334,34 +334,46 @@ class HomeViewModel(
 
     /** License-table dials only need coordinates; RB station list can be empty (offline / mirror hiccup). */
     private fun locatedUsableForDial(located: LocatedStations): Boolean {
-        if (located.stations.isNotEmpty()) return true
+        if (located.stations.isNotEmpty() || located.amStations.isNotEmpty()) return true
         if (located.lat == null || located.lon == null) return false
-        return overlay(located.countryCode).hasLicenseTable ||
+        val market = overlay(located.countryCode)
+        return market.hasLicenseTable ||
+            market.hasAmLicenseTable ||
             MarketCatalogs.hasBundledLicenseTable(located.countryCode)
     }
 
     private fun showCachedDial(dial: CachedDial, start: LaunchSnapshot) {
         val grid = DialGrid.forCountry(dial.countryCode)
+        val amGrid = AmGrid.forCountry(dial.countryCode).toDialGrid()
         val map = dial.toChannelMap()
-        val channel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
+        val amMap = dial.toAmChannelMap()
+        val fmChannel = dial.currentChannel.takeIf { it in 0..grid.lastChannel } ?: map.keys.minOrNull() ?: 0
+        val amChannel = dial.amChannel.coerceIn(0, amGrid.lastChannel)
+        val band = dial.activeBand
+        val channel = if (band == RadioBand.AM) amChannel else fmChannel
         lastCountryCode = dial.countryCode
         lastLat = dial.lat
         lastLon = dial.lon
         lastState = dial.state
         _ui.update {
             it.copy(
-                mode = HomeMode.Tuned(dial.label),
-                dialGrid = grid,
-                label = dial.label,
-                stationByChannel = map,
+                activeBand = band,
+                amGrid = amGrid,
+                amStationByChannel = amMap,
                 currentChannel = channel,
+                dialGrid = grid,
                 displayChannel = channel,
                 error = null,
-                presets = start.presets,
                 hapticFeedback = start.hapticFeedback,
+                label = dial.label,
+                mode = HomeMode.Tuned(dial.label),
+                parkedAmChannel = amChannel,
+                parkedFmChannel = fmChannel,
+                presets = start.presets,
                 snapToStations = start.snapToStations,
-                wheelTunes = start.wheelTunes,
+                stationByChannel = map,
                 verticalDial = start.verticalDial,
+                wheelTunes = start.wheelTunes,
             )
         }
         syncDialHapticsEnabled()
@@ -370,18 +382,23 @@ class HomeViewModel(
     private suspend fun showTuned(located: LocatedStations) {
         val epoch = locationEpoch
         val grid = DialGrid.forCountry(located.countryCode)
-        val map = withContext(Dispatchers.Default) {
-            buildDial(located, located.countryCode, grid)
+        val amGrid = AmGrid.forCountry(located.countryCode).toDialGrid()
+        val (map, amMap) = withContext(Dispatchers.Default) {
+            buildDial(located, located.countryCode, grid) to
+                buildAmDial(located, located.countryCode, amGrid)
         }
         if (epoch != locationEpoch) return
-        if (map.isEmpty()) {
+        if (map.isEmpty() && amMap.isEmpty()) {
             if (_ui.value.mode is HomeMode.Tuned) return
             _ui.update { it.copy(mode = HomeMode.Empty("No stations found for ${located.label}")) }
             return
         }
         val prior = _ui.value
         val samePlace = prior.mode is HomeMode.Tuned && prior.label == located.label
-        if (samePlace && sameDialSlots(prior.stationByChannel, map)) {
+        if (samePlace &&
+            sameDialSlots(prior.stationByChannel, map) &&
+            sameDialSlots(prior.amStationByChannel, amMap)
+        ) {
             val metadataChanged =
                 lastCountryCode != located.countryCode ||
                     lastLat != located.lat ||
@@ -400,33 +417,62 @@ class HomeViewModel(
                     map,
                     prior.currentChannel,
                     located.state,
+                    amMap = amMap,
                 )
             }
             return
         }
         val last = grid.lastChannel
-        val keepChannel = prior.currentChannel.takeIf { samePlace && it in 0..last }
-        val keepDisplay = prior.displayChannel.takeIf { samePlace && it in 0..last }
-        val initial = keepChannel ?: map.keys.minOrNull() ?: 0
-        val priorUrl = prior.stationByChannel[prior.currentChannel]?.takeIf { it.hasStream }?.url
+        val keepFm = when {
+            !samePlace -> null
+            prior.activeBand == RadioBand.FM -> prior.currentChannel
+            else -> prior.parkedFmChannel
+        }?.takeIf { it in 0..last }
+        val keepAm = when {
+            !samePlace -> 0
+            prior.activeBand == RadioBand.AM -> prior.currentChannel
+            else -> prior.parkedAmChannel
+        }.coerceIn(0, amGrid.lastChannel)
+        val band = if (samePlace) prior.activeBand else RadioBand.FM
+        val fmChannel = keepFm ?: map.keys.minOrNull() ?: 0
+        val initial = if (band == RadioBand.AM) keepAm else fmChannel
+        val keepDisplay = prior.displayChannel.takeIf {
+            samePlace && prior.activeBand == band && it in 0..prior.activeGrid.lastChannel
+        }
+        val priorUrl = prior.activeStations[prior.currentChannel]?.takeIf { it.hasStream }?.url
         lastCountryCode = located.countryCode
         lastLat = located.lat
         lastLon = located.lon
         lastState = located.state
         _ui.update {
             it.copy(
-                mode = HomeMode.Tuned(located.label),
-                dialGrid = grid,
-                label = located.label,
-                stationByChannel = map,
+                activeBand = band,
+                amGrid = amGrid,
+                amStationByChannel = amMap,
                 currentChannel = initial,
+                dialGrid = grid,
                 displayChannel = keepDisplay ?: initial,
                 error = null,
+                label = located.label,
+                mode = HomeMode.Tuned(located.label),
+                parkedAmChannel = keepAm,
+                parkedFmChannel = fmChannel,
+                stationByChannel = map,
             )
         }
-        persistDial(located.label, located.lat, located.lon, located.countryCode, map, initial, located.state)
+        persistDial(
+            located.label,
+            located.lat,
+            located.lon,
+            located.countryCode,
+            map,
+            initial,
+            located.state,
+            amMap = amMap,
+        )
         if (playIntent && samePlace && prior.activePresetSlot == null) {
-            val nowUrl = map[initial]?.takeIf { it.hasStream }?.url
+            val nowStation = if (band == RadioBand.AM) amMap[initial] else map[initial]
+            val nowUrl = nowStation?.takeIf { it.hasStream }?.url
             if (nowUrl != priorUrl) playChannel(initial)
         }
     }
@@ -448,11 +494,19 @@ class HomeViewModel(
         map: Map<Int, Station>,
         currentChannel: Int,
         state: String? = lastState,
+        amMap: Map<Int, Station> = _ui.value.amStationByChannel,
     ) {
-        if (!::repo.isInitialized || map.isEmpty()) return
+        if (!::repo.isInitialized) return
+        if (map.isEmpty() && amMap.isEmpty()) return
+        val ui = _ui.value
+        val fmChannel = if (ui.activeBand == RadioBand.FM) currentChannel else ui.parkedFmChannel
+        val amChannel = if (ui.activeBand == RadioBand.AM) currentChannel else ui.parkedAmChannel
         val snapshot = CachedDial(
+            activeBand = ui.activeBand,
+            amChannel = amChannel,
+            amSlots = amMap.entries.map { DialSlot(it.key, it.value) },
             countryCode = countryCode,
-            currentChannel = currentChannel,
+            currentChannel = fmChannel,
             label = label,
             lat = lat,
             lon = lon,
@@ -462,6 +516,26 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             persistMutex.withLock { repo.saveCachedDial(snapshot) }
         }
+    }
+
+    private fun buildAmDial(
+        located: LocatedStations,
+        countryCode: String?,
+        grid: DialGrid,
+    ): Map<Int, Station> {
+        val ov = overlay(countryCode)
+        val pins = ov.streamOverrides + ov.bbcStreamOverrides + ov.rteStreamOverrides
+        return DialAssembly.buildAmDial(
+            rb = located.amStations,
+            grid = grid,
+            lat = located.lat,
+            lon = located.lon,
+            amLicenseStations = ov.amLicenseStations,
+            countryCode = countryCode,
+            fccAmStations = ov.fccAmStations,
+            pins = pins,
+            usStreamCatalog = ov.usStreamCatalog,
+        )
     }
 
     private fun buildDial(located: LocatedStations, countryCode: String?, grid: DialGrid): Map<Int, Station> {
@@ -869,7 +943,7 @@ class HomeViewModel(
 
     private fun tuneByWheel(delta: Int): Boolean {
         if (!_ui.value.wheelTunes) return false
-        val grid = _ui.value.dialGrid
+        val grid = _ui.value.activeGrid
         val scrolling = wheelTarget in 0..grid.lastChannel
         val movement = if (scrolling) {
             delta
@@ -914,10 +988,10 @@ class HomeViewModel(
 
     // Snap only lands on channels that actually have a playable stream.
     private fun playableChannels(): List<Int> =
-        _ui.value.stationByChannel.filterValues { it.hasStream }.keys.sorted()
+        _ui.value.activeStations.filterValues { it.hasStream }.keys.sorted()
 
     private fun nextInKeys(keys: List<Int>, from: Int, dir: Int): Int {
-        val last = _ui.value.dialGrid.lastChannel
+        val last = _ui.value.activeGrid.lastChannel
         if (keys.isEmpty()) return (from + dir).coerceIn(0, last)
         return if (dir > 0) keys.firstOrNull { it > from } ?: keys.first()
         else keys.lastOrNull { it < from } ?: keys.last()
@@ -925,7 +999,7 @@ class HomeViewModel(
 
     /** The dial finished scrolling and landed on [channel]. Retune only now (never mid-scroll). */
     fun onSettled(channel: Int, fromUserGesture: Boolean) {
-        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
+        if (channel !in 0.._ui.value.activeGrid.lastChannel) return
         val byWheel = wheelGestureActive
         wheelGestureActive = false
         wheelTarget = -1 // dial came to rest → next wheel spin starts from here
@@ -962,7 +1036,7 @@ class HomeViewModel(
 
     /** Live centered channel while scrolling — drives the header readout and touch haptics. */
     fun onCenterChanged(channel: Int) {
-        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
+        if (channel !in 0.._ui.value.activeGrid.lastChannel) return
         if (channel == _ui.value.displayChannel) return
         _ui.update { it.copy(displayChannel = channel) }
         if (!touchScrollHapticsArmed || wheelScrollDrivingList() || channel == lastTouchHapticChannel) return
@@ -973,21 +1047,52 @@ class HomeViewModel(
     /** True only while a wheel detent is still animating the band — not after the wheel has settled. */
     private fun wheelScrollDrivingList(): Boolean {
         if (!wheelGestureActive) return false
-        val last = _ui.value.dialGrid.lastChannel
+        val last = _ui.value.activeGrid.lastChannel
         return wheelTarget in 0..last
     }
 
-    private fun stationAtDisplay(): Station? = _ui.value.stationByChannel[_ui.value.displayChannel]
+    private fun stationAtDisplay(): Station? = _ui.value.activeStations[_ui.value.displayChannel]
 
-    /** Tap a channel on the dial: tune to it and play. */
+    /** Tap a channel on the active scale: tune to it and play. */
     fun tuneAndPlay(channel: Int) {
-        if (channel !in 0.._ui.value.dialGrid.lastChannel) return
+        if (channel !in 0.._ui.value.activeGrid.lastChannel) return
         commitChannel(channel)
         playChannel(channel)
     }
 
+    /** Tap the dim scale: that band becomes live and its parked channel sits under the needle. */
+    fun activateBand(band: RadioBand) {
+        val prior = _ui.value
+        if (band == prior.activeBand) return
+        val leaving = prior.displayChannel.coerceIn(0, prior.activeGrid.lastChannel)
+        val restore = prior.parkedChannel(band).coerceIn(0, prior.gridFor(band).lastChannel)
+        wheelTarget = -1
+        wheelPendingDetents = 0
+        wheelGestureActive = false
+        _ui.update {
+            it.copy(
+                activeBand = band,
+                activePresetSlot = null,
+                currentChannel = restore,
+                displayChannel = restore,
+                dialPreviewing = false,
+                parkedAmChannel = if (prior.activeBand == RadioBand.AM) leaving else it.parkedAmChannel,
+                parkedFmChannel = if (prior.activeBand == RadioBand.FM) leaving else it.parkedFmChannel,
+            )
+        }
+        persistCurrentDial(restore)
+        if (playIntent) playChannel(restore)
+    }
+
     private fun commitChannel(channel: Int, activePresetSlot: Int? = null) {
-        _ui.update { it.copy(currentChannel = channel, activePresetSlot = activePresetSlot) }
+        _ui.update {
+            it.copy(
+                activePresetSlot = activePresetSlot,
+                currentChannel = channel,
+                parkedAmChannel = if (it.activeBand == RadioBand.AM) channel else it.parkedAmChannel,
+                parkedFmChannel = if (it.activeBand == RadioBand.FM) channel else it.parkedFmChannel,
+            )
+        }
         persistCurrentDial(channel)
     }
 
@@ -999,11 +1104,12 @@ class HomeViewModel(
             lastCountryCode,
             _ui.value.stationByChannel,
             channel,
+            amMap = _ui.value.amStationByChannel,
         )
     }
 
     private fun playChannel(channel: Int) {
-        val station = _ui.value.stationByChannel[channel]
+        val station = _ui.value.activeStations[channel]
         if (station != null && station.hasStream) playStation(station) else playStatic(station)
     }
 

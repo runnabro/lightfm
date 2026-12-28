@@ -1,10 +1,20 @@
 package com.lightfm.radio
 
+import kotlin.math.abs
+
+/** AM leftover packing puts internet streams on real empty carriers — FM-only. */
+internal fun isAmGrid(grid: DialGrid): Boolean = grid.step >= 1.0
+
 /**
  * Shared international-dial helpers: overlay pins on Radio Browser rows, then pack leftover
- * streamable stations onto empty channels. Used whether or not a transmitter table is present.
+ * streamable stations onto empty **FM** channels. AM never packs leftovers — only licensees
+ * and Radio Browser rows whose AM kHz parsed onto a real tick. Empty AM ticks stay empty
+ * (static); packing leftovers onto real kHz recreates the wrong-station-on-a-real-channel
+ * failure.
  */
 internal object DialAssembly {
+
+    const val AM_RADIUS_KM = 90.0
 
     fun applyPins(stations: List<Station>, pins: Map<String, StreamOverride>): List<Station> {
         if (pins.isEmpty() || stations.isEmpty()) return stations
@@ -17,13 +27,102 @@ internal object DialAssembly {
         }
     }
 
+    /**
+     * AM dial: nearby licensees (FCC / `{cc}_am.txt`) first, then Radio Browser only when the
+     * title parsed to a region-valid kHz. Does not call [fillEmptySlots].
+     */
+    fun buildAmDial(
+        rb: List<Station>,
+        grid: DialGrid,
+        lat: Double?,
+        lon: Double?,
+        amLicenseStations: List<OfcomStation> = emptyList(),
+        countryCode: String? = null,
+        fccAmStations: List<FccStation> = emptyList(),
+        pins: Map<String, StreamOverride> = emptyMap(),
+        radiusKm: Double = AM_RADIUS_KM,
+        usStreamCatalog: UsStreamCatalog? = null,
+    ): Map<Int, Station> {
+        val dial = LinkedHashMap<Int, Station>()
+        val amGrid = AmGrid.forCountry(countryCode)
+        val pinned = parseAmFromTitles(applyPins(rb, pins), amGrid)
+        if (lat != null && lon != null) {
+            if (fccAmStations.isNotEmpty()) {
+                for ((ch, f) in FccStations.nearAm(fccAmStations, lat, lon, radiusKm, amGrid)) {
+                    val pin = usStreamCatalog?.overrideFor(f.callSign, f.frequency)
+                    val khz = Math.round(f.frequency).toInt()
+                    dial[ch] = Station(
+                        callSign = f.callSign,
+                        frequency = f.frequency,
+                        frequencyKhz = khz,
+                        lat = f.lat,
+                        lon = f.lon,
+                        name = pin?.name?.ifBlank { f.callSign } ?: f.callSign,
+                        url = pin?.url.orEmpty(),
+                        uuid = pin?.let { "ov_${StreamOverrides.streamKey(f.callSign)}" } ?: f.callSign,
+                    )
+                }
+            }
+            if (amLicenseStations.isNotEmpty()) {
+                for ((ch, t) in OfcomStations.near(amLicenseStations, lat, lon, radiusKm, grid)) {
+                    if (ch in dial) continue
+                    val pin = pins[StreamOverrides.matchKey(t.name)]
+                    val khz = Math.round(t.frequency).toInt()
+                    dial[ch] = Station(
+                        frequency = t.frequency,
+                        frequencyKhz = khz,
+                        lat = t.lat,
+                        lon = t.lon,
+                        name = pin?.name?.ifBlank { t.name } ?: t.name,
+                        url = pin?.url.orEmpty(),
+                        uuid = pin?.let { "ov_${StreamOverrides.streamKey(t.name)}" } ?: t.name,
+                    )
+                }
+            }
+        }
+        fillParsedAmKhz(dial, pinned, grid)
+        return dial
+    }
+
+    /** Copy region-valid AM kHz from titles onto [Station.frequencyKhz] when missing. */
+    private fun parseAmFromTitles(stations: List<Station>, amGrid: AmGrid): List<Station> =
+        stations.map { s ->
+            val khz = s.frequencyKhz ?: parseAmKhz("${s.name} ${s.tags.orEmpty()}", amGrid)
+            if (khz != null) s.copy(frequency = khz.toDouble(), frequencyKhz = khz) else s
+        }
+
+    /**
+     * Place Radio Browser rows onto empty AM ticks when [Station.frequency] is integer kHz on
+     * [grid]. Also attach a stream to a licensee already on that channel. Never invents a kHz.
+     */
+    fun fillParsedAmKhz(
+        dial: MutableMap<Int, Station>,
+        rb: List<Station>,
+        grid: DialGrid,
+    ) {
+        for (s in rb) {
+            val khz = amKhzOf(s) ?: continue
+            val ch = exactChannelForKhz(grid, khz) ?: continue
+            val existing = dial[ch]
+            if (existing == null) {
+                dial[ch] = s.copy(frequency = khz.toDouble(), frequencyKhz = khz)
+                continue
+            }
+            if (!existing.hasStream && s.hasStream && amLicenseeMatchesRb(existing, s)) {
+                dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
+            }
+        }
+    }
+
     fun fillEmptySlots(
         dial: MutableMap<Int, Station>,
         rb: List<Station>,
         grid: DialGrid,
         lat: Double?,
         lon: Double?,
+        packLeftovers: Boolean = true,
     ) {
+        if (!packLeftovers || isAmGrid(grid)) return
         val usedUuids = HashSet<String>()
         val usedUrls = HashSet<String>()
         for (s in dial.values) {
@@ -53,4 +152,50 @@ internal object DialAssembly {
             }
         }
     }
+}
+
+/** Integer kHz on [Station.frequencyKhz], or kHz stored on [Station.frequency]; FM MHz is never AM. */
+internal fun amKhzOf(station: Station): Int? {
+    station.frequencyKhz?.let { return it }
+    val f = station.frequency ?: return null
+    if (f in 76.0..108.0) return null
+    val khz = f.toInt()
+    if (abs(khz - f) > 0.01) return null
+    return khz
+}
+
+/** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
+internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
+    val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    val call = licensee.callSign?.takeIf { it.isNotBlank() }
+    if (call != null) return amCallTokenMatches(call, hay)
+    return amBrandNameAffinity(licensee.name, hay)
+}
+
+/** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
+internal fun amCallTokenMatches(call: String, candidate: String): Boolean {
+    val base = UsFmStreamRules.callBase(call)
+    if (base.length < 3) return false
+    val want = setOf(base, "${base}AM", "${base}FM")
+    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+        tok in want || StreamOverrides.matchKey(tok) in want
+    }
+}
+
+internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
+    val a = StreamOverrides.matchKey(licensee)
+    val b = StreamOverrides.matchKey(candidate)
+    if (a.isEmpty() || b.isEmpty()) return false
+    if (a == b) return true
+    if (a.length >= 6 && (b.contains(a) || a.contains(b))) return true
+    val want = setOf(a, "${a}AM", "${a}FM")
+    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+        tok in want || StreamOverrides.matchKey(tok) in want
+    }
+}
+
+internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {
+    val ch = grid.channelForFrequency(khz.toDouble()) ?: return null
+    if (abs(grid.channelFrequency(ch) - khz) > 0.01) return null
+    return ch
 }

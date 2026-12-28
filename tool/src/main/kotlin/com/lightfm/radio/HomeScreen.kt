@@ -71,9 +71,10 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
             Box(Modifier.fillMaxSize().background(LightThemeTokens.colors.background)) {
                 Column(Modifier.fillMaxSize()) {
                     when (state.mode) {
+                        // Frequency + station name. Title tap opens location search.
                         is HomeMode.Tuned -> RadioHeader(
                             line1 = tunedFrequencyLabel(
-                                state.dialGrid,
+                                state.activeGrid,
                                 state.displayChannel,
                                 state.heardStation,
                             ),
@@ -112,17 +113,23 @@ class HomeScreen(private val sealedActivity: SealedLightActivity) :
 
                 if (state.sheetOpen) {
                     OptionsSheet(
+                        amOn = state.activeBand == RadioBand.AM,
                         hapticsOn = state.hapticFeedback,
-                        snapOn = state.snapToStations,
-                        wheelTunes = state.wheelTunes,
-                        verticalOn = state.verticalDial,
                         location = state.label,
+                        onDismiss = viewModel::closeSheet,
+                        onSetLocation = { viewModel.closeSheet(); openLocationSearch() },
+                        onToggleAm = {
+                            viewModel.activateBand(
+                                if (state.activeBand == RadioBand.AM) RadioBand.FM else RadioBand.AM,
+                            )
+                        },
                         onToggleHaptics = viewModel::toggleHapticFeedback,
                         onToggleSnap = viewModel::toggleSnap,
-                        onToggleWheel = viewModel::toggleWheelTunes,
                         onToggleVertical = viewModel::toggleVerticalDial,
-                        onSetLocation = { viewModel.closeSheet(); openLocationSearch() },
-                        onDismiss = viewModel::closeSheet,
+                        onToggleWheel = viewModel::toggleWheelTunes,
+                        snapOn = state.snapToStations,
+                        verticalOn = state.verticalDial,
+                        wheelTunes = state.wheelTunes,
                     )
                 }
             }
@@ -245,17 +252,19 @@ private fun statusText(state: HomeUiState): String = when {
 
 @Composable
 private fun OptionsSheet(
+    amOn: Boolean,
     hapticsOn: Boolean,
-    snapOn: Boolean,
-    wheelTunes: Boolean,
-    verticalOn: Boolean,
     location: String,
+    onDismiss: () -> Unit,
+    onSetLocation: () -> Unit,
+    onToggleAm: () -> Unit,
     onToggleHaptics: () -> Unit,
     onToggleSnap: () -> Unit,
-    onToggleWheel: () -> Unit,
     onToggleVertical: () -> Unit,
-    onSetLocation: () -> Unit,
-    onDismiss: () -> Unit,
+    onToggleWheel: () -> Unit,
+    snapOn: Boolean,
+    verticalOn: Boolean,
+    wheelTunes: Boolean,
 ) {
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -269,6 +278,7 @@ private fun OptionsSheet(
                 .background(LightThemeTokens.colors.background)
                 .padding(vertical = 0.8f.gridUnitsAsDp()),
         ) {
+            SheetRow(label = "AM band", onClick = onToggleAm, toggle = amOn)
             SheetRow(label = "Haptic feedback", onClick = onToggleHaptics, toggle = hapticsOn)
             SheetRow(label = "Snap to stations", onClick = onToggleSnap, toggle = snapOn)
             SheetRow(label = "Wheel tunes the dial", onClick = onToggleWheel, toggle = wheelTunes)

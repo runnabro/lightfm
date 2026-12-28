@@ -35,16 +35,27 @@ class StationRepository(
         val p = dataStore.data.first()
         val saved = p[K_USER_QUERY]?.let { runCatching { LightFmJson.decodeFromString<StationQuery>(it) }.getOrNull() }
         val dial = p[K_DIAL]?.let { runCatching { LightFmJson.decodeFromString<CachedDial>(it) }.getOrNull() }
-            ?.takeIf { it.slots.isNotEmpty() }
+            ?.takeIf { it.slots.isNotEmpty() || it.amSlots.isNotEmpty() }
             ?.takeIf { saved == null || dialMatches(it, saved) }
-            ?.takeIf { it.slotsMatchGrid(DialGrid.forCountry(it.countryCode)) }
+            ?.takeIf {
+                it.slotsMatchGrid(DialGrid.forCountry(it.countryCode)) &&
+                    it.amSlotsMatchGrid(AmGrid.forCountry(it.countryCode).toDialGrid())
+            }
         val seed = if (dial != null) {
             null
         } else {
             val cache = cachedFrom(p)
             if (saved != null) {
-                val stations = cache?.takeIf { samePlace(saved, it) }?.stations.orEmpty()
-                LocatedStations(saved.label, stations, saved.lat, saved.lon, saved.countryCode, saved.state)
+                val hit = cache?.takeIf { samePlace(saved, it) }
+                LocatedStations(
+                    saved.label,
+                    hit?.stations.orEmpty(),
+                    saved.lat,
+                    saved.lon,
+                    saved.countryCode,
+                    saved.state,
+                    amStations = hit?.amStations.orEmpty(),
+                )
             } else {
                 cache
             }
@@ -69,24 +80,46 @@ class StationRepository(
     /** Fetch local stations for a resolved query (from IP-geo or picked location). */
     suspend fun fetch(q: StationQuery): LocatedStations {
         val prior = cached()
-        val byState = runCatching { client.stations(q.countryCode, q.state, q.lat, q.lon) }
-            .onFailure { android.util.Log.w("LightFM", "station fetch failed", it) }
-            .getOrNull().orEmpty()
-        // Non-US regions rarely match RB's state naming — drop the state filter if it came back empty.
-        val fetched = byState.ifEmpty {
-            if (q.state != null) runCatching { client.stations(q.countryCode, null, q.lat, q.lon) }.getOrNull().orEmpty()
+        val stations = fetchBand(q, am = false).ifEmpty {
+            if (prior != null && samePlace(q, prior) && prior.stations.isNotEmpty()) prior.stations
             else emptyList()
         }
-        val stations = when {
-            fetched.isNotEmpty() -> fetched
-            prior != null && samePlace(q, prior) && prior.stations.isNotEmpty() -> prior.stations
-            else -> fetched
+        val amStations = fetchBand(q, am = true).ifEmpty {
+            if (prior != null && samePlace(q, prior) && prior.amStations.isNotEmpty()) prior.amStations
+            else emptyList()
         }
-        return LocatedStations(q.label, stations, q.lat, q.lon, q.countryCode, q.state).also {
-            if (stations.isNotEmpty() || MarketCatalogs.hasBundledLicenseTable(q.countryCode)) {
+        return LocatedStations(
+            q.label,
+            stations,
+            q.lat,
+            q.lon,
+            q.countryCode,
+            q.state,
+            amStations = amStations,
+        ).also {
+            if (stations.isNotEmpty() || amStations.isNotEmpty() ||
+                MarketCatalogs.hasBundledLicenseTable(q.countryCode)
+            ) {
                 cache(it)
             }
         }
+    }
+
+    /**
+     * One Radio Browser pool. [am] = true parses integer kHz and raises the cap like 0.1 MHz FM;
+     * only region-valid AM titles survive. Non-US state names often miss — retry country-wide.
+     */
+    private suspend fun fetchBand(q: StationQuery, am: Boolean): List<Station> {
+        val byState = runCatching {
+            client.stations(q.countryCode, q.state, q.lat, q.lon, am = am)
+        }.onFailure {
+            android.util.Log.w("LightFM", if (am) "AM station fetch failed" else "station fetch failed", it)
+        }.getOrNull().orEmpty()
+        if (byState.isNotEmpty()) return byState
+        if (q.state == null) return emptyList()
+        return runCatching {
+            client.stations(q.countryCode, null, q.lat, q.lon, am = am)
+        }.getOrNull().orEmpty()
     }
 
     private fun samePlace(q: StationQuery, cached: LocatedStations): Boolean {
@@ -116,18 +149,23 @@ class StationRepository(
         val json = prefs[K_STATIONS] ?: return null
         val label = prefs[K_LABEL] ?: return null
         val stations = runCatching { LightFmJson.decodeFromString<List<Station>>(json) }.getOrNull() ?: return null
+        val amStations = prefs[K_AM_STATIONS]?.let {
+            runCatching { LightFmJson.decodeFromString<List<Station>>(it) }.getOrNull()
+        }.orEmpty()
         return LocatedStations(
             label,
             stations,
             prefs[K_LAT]?.toDoubleOrNull(),
             prefs[K_LON]?.toDoubleOrNull(),
             prefs[K_COUNTRY],
+            amStations = amStations,
         )
     }
 
     private suspend fun cache(located: LocatedStations) {
         runCatching {
             dataStore.edit {
+                it[K_AM_STATIONS] = LightFmJson.encodeToString(located.amStations)
                 it[K_STATIONS] = LightFmJson.encodeToString(located.stations)
                 it[K_LABEL] = located.label
                 located.lat?.let { v -> it[K_LAT] = v.toString() }
@@ -190,6 +228,7 @@ class StationRepository(
     }
 
     companion object {
+        private val K_AM_STATIONS = stringPreferencesKey("lightfm_am_stations")
         private val K_COUNTRY = stringPreferencesKey("lightfm_country")
         private val K_DIAL = stringPreferencesKey("lightfm_dial")
         private val K_HAPTICS = booleanPreferencesKey("lightfm_haptic_feedback")

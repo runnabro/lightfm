@@ -6,12 +6,15 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A licensed US FM station from the bundled FCC table (call sign + real frequency + coordinates). */
+/**
+ * A licensed US station from a bundled FCC table (call sign + frequency + coordinates).
+ * [frequency] is MHz for FM rows and kHz for AM rows.
+ */
 data class FccStation(val callSign: String, val frequency: Double, val lat: Double, val lon: Double)
 
 object FccStations {
 
-    /** Parse the bundled `fcc_fm.csv` (call,freq,lat,lon per line). */
+    /** Parse bundled `fcc_fm.csv` / `fcc_am.csv` (call,freq,lat,lon per line). */
     fun parse(bytes: ByteArray?): List<FccStation> {
         if (bytes == null) return emptyList()
         val text = String(bytes, Charsets.UTF_8)
@@ -44,13 +47,33 @@ object FccStations {
         lon: Double,
         radiusKm: Double,
         grid: DialGrid = DialGrid.US,
+    ): Map<Int, FccStation> = near(all, lat, lon, radiusKm, grid.channelCount, grid::channelForFrequency)
+
+    /** Nearest FCC AM licensee per kHz channel within [radiusKm] of (lat,lon). */
+    fun nearAm(
+        all: List<FccStation>,
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        grid: AmGrid = AmGrid.US,
+    ): Map<Int, FccStation> = near(all, lat, lon, radiusKm, grid.channelCount) { freq ->
+        grid.channelForFrequency(Math.round(freq).toInt())
+    }
+
+    private fun near(
+        all: List<FccStation>,
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        channelCount: Int,
+        channelForFrequency: (Double) -> Int?,
     ): Map<Int, FccStation> {
         val box = GeoBox.around(lat, lon, radiusKm)
-        val bestStation = arrayOfNulls<FccStation>(grid.channelCount)
-        val bestKm = DoubleArray(grid.channelCount) { Double.POSITIVE_INFINITY }
+        val bestStation = arrayOfNulls<FccStation>(channelCount)
+        val bestKm = DoubleArray(channelCount) { Double.POSITIVE_INFINITY }
         for (s in all) {
             if (!box.contains(s.lat, s.lon)) continue
-            val ch = grid.channelForFrequency(s.frequency) ?: continue
+            val ch = channelForFrequency(s.frequency) ?: continue
             val d = haversineKm(lat, lon, s.lat, s.lon)
             if (d > radiusKm || d >= bestKm[ch]) continue
             bestKm[ch] = d

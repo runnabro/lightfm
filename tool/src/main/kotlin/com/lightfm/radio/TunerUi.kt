@@ -69,9 +69,9 @@ private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 
 /**
  * Retro tuner (top half). A header shows the tuned frequency + station name (flipping live as you
- * scroll); below is a free-scrolling, center-snapping FM band; status + play sit under it. Stations
- * with a stream play (▶ LIVE), known stations with none show static ("no stream"), empties are static.
- * The band renders horizontally (car-radio faceplate) or vertically (hi-fi scale) per state.verticalDial.
+ * scroll); below is the original one-sided LightFM scale for the **active** band (FM or AM).
+ * Stations with a stream play (▶ LIVE), known stations with none show static ("no stream"), empties
+ * are static. Horizontal (car-radio faceplate) or vertical (hi-fi scale) per state.verticalDial.
  */
 @Composable
 fun TunerDial(
@@ -83,9 +83,11 @@ fun TunerDial(
     onTapChannel: (Int) -> Unit,
     onCenter: (Int) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    val fmListState = rememberLazyListState()
+    val amListState = rememberLazyListState()
+    val listState = if (state.activeBand == RadioBand.AM) amListState else fmListState
     val scope = rememberCoroutineScope()
-    val grid = state.dialGrid
+    val grid = state.activeGrid
     var scrollFromCommand by remember { mutableStateOf(false) }
     var awaitUserSettle by remember { mutableStateOf(false) }
     // Step through every channel index when center jumps (fast fling / wheel animation).
@@ -94,8 +96,8 @@ fun TunerDial(
     val fingerOnBandLatest by rememberUpdatedState(fingerOnBand)
     val channels = remember(grid) { (0..grid.lastChannel).toList() }
     val snap = rememberSnapFlingBehavior(remember(listState) { SnapLayoutInfoProvider(listState, SnapPosition.Center) })
-    val stepChannels by rememberUpdatedState(stepCenterChannels)
     val scrollFromCommandLatest by rememberUpdatedState(scrollFromCommand)
+    val lastChannelLatest by rememberUpdatedState(grid.lastChannel)
     val armTouchDialScroll = {
         awaitUserSettle = true
         stepCenterChannels = true
@@ -105,13 +107,14 @@ fun TunerDial(
 
     val centered by remember { derivedStateOf { listState.centeredIndex() } }
 
-    LaunchedEffect(state.stationByChannel, grid) {
+    LaunchedEffect(state.activeStations, grid, state.activeBand) {
         if (listState.isScrollInProgress) return@LaunchedEffect
         listState.scrollToItem(state.currentChannel.coerceIn(0, grid.lastChannel))
     }
-    // Re-center when the dial flips orientation (the LazyRow ↔ LazyColumn swap shares this listState):
-    // jump the new list to the channel that was showing so the tuned frequency stays under the needle.
-    LaunchedEffect(state.verticalDial) { listState.scrollToItem(state.displayChannel) }
+    // Re-center when the dial flips orientation or band (LazyRow ↔ LazyColumn / AM ↔ FM).
+    LaunchedEffect(state.verticalDial, state.activeBand) {
+        listState.scrollToItem(state.displayChannel.coerceIn(0, grid.lastChannel))
+    }
     // collectLatest: a new tick cancels the in-flight animation and chases the newest target, so a
     // fast spin scrolls smoothly forward instead of queuing one full animation per detent.
     LaunchedEffect(listState) {
@@ -128,7 +131,7 @@ fun TunerDial(
             val target = when (cmd) {
                 is DialCommand.By -> listState.centeredIndex() + cmd.delta
                 is DialCommand.To -> cmd.index
-            }.coerceIn(0, grid.lastChannel)
+            }.coerceIn(0, lastChannelLatest)
             try {
                 listState.animateScrollToItem(target)
             } finally {
@@ -185,7 +188,7 @@ fun TunerDial(
         onTapChannel(ch)
         scope.launch { listState.animateScrollToItem(ch) }
     }
-    val listPointerModifier = Modifier.pointerInput(Unit) {
+    val listPointerModifier = Modifier.pointerInput(state.activeBand) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             fingerOnBand = true
@@ -223,7 +226,7 @@ private fun HorizontalBand(
         val labelSlot = 1.7f.gridUnitsAsDp()
         val railThickness = 1.5.dp // ticks/needle sit on the rail's edge so their alphas don't double up
         val gap = 0.25f.gridUnitsAsDp()
-        val stations = state.stationByChannel
+        val stations = state.activeStations
         LazyRow(
             contentPadding = PaddingValues(horizontal = sidePad),
             flingBehavior = snap,
@@ -297,7 +300,7 @@ private fun VerticalBand(
         // Center the whole scale horizontally (label + rail + longest tick) rather than hugging the edge.
         val groupWidth = labelSlot + gap + railThickness + 1.8f.gridUnitsAsDp()
         val leftInset = ((maxWidth - groupWidth) / 2f).coerceAtLeast(0.dp)
-        val stations = state.stationByChannel
+        val stations = state.activeStations
         LazyColumn(
             contentPadding = PaddingValues(start = leftInset, top = sidePad, bottom = sidePad),
             flingBehavior = snap,

@@ -17,8 +17,9 @@ data class Station(
     val tags: String? = null,
     val lat: Double? = null,
     val lon: Double? = null,
-    val frequency: Double? = null, // real FM frequency (FCC, or parsed from the name)
+    val frequency: Double? = null, // FM MHz only (FCC, or parsed from the name). Never AM as 0.61.
     val callSign: String? = null,  // FCC call sign when this channel is FCC-backed
+    val frequencyKhz: Int? = null, // AM, integer kHz (610 not 0.61). Null on FM rows.
 )
 
 // Formats the stock SDK's ExoPlayer can't play — DASH/SmoothStreaming (no modules) and raw playlists
@@ -54,7 +55,9 @@ fun Station.presetLabel(): String {
     return stripped.take(4).ifBlank { "—" }
 }
 
-fun Station.presetFrequencyLabel(): String? = frequency?.let { "%.1f".format(it) }
+fun Station.presetFrequencyLabel(): String? =
+    frequencyKhz?.let { frequencyReadout(it.toDouble(), RadioBand.AM) }
+        ?: frequency?.let { frequencyReadout(it) }
 
 /** A saved memory slot (0..5) holding a whole station so it plays even off the current dial. */
 @Serializable
@@ -95,6 +98,7 @@ data class LocatedStations(
     val lon: Double? = null,
     val countryCode: String? = null,
     val state: String? = null,
+    val amStations: List<Station> = emptyList(),
 )
 
 /** One painted dial channel, persisted so relaunch does not reparse FCC/Ofcom catalogs. */
@@ -104,9 +108,16 @@ data class DialSlot(
     val station: Station,
 )
 
+/** Which scale is live on the two-sided dial. Captions live on the dial, not in the header. */
+@Serializable
+enum class RadioBand { AM, FM }
+
 /** Last fully built dial. Returning launches paint this, then refresh in the background. */
 @Serializable
 data class CachedDial(
+    val activeBand: RadioBand = RadioBand.FM,
+    val amChannel: Int = 0,
+    val amSlots: List<DialSlot> = emptyList(),
     val countryCode: String? = null,
     val currentChannel: Int = 0,
     val label: String,
@@ -115,11 +126,9 @@ data class CachedDial(
     val slots: List<DialSlot> = emptyList(),
     val state: String? = null,
 ) {
-    fun toChannelMap(): Map<Int, Station> {
-        val map = LinkedHashMap<Int, Station>(slots.size)
-        for (slot in slots) map[slot.channel] = slot.station
-        return map
-    }
+    fun toChannelMap(): Map<Int, Station> = slots.toChannelMap()
+
+    fun toAmChannelMap(): Map<Int, Station> = amSlots.toChannelMap()
 
     fun toQuery() = StationQuery(
         countryCode = countryCode,
@@ -130,16 +139,33 @@ data class CachedDial(
     )
 
     /** False when slot indices were painted on a different band (e.g. IE on the US 0.2 MHz grid). */
-    fun slotsMatchGrid(grid: DialGrid): Boolean {
-        if (currentChannel !in 0..grid.lastChannel) return false
-        for (slot in slots) {
-            if (slot.channel !in 0..grid.lastChannel) return false
-            val freq = slot.station.frequency ?: continue
-            val expected = grid.channelForFrequency(freq) ?: return false
-            if (expected != slot.channel) return false
-        }
-        return true
+    fun slotsMatchGrid(grid: DialGrid): Boolean = slotsMatch(grid, currentChannel, slots) { it.frequency }
+
+    /** Same check for the AM scale; empty [amSlots] (older snapshots) still match. */
+    fun amSlotsMatchGrid(grid: DialGrid): Boolean =
+        slotsMatch(grid, amChannel, amSlots) { it.frequencyKhz?.toDouble() ?: it.frequency }
+}
+
+private fun List<DialSlot>.toChannelMap(): Map<Int, Station> {
+    val map = LinkedHashMap<Int, Station>(size)
+    for (slot in this) map[slot.channel] = slot.station
+    return map
+}
+
+private fun slotsMatch(
+    grid: DialGrid,
+    currentChannel: Int,
+    slots: List<DialSlot>,
+    frequencyOf: (Station) -> Double?,
+): Boolean {
+    if (currentChannel !in 0..grid.lastChannel) return false
+    for (slot in slots) {
+        if (slot.channel !in 0..grid.lastChannel) return false
+        val freq = frequencyOf(slot.station) ?: continue
+        val expected = grid.channelForFrequency(freq) ?: return false
+        if (expected != slot.channel) return false
     }
+    return true
 }
 
 sealed interface HomeMode {
@@ -151,10 +177,15 @@ sealed interface HomeMode {
 data class HomeUiState(
     val mode: HomeMode = HomeMode.Loading,
     val label: String = "",
+    val activeBand: RadioBand = RadioBand.FM,
     val dialGrid: DialGrid = DialGrid.US,
+    val amGrid: DialGrid = DialGrid.US_AM,
     val stationByChannel: Map<Int, Station> = emptyMap(),
+    val amStationByChannel: Map<Int, Station> = emptyMap(),
     val currentChannel: Int = 0,
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
+    val parkedAmChannel: Int = 0,
+    val parkedFmChannel: Int = 0,
     val dialPreviewing: Boolean = false, // finger/wheel still moving; header follows the tick even on the original channel
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
@@ -169,7 +200,10 @@ data class HomeUiState(
     val verticalDial: Boolean = false,
     val sheetOpen: Boolean = false,
 ) {
-    val current: Station? get() = stationByChannel[currentChannel]
+    val activeGrid: DialGrid get() = if (activeBand == RadioBand.AM) amGrid else dialGrid
+    val activeStations: Map<Int, Station>
+        get() = if (activeBand == RadioBand.AM) amStationByChannel else stationByChannel
+    val current: Station? get() = activeStations[currentChannel]
     val hasStations: Boolean get() = stationByChannel.isNotEmpty()
     /**
      * Header readout: the preview tick while scrolling, otherwise the station actually playing
@@ -177,9 +211,20 @@ data class HomeUiState(
      */
     val heardStation: Station?
         get() {
-            if (dialPreviewing) return stationByChannel[displayChannel]
-            return playbackStation ?: stationByChannel[displayChannel]
+            if (dialPreviewing) return activeStations[displayChannel]
+            return playbackStation ?: activeStations[displayChannel]
         }
+
+    fun gridFor(band: RadioBand): DialGrid = if (band == RadioBand.AM) amGrid else dialGrid
+
+    fun parkedChannel(band: RadioBand): Int = when {
+        band == activeBand -> displayChannel
+        band == RadioBand.AM -> parkedAmChannel
+        else -> parkedFmChannel
+    }
+
+    fun stationsFor(band: RadioBand): Map<Int, Station> =
+        if (band == RadioBand.AM) amStationByChannel else stationByChannel
     // Offer "+" (add another slot) only once every existing slot is filled.
     val canAddPreset: Boolean get() = presets.isNotEmpty() && presets.all { it != null }
 }

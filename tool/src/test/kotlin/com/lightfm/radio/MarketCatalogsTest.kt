@@ -59,7 +59,74 @@ class MarketCatalogsTest {
     fun missingGenericAssetsYieldEmptyOverlay() {
         val ov = MarketCatalogs.load("NL") { null }
         assertFalse(ov.hasLicenseTable)
+        assertFalse(ov.hasAmLicenseTable)
         assertTrue(ov.streamOverrides.isEmpty())
+        assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.fccStations.isEmpty())
+        assertTrue(ov.amLicenseStations.isEmpty())
+    }
+
+    @Test
+    fun genericOverlayLoadsAmTsvBesideFm() {
+        val assets = mapOf(
+            "de_fm.txt" to "Deutschlandfunk\t100.5\t52.52\t13.41\n".toByteArray(),
+            "de_am.txt" to "WDR 720\t720\t50.94\t6.96\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("DE") { assets[it] }
+        assertTrue(ov.hasLicenseTable)
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(1, ov.amLicenseStations.size)
+        assertEquals("WDR 720", ov.amLicenseStations[0].name)
+        assertEquals(720.0, ov.amLicenseStations[0].frequency)
+    }
+
+    @Test
+    fun usLoadsFccAmCsvWhenPresent() {
+        val assets = mapOf(
+            "fcc_am.csv" to "KSFO,810,37.77,-122.42\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("US") { assets[it] }
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(1, ov.fccAmStations.size)
+        assertEquals("KSFO", ov.fccAmStations[0].callSign)
+        assertEquals(810.0, ov.fccAmStations[0].frequency)
+    }
+
+    @Test
+    fun gbPrefersOfcomAmThenGenericGbAm() {
+        val ofcom = mapOf("ofcom_am.txt" to "LBC\t1152\t51.51\t-0.13\n".toByteArray())
+        val ofcomOv = MarketCatalogs.load("GB") { ofcom[it] }
+        assertEquals(listOf("LBC"), ofcomOv.amLicenseStations.map { it.name })
+        assertEquals(1152.0, ofcomOv.amLicenseStations[0].frequency)
+
+        val generic = mapOf("gb_am.txt" to "Talksport\t1089\t51.51\t-0.13\n".toByteArray())
+        val genericOv = MarketCatalogs.load("GB") { generic[it] }
+        assertEquals(listOf("Talksport"), genericOv.amLicenseStations.map { it.name })
+    }
+
+    @Test
+    fun usOverlayLoadsFccAmAndFmTables() {
+        val assets = mapOf(
+            "fcc_am.csv" to "KNBR,680,37.5472,-122.2344\n".toByteArray(),
+            "fcc_fm.csv" to "KYLD,94.9,37.6894,-122.4372\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("US") { assets[it] }
+        assertEquals("US", ov.countryCode)
+        assertTrue(ov.hasLicenseTable)
+        assertEquals(1, ov.fccAmStations.size)
+        assertEquals("KNBR", ov.fccAmStations[0].callSign)
+        assertEquals(680.0, ov.fccAmStations[0].frequency)
+        assertEquals(1, ov.fccStations.size)
+        assertEquals("KYLD", ov.fccStations[0].callSign)
+    }
+
+    @Test
+    fun gbOverlayDoesNotNeedAnAmTable() {
+        val ov = MarketCatalogs.load("GB") { name ->
+            if (name == "ofcom_fm.txt") "BBC Radio 1\t98.8\t51.5\t-0.1\n".toByteArray() else null
+        }
+        assertTrue(ov.hasLicenseTable)
+        assertTrue(ov.fccAmStations.isEmpty())
+        assertEquals(1, ov.licenseStations.size)
     }
 }
