@@ -111,7 +111,6 @@ fun TunerDial(
     val fingerOnBandLatest by rememberUpdatedState(fingerOnBand)
     val channels = remember(grid) { (0..grid.lastChannel).toList() }
     val snap = rememberSnapFlingBehavior(remember(listState) { SnapLayoutInfoProvider(listState, SnapPosition.Center) })
-    val scrollFromCommandLatest by rememberUpdatedState(scrollFromCommand)
     val lastChannelLatest by rememberUpdatedState(grid.lastChannel)
     val armTouchDialScroll = {
         awaitUserSettle = true
@@ -157,15 +156,20 @@ fun TunerDial(
     }
     LaunchedEffect(listState) {
         var wasActive = false
-        snapshotFlow { listState.isScrollInProgress || fingerOnBand }.collect { active ->
+        var wasScrolling = false
+        snapshotFlow { listState.isScrollInProgress to fingerOnBand }.collect { (scrolling, finger) ->
+            val active = scrolling || finger
             if (active) {
-                if (!wasActive) {
+                // Arm settle-snap only when the list actually moves. A stationary press
+                // (band switch) must not retune the parked channel.
+                if (scrolling && !wasScrolling) {
                     if (scrollFromCommand) {
                         scrollFromCommand = false
-                    } else if (!fingerOnBand) {
+                    } else {
                         armTouchDialScrollLatest()
                     }
                 }
+                wasScrolling = scrolling
                 wasActive = true
             } else if (wasActive) {
                 delay(SCROLL_SETTLE_DEBOUNCE_MS)
@@ -174,6 +178,7 @@ fun TunerDial(
                 awaitUserSettle = false
                 stepCenterChannels = false
                 wasActive = false
+                wasScrolling = false
                 onSettled(listState.centeredIndex(), user)
             }
         }
@@ -204,10 +209,7 @@ fun TunerDial(
         onTapChannel(ch)
         scope.launch { listState.animateScrollToItem(ch) }
     }
-    val onFingerDown = {
-        fingerOnBand = true
-        if (!scrollFromCommandLatest) armTouchDialScrollLatest()
-    }
+    val onFingerDown = { fingerOnBand = true }
     val onFingerUp = { fingerOnBand = false }
     val listPointerModifier = Modifier.pointerInput(Unit) {
         awaitEachGesture {
