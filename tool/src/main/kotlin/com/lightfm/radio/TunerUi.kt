@@ -223,7 +223,7 @@ private const val OriginalNeedleLengthGu = 2.8f
 private val OriginalNeedleThickness = 4.dp
 /** Dual scale: thicker rail, rectangle marker on the rail (not a bar through labels). */
 private val DualRailThickness = 4.dp
-private val DualMarkerAcrossRail = 8.dp
+private val DualMarkerAcrossRail = DualRailThickness
 private const val DualMarkerAlongRailGu = OriginalNeedleLengthGu
 
 // Original FM-only chrome (Show AM off): ticks up from a bottom rail, labels below, 4.dp × 2.8gu needle.
