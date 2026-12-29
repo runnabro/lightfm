@@ -214,16 +214,27 @@ fun TunerDial(
                 wasActive = true
             } else if (wasActive) {
                 delay(SCROLL_SETTLE_DEBOUNCE_MS)
-                if (listState.isScrollInProgress || fingerOnBand) {
-                    // A replacement move took over during debounce; snapshotFlow may not
-                    // emit a fresh scroll-start edge, so capture the epoch here.
-                    gestureEpoch = settleEpochWhenMoveTakesControl(
-                        fromCommand = scrollFromCommand,
+                val scrollingNow = listState.isScrollInProgress
+                val fingerNow = fingerOnBand
+                if (scrollingNow || fingerNow) {
+                    // snapshotFlow may not emit a fresh scroll-start edge. A press must
+                    // not adopt the recall epoch; a new drag must arm a user settle.
+                    gestureEpoch = settleEpochAfterDebounceResume(
                         commandEpoch = settleEpoch,
+                        fromCommand = scrollFromCommand,
+                        previousEpoch = gestureEpoch,
                         publishedEpoch = liveEpochLatest,
+                        scrolling = scrollingNow,
                     )
+                    if (shouldArmUserSettleAfterDebounceResume(
+                            fromCommand = scrollFromCommand,
+                            scrolling = scrollingNow,
+                        )
+                    ) {
+                        armTouchDialScrollLatest()
+                    }
                     if (scrollFromCommand) scrollFromCommand = false
-                    wasScrolling = listState.isScrollInProgress
+                    wasScrolling = scrollingNow
                     wasActive = true
                     return@collect
                 }

@@ -173,6 +173,29 @@ internal fun settleEpochWhenMoveTakesControl(
     publishedEpoch: Int,
 ): Int = if (fromCommand) commandEpoch else publishedEpoch
 
+/**
+ * Epoch to keep after the settle debounce if input resumed. A command uses its epoch,
+ * a new drag uses the published epoch, and a stationary press leaves the previous
+ * epoch so a recall still rejects the old scroll.
+ */
+internal fun settleEpochAfterDebounceResume(
+    commandEpoch: Int,
+    fromCommand: Boolean,
+    previousEpoch: Int,
+    publishedEpoch: Int,
+    scrolling: Boolean,
+): Int = when {
+    fromCommand -> commandEpoch
+    scrolling -> publishedEpoch
+    else -> previousEpoch
+}
+
+/** A press during debounce must not arm; a real drag in that window must. */
+internal fun shouldArmUserSettleAfterDebounceResume(
+    fromCommand: Boolean,
+    scrolling: Boolean,
+): Boolean = scrolling && !fromCommand
+
 /** A location the user picked from autocomplete (city or ZIP). */
 data class GeoChoice(
     val label: String,

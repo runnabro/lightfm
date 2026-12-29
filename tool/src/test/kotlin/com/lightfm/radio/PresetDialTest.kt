@@ -197,6 +197,48 @@ class PresetDialTest {
     }
 
     @Test
+    fun pressDuringSettleDebounceKeepsTheOldEpoch() {
+        assertEquals(
+            1,
+            settleEpochAfterDebounceResume(
+                commandEpoch = 1,
+                fromCommand = false,
+                previousEpoch = 1,
+                publishedEpoch = 2,
+                scrolling = false,
+            ),
+        )
+        assertFalse(shouldArmUserSettleAfterDebounceResume(fromCommand = false, scrolling = false))
+        assertTrue(ignoreDialSettle(RadioBand.FM, 2, RadioBand.FM, 1))
+    }
+
+    @Test
+    fun swipeDuringSettleDebounceArmsThePublishedEpoch() {
+        assertEquals(
+            2,
+            settleEpochAfterDebounceResume(
+                commandEpoch = 1,
+                fromCommand = false,
+                previousEpoch = 1,
+                publishedEpoch = 2,
+                scrolling = true,
+            ),
+        )
+        assertTrue(shouldArmUserSettleAfterDebounceResume(fromCommand = false, scrolling = true))
+        assertFalse(shouldArmUserSettleAfterDebounceResume(fromCommand = true, scrolling = true))
+        assertEquals(
+            3,
+            settleEpochAfterDebounceResume(
+                commandEpoch = 3,
+                fromCommand = true,
+                previousEpoch = 1,
+                publishedEpoch = 2,
+                scrolling = true,
+            ),
+        )
+    }
+
+    @Test
     fun staleWheelCommandsAreNotLiveAfterARecall() {
         val wheel = DialCommand.To(10, epoch = 1, userGesture = true)
         val recall = DialCommand.ToPreset(41, epoch = 2)
