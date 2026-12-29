@@ -2,9 +2,9 @@ package com.lightfm.radio
 
 /**
  * Optional per-country overlay on the generic Radio Browser path: a license table (true channels)
- * plus stream pins. US/GB/IE are the first three overlays; CA ships `{cc}_am.txt` on the generic
- * path. Any other ISO2 can drop in `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt` without a
- * new dial builder.
+ * plus stream pins. US/GB/IE are the first three overlays; CA/JP/AU ship `{cc}_am.txt` on the
+ * generic path. Any other ISO2 can drop in `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt`
+ * without a new dial builder.
  */
 internal data class MarketOverlay(
     val amLicenseStations: List<OfcomStation> = emptyList(),

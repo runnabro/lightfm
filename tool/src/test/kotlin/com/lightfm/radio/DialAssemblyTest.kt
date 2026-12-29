@@ -163,6 +163,50 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun jpAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val mic = listOf(OfcomStation("JOAK", 594.0, 36.0622, 139.6669))
+        val rb = listOf(
+            Station("joak", "JOAK 594 NHK Radio 1", "https://joak.example/live", frequency = 594.0),
+            Station("web", "Internet Radio", "https://example.com/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_R1,
+            lat = 35.68,
+            lon = 139.69,
+            amLicenseStations = mic,
+            countryCode = "JP",
+        )
+        val ch = exactChannelForKhz(AM_R1, 594)!!
+        assertEquals("JOAK", dial[ch]?.name)
+        assertEquals("https://joak.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun auAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val acma = listOf(OfcomStation("3AW", 693.0, -37.7986, 144.6164))
+        val rb = listOf(
+            Station("3aw", "3AW 693", "https://3aw.example/live", frequency = 693.0),
+            Station("web", "Internet Radio", "https://example.com/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_R1,
+            lat = -37.81,
+            lon = 144.96,
+            amLicenseStations = acma,
+            countryCode = "AU",
+        )
+        val ch = exactChannelForKhz(AM_R1, 693)!!
+        assertEquals("3AW", dial[ch]?.name)
+        assertEquals("https://3aw.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
     fun majorMarketAmPinsAttachToFccWithoutLooseningTokens() {
         val fcc = listOf(
             FccStation("KJR", 950.0, 47.43, -122.47),
