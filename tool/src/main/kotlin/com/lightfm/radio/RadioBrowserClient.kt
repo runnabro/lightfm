@@ -33,7 +33,7 @@ private data class StationDto(
     @SerialName("geo_long") val geoLon: Double? = null,
 ) {
     fun toStationOrNull(am: Boolean = false, countryCode: String? = null): Station? {
-        val url = normalizeStreamUrl(urlResolved) ?: return null
+        val url = normalizeStreamUrl(urlResolved, am = am) ?: return null
         val title = name.trim()
         if (stationuuid.isBlank() || title.isBlank()) return null
         if (am) {
@@ -386,7 +386,7 @@ internal fun amKhzRange(countryCode: String?): Triple<Int, Int, Int> {
     return Triple(grid.minFreqKhz, grid.maxFreqKhz, grid.stepKhz)
 }
 
-/** Icecast/HLS mounts are often `http://` in Radio Browser; ExoPlayer needs HTTPS. */
+/** Icecast/HLS mounts are often `http://` in Radio Browser; rewrite to HTTPS when the host speaks TLS. */
 private val HTTP_UPGRADE_SUFFIXES = listOf(
     "abc.net.au",
     "akamaized.net",
@@ -394,19 +394,35 @@ private val HTTP_UPGRADE_SUFFIXES = listOf(
     "bbcmedia.co.uk",
     "bbci.co.uk",
     "laut.fm",
+    "leanstream.co",
+    "musicradio.com",
     "nhk.or.jp",
     "radiojar.com",
     "rte.ie",
+    "securenetsystems.net",
     "sharp-stream.com",
     "streamabc.net",
     "streamguys.com",
     "streamguys.net",
     "streamguys1.com",
+    "streamon.fm",
     "streamtheworld.com",
     "tritondigital.com",
 )
 
-internal fun normalizeStreamUrl(raw: String): String? {
+/**
+ * AM Icecast that still streams on HTTP only (no working TLS). Kept as `http://` when [am]
+ * so HTTPS-first Radio Browser attach can use them; FM still drops these. Not a leftover pack.
+ */
+private val AM_HTTP_ICECAST_SUFFIXES = listOf(
+    "serverroom.us",
+    "shoutca.st",
+)
+
+private fun hostMatchesSuffix(host: String, suffixes: List<String>): Boolean =
+    suffixes.any { host == it || host.endsWith(".$it") }
+
+internal fun normalizeStreamUrl(raw: String, am: Boolean = false): String? {
     val u = raw.trim()
     if (u.startsWith("https://")) {
         // BBC master playlists on HTTPS often point at http:// variants — use Akamai leaf URLs when possible.
@@ -416,19 +432,22 @@ internal fun normalizeStreamUrl(raw: String): String? {
         return u
     }
     if (!u.startsWith("http://")) return null
-    val host = u.substringAfter("://").substringBefore('/').substringBefore(':')
-    if (HTTP_UPGRADE_SUFFIXES.none { host == it || host.endsWith(".$it") }) return null
-    // Prefer Akamai HTTPS leaf playlists (stay on https through segments).
-    if (host.contains("akamaized.net") && u.contains("isml/") && !u.contains("audio=") && !u.contains("audio%3d")) {
-        return null
+    val host = u.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+    if (hostMatchesSuffix(host, HTTP_UPGRADE_SUFFIXES)) {
+        // Prefer Akamai HTTPS leaf playlists (stay on https through segments).
+        if (host.contains("akamaized.net") && u.contains("isml/") && !u.contains("audio=") && !u.contains("audio%3d")) {
+            return null
+        }
+        return "https://${u.removePrefix("http://")}"
     }
-    return "https://${u.removePrefix("http://")}"
+    if (am && hostMatchesSuffix(host, AM_HTTP_ICECAST_SUFFIXES)) return u
+    return null
 }
 
 /**
  * Radio Browser (radio-browser.info) — free, no key. Resolves a mirror once, sends a
  * descriptive User-Agent (set on the shared [HttpClient]), and returns stations whose URLs
- * upgrade to HTTPS (or already are).
+ * upgrade to HTTPS (or already are). AM may also keep HTTP Icecast on a TLS-broken allowlist.
  */
 class RadioBrowserClient(private val http: HttpClient) {
 
