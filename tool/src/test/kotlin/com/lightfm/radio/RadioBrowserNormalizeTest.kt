@@ -99,6 +99,23 @@ class RadioBrowserNormalizeTest {
     }
 
     @Test
+    fun httpAllowlistIgnoresUserinfoHostSpoof() {
+        assertNull(
+            normalizeStreamUrl("http://serverroom.us:80@random-icecast.example/stream", am = true),
+        )
+        assertNull(normalizeStreamUrl("http://leanstream.co@evil.example/live"))
+        assertNull(normalizeStreamUrl("http://musicradio.com:443@evil.example/LBC1152", am = true))
+        assertEquals(
+            "http://radiokest.serverroom.us:6670/stream.mp3",
+            normalizeStreamUrl("http://radiokest.serverroom.us:6670/stream.mp3", am = true),
+        )
+        assertEquals(
+            "https://live.leanstream.co/CJOBAM-MP3",
+            normalizeStreamUrl("http://live.leanstream.co/CJOBAM-MP3"),
+        )
+    }
+
+    @Test
     fun bbcHttpsMasterPlaylistsAreDropped() {
         assertNull(normalizeStreamUrl("https://a.bbci.co.uk/cf/bbc_radio_two.m3u8"))
     }

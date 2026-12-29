@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import java.net.URI
 import java.net.URLEncoder
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.asin
@@ -422,6 +423,13 @@ private val AM_HTTP_ICECAST_SUFFIXES = listOf(
 private fun hostMatchesSuffix(host: String, suffixes: List<String>): Boolean =
     suffixes.any { host == it || host.endsWith(".$it") }
 
+/** Host only — userinfo (`http://allowlisted@evil/`) must not spoof the suffix lists. */
+private fun httpStreamHost(raw: String): String? {
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
+    if (!uri.scheme.equals("http", ignoreCase = true)) return null
+    return uri.host?.lowercase()?.takeIf { it.isNotEmpty() }
+}
+
 internal fun normalizeStreamUrl(raw: String, am: Boolean = false): String? {
     val u = raw.trim()
     if (u.startsWith("https://")) {
@@ -432,7 +440,7 @@ internal fun normalizeStreamUrl(raw: String, am: Boolean = false): String? {
         return u
     }
     if (!u.startsWith("http://")) return null
-    val host = u.substringAfter("://").substringBefore('/').substringBefore(':').lowercase()
+    val host = httpStreamHost(u) ?: return null
     if (hostMatchesSuffix(host, HTTP_UPGRADE_SUFFIXES)) {
         // Prefer Akamai HTTPS leaf playlists (stay on https through segments).
         if (host.contains("akamaized.net") && u.contains("isml/") && !u.contains("audio=") && !u.contains("audio%3d")) {
