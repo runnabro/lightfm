@@ -488,6 +488,35 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun uniqueOnChannelAttachesKhzUnitTitleAndRefusesFmSuffixedCall() {
+        val grid = AM_US
+        val ch = exactChannelForKhz(grid, 1370)!!
+        val wlid = Station(
+            uuid = "WLID",
+            name = "WLID",
+            url = "",
+            callSign = "WLID",
+            frequency = 1370.0,
+            frequencyKhz = 1370,
+        )
+        val khzDial = linkedMapOf(ch to wlid)
+        DialAssembly.fillParsedAmKhz(
+            khzDial,
+            listOf(Station("khz", "1370 kHz", "https://wlid.example/khz", frequency = 1370.0)),
+            grid,
+        )
+        assertEquals("https://wlid.example/khz", khzDial[ch]?.url)
+
+        val fmDial = linkedMapOf(ch to wlid.copy(url = ""))
+        DialAssembly.fillParsedAmKhz(
+            fmDial,
+            listOf(Station("wxxifm", "1370 AM / WXXI-FM", "https://wxxi.example/fm", frequency = 1370.0)),
+            grid,
+        )
+        assertEquals("", fmDial[ch]?.url)
+    }
+
+    @Test
     fun uniqueOnChannelRefusesCoChannelRowThatNamesAnotherCall() {
         val grid = AM_US
         val wlidCh = exactChannelForKhz(grid, 1370)!!
@@ -662,6 +691,25 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun overlayBrandMatchRunsBeforeUniqueOnChannel() {
+        val ofcom = listOf(OfcomStation("Talk Sport", 1089.0, 51.73, -0.18))
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("generic", "1089 AM", "https://generic.example/1089", frequency = 1089.0),
+                Station("talk", "talkSPORT", "https://radio.talksport.com/stream"),
+            ),
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+            countryCode = "GB",
+        )
+        val ch = exactChannelForKhz(AM_R1, 1089)!!
+        assertEquals("https://radio.talksport.com/stream", dial[ch]?.url)
+        assertEquals("Talk Sport", dial[ch]?.name)
+    }
+
+    @Test
     fun overlayTalkSportAttachesUnparsedMwBrand() {
         val ofcom = listOf(OfcomStation("Talk Sport", 1089.0, 51.73, -0.18))
         val dial = DialAssembly.buildAmDial(
@@ -731,6 +779,35 @@ class DialAssemblyTest {
             Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
             Station("patch", "1370 AM Patchogue", "https://wlid.example/live", frequency = 1370.0),
         ))
+        assertFalse(amUniqueOnChannelMayAttach(
+            Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
+            Station("wxxifm", "1370 AM / WXXI-FM", "https://wxxi.example/fm", frequency = 1370.0),
+        ))
+        assertTrue(amUniqueOnChannelMayAttach(
+            Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
+            Station("khz", "1370 kHz", "https://wlid.example/khz", frequency = 1370.0),
+        ))
+    }
+
+    @Test
+    fun overlayDoesNotAttachSiblingMwBrands() {
+        val ofcom = listOf(
+            OfcomStation("Talk Sport", 1089.0, 51.73, -0.18),
+            OfcomStation("BBC Radio 5 live", 909.0, 51.73, -0.18),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("ts2", "talkSPORT 2", "https://radio.talksport.com/stream2"),
+                Station("extra", "BBC Radio 5 Live Sports Extra", "https://bbc.example/5extra"),
+            ),
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+            countryCode = "GB",
+        )
+        assertEquals("", dial[exactChannelForKhz(AM_R1, 1089)!!]?.url)
+        assertEquals("", dial[exactChannelForKhz(AM_R1, 909)!!]?.url)
     }
 
     private fun fillRbByFrequencyForTest(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {

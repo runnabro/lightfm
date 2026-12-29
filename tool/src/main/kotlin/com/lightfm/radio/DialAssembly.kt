@@ -100,7 +100,8 @@ internal object DialAssembly {
      * Place Radio Browser rows onto empty AM ticks when [Station.frequency] is integer kHz on
      * [grid]. Occupied ticks take a stream after complete-token match, then unique-on-channel
      * (exactly one remaining row on that kHz that names this call or names no other call).
-     * Overlay MW brands without kHz attach by name only. Never invents a kHz and never leftover-packs.
+     * Overlay MW brands without kHz attach by name before unique-on-channel. Never invents a kHz
+     * and never leftover-packs.
      */
     fun fillParsedAmKhz(
         dial: MutableMap<Int, Station>,
@@ -122,8 +123,8 @@ internal object DialAssembly {
                 usedUuids.add(s.uuid)
             }
         }
-        attachUniqueOnChannel(dial, rb, grid, usedUuids)
         attachUnparsedMwBrands(dial, rb)
+        attachUniqueOnChannel(dial, rb, grid, usedUuids)
     }
 
     fun fillEmptySlots(
@@ -250,7 +251,9 @@ private fun attachUnparsedMwBrands(dial: MutableMap<Int, Station>, rb: List<Stat
     for (ch in channels) {
         val existing = dial[ch] ?: continue
         if (existing.hasStream) continue
-        val hit = brands.firstOrNull { amLicenseeMatchesRb(existing, it) } ?: continue
+        val hit = brands.firstOrNull {
+            amKeepUnparsedMwBrand(it.name, it.tags) && amLicenseeMatchesRb(existing, it)
+        } ?: continue
         dial[ch] = existing.copy(uuid = hit.uuid, url = hit.url)
     }
 }

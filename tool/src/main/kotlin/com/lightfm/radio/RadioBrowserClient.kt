@@ -64,11 +64,17 @@ private val FREQ_RE = Regex("""(?<!\d)(7[6-9]|8\d|9\d|10[0-8])\.(\d)(?!\d)""")
 /** 3–4 digit integer not part of a decimal ("810 KSFO", not the 94 in "94.9"). */
 private val AM_KHZ_TOKEN = Regex("""(?<![\d.])(\d{3,4})(?![\d.])""")
 
-/** "AM", "kHz", "MW", "NewsRadio" / "News/Talk" / "City News"; not the AM inside FAMILY / WHAM. */
-private val AM_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO|NEWSTALK|NEWS)(?![A-Z])""")
+/** "AM", "kHz", "MW", "NewsRadio"; not the AM inside FAMILY / WHAM. */
+private val AM_STRONG_CONTEXT = Regex("""(?<![A-Z])(?:AM|KHZ|MW|NEWSRADIO)(?![A-Z])""")
+
+/** "News/Talk" / "City News" parse context; not enough to override an `fm` tag on compact FM digits. */
+private val AM_NEWS_CONTEXT = Regex("""(?<![A-Z])(?:NEWSTALK|NEWS)(?![A-Z])""")
 
 /** Optional -AM only. -FM is not AM evidence ("3MBS-FM 1035"). Space/en-dash + FM is handled in [callHasAttachedFm]. */
 private const val AM_CALL_SUFFIX = """(?:-AM)?(?!-FM)"""
+
+/** Conflict detection still sees -FM calls (WXXI-FM vs WLID). */
+private const val AM_CALL_SUFFIX_ANY = """(?:-AM|-FM)?"""
 
 /**
  * US-style K/W calls. Left lookbehind is letters only so digit-prefixed titles
@@ -91,6 +97,15 @@ private val AM_JP_CALL = Regex("""(?<![A-Z0-9])JO[A-Z]{2,3}$AM_CALL_SUFFIX(?![A-
 /** Australian numeric calls (2GB, 3AW). Market-scoped to AU. */
 private val AM_AU_CALL = Regex("""(?<![A-Z0-9])[2-8][A-Z]{2,3}$AM_CALL_SUFFIX(?![A-Z])""")
 
+private val AM_KW_CALL_ANY = Regex("""(?<![A-Z])[KW][A-Z]{2,3}$AM_CALL_SUFFIX_ANY(?![A-Z])""")
+private val AM_CA_CALL_ANY = Regex("""(?<![A-Z0-9])C(?:B|F|H|J|K|I(?!TY))[A-Z]{1,2}$AM_CALL_SUFFIX_ANY(?![A-Z])""")
+private val AM_MX_CALL_ANY = Regex("""(?<![A-Z0-9])XE[A-Z]{0,3}$AM_CALL_SUFFIX_ANY(?![A-Z])""")
+private val AM_JP_CALL_ANY = Regex("""(?<![A-Z0-9])JO[A-Z]{2,3}$AM_CALL_SUFFIX_ANY(?![A-Z])""")
+private val AM_AU_CALL_ANY = Regex("""(?<![A-Z0-9])[2-8][A-Z]{2,3}$AM_CALL_SUFFIX_ANY(?![A-Z])""")
+
+/** KHZ matches the K/W call pattern; it is a unit, not a licensee. */
+private val AM_NOT_CALL_TOKENS = setOf("KHZ", "KHZAM", "KHZFM")
+
 /**
  * Known Region 1 MW brands next to on-grid kHz ("Talksport 1089", "LBC 1152",
  * "Lyca Gold 1035"). Not FM/POP/any letters.
@@ -101,12 +116,11 @@ private val AM_MW_BRAND = Regex(
 
 /**
  * Overlay MW brands that still stream when Radio Browser omits kHz ("talkSPORT",
- * "BBC Radio 5 Live (128k)"). Kept in the AM pool without a frequency so they
- * can attach to an existing licensee; they never paint an empty tick.
+ * "BBC Radio 5 Live (128k)"). Not talkSPORT 2 / BBC Radio 5 Live Sports Extra.
+ * Bitrate decorations such as (128k) are allowed.
  */
-private val AM_UNPARSED_MW_BRAND = Regex(
-    """(?<![A-Z0-9])(?:TALKSPORT|BBC\s+RADIO\s+5\s+LIVE)(?![A-Z0-9])""",
-)
+private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT(?:\s*\([^)]+\))?\s*$""")
+private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE(?:\s*\([^)]+\))?\s*$""")
 
 /** "FM" next to a kHz token; that number is a compact/FM label, not AM. */
 private val FM_LABEL = Regex("""(?<![A-Z])FM(?![A-Z])""")
@@ -166,7 +180,11 @@ internal fun parseAmKhz(
 ): Int? {
     val n = name.uppercase()
     val tagText = tags?.uppercase().orEmpty()
-    val hasAmContext = AM_CONTEXT.containsMatchIn(n) || AM_CONTEXT.containsMatchIn(tagText)
+    val hasStrongAmContext =
+        AM_STRONG_CONTEXT.containsMatchIn(n) || AM_STRONG_CONTEXT.containsMatchIn(tagText)
+    val hasNewsContext =
+        AM_NEWS_CONTEXT.containsMatchIn(n) || AM_NEWS_CONTEXT.containsMatchIn(tagText)
+    val hasAmContext = hasStrongAmContext || hasNewsContext
     val tagHasFm = FM_LABEL.containsMatchIn(tagText)
     val callRanges = amCallRanges(n, countryCode)
     val amEvidenceCalls = callRanges.filterNot { callHasAttachedFm(n, it) }
@@ -185,7 +203,7 @@ internal fun parseAmKhz(
         if (fmRanges.any { fmLabelVetoesKhz(n, m.range, it, callRanges) }) continue
         val nearBrand = brandRanges.any { rangesTouchOnlyBySeparator(n, m.range, it) } || tagHasBrand
         if (!hasAmContext && !hasCall && !nearBrand) continue
-        if (khz in COMPACT_FM_DIGITS && tagHasFm && !hasAmContext) continue
+        if (khz in COMPACT_FM_DIGITS && tagHasFm && !hasStrongAmContext) continue
         return khz
     }
     return null
@@ -196,14 +214,16 @@ internal fun parseAmKhz(name: String, countryCode: String?, tags: String? = null
 
 /** talkSPORT / BBC Radio 5 Live titles with no kHz stay in the AM pool for overlay attach. */
 internal fun amKeepUnparsedMwBrand(name: String, tags: String? = null): Boolean {
-    val n = name.uppercase()
-    val tagText = tags?.uppercase().orEmpty()
-    return AM_UNPARSED_MW_BRAND.containsMatchIn(n) || AM_UNPARSED_MW_BRAND.containsMatchIn(tagText)
+    val n = name.uppercase().trim()
+    if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n)) return true
+    val tagText = tags?.uppercase()?.trim().orEmpty()
+    return AM_UNPARSED_TALKSPORT.matches(tagText) || AM_UNPARSED_BBC5.matches(tagText)
 }
 
 /**
  * Complete AM call tokens in a Radio Browser title. Used to refuse unique-on-channel
  * attach when the row names a different licensee (WXXI vs WLID, KJRG vs KJR).
+ * Includes -FM calls; excludes the unit KHZ.
  */
 internal fun amCompleteCallTokens(text: String): Set<String> {
     val n = text.uppercase()
@@ -211,14 +231,14 @@ internal fun amCompleteCallTokens(text: String): Set<String> {
     fun add(re: Regex) {
         for (m in re.findAll(n)) {
             val base = UsFmStreamRules.callBase(m.value)
-            if (base.length >= 3) out.add(base)
+            if (base.length >= 3 && base !in AM_NOT_CALL_TOKENS) out.add(base)
         }
     }
-    add(AM_KW_CALL)
-    add(AM_CA_CALL)
-    add(AM_MX_CALL)
-    add(AM_JP_CALL)
-    add(AM_AU_CALL)
+    add(AM_KW_CALL_ANY)
+    add(AM_CA_CALL_ANY)
+    add(AM_MX_CALL_ANY)
+    add(AM_JP_CALL_ANY)
+    add(AM_AU_CALL_ANY)
     return out
 }
 
