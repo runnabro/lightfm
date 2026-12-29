@@ -2,8 +2,9 @@ package com.lightfm.radio
 
 /**
  * Optional per-country overlay on the generic Radio Browser path: a license table (true channels)
- * plus stream pins. US/GB/IE are the first three overlays; any other ISO2 can drop in
- * `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt` without a new dial builder.
+ * plus stream pins. US/GB/IE are the first three overlays; CA ships `{cc}_am.txt` on the generic
+ * path. Any other ISO2 can drop in `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt` without a
+ * new dial builder.
  */
 internal data class MarketOverlay(
     val amLicenseStations: List<OfcomStation> = emptyList(),
@@ -90,7 +91,7 @@ internal object MarketCatalogs {
         )
     }
 
-    /** Ofcom MF if bundled; otherwise the generic `gb_am.txt` overlay. Neither is required. */
+    /** Ofcom MF (`ofcom_am.txt`) if bundled; otherwise the generic `gb_am.txt` overlay. */
     private fun loadGbAm(readAsset: (String) -> ByteArray?): List<OfcomStation> {
         val ofcom = OfcomStations.parse(readAsset("ofcom_am.txt"))
         if (ofcom.isNotEmpty()) return ofcom

@@ -11,6 +11,8 @@ Writes:
   tool/src/main/assets/global_uk_streams.txt
   tool/src/main/assets/community_uk_streams.generated.txt
   scripts/uk_community_coverage.txt   (audit; --community-only or full run)
+
+MF/AM overlay is a separate regen: python3 scripts/generate_ofcom_am.py
 """
 from __future__ import annotations
 

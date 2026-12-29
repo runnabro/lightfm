@@ -118,6 +118,28 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun caAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val ised = listOf(OfcomStation("CFRB", 1010.0, 43.5047, -79.6303))
+        val rb = listOf(
+            Station("cfrb", "1010 CFRB", "https://cfrb.example/live", frequency = 1010.0),
+            Station("web", "Internet Radio", "https://example.com/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_US,
+            lat = 43.65,
+            lon = -79.38,
+            amLicenseStations = ised,
+            countryCode = "CA",
+        )
+        val ch = exactChannelForKhz(AM_US, 1010)!!
+        assertEquals("CFRB", dial[ch]?.name)
+        assertEquals("https://cfrb.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
     fun gbAmLicenseesPlusParsedRbNoLeftoverPack() {
         val ofcom = listOf(OfcomStation("LBC", 1152.0, 51.51, -0.13))
         val rb = listOf(

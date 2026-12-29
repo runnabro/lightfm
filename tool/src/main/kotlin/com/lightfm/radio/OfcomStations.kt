@@ -1,11 +1,11 @@
 package com.lightfm.radio
 
-/** A licensed FM transmitter from a bundled name/freq/lat/lon table (Ofcom or Ireland). */
+/** A licensed transmitter from a bundled name/freq/lat/lon table (Ofcom, Ireland, or `{cc}_am.txt`). */
 data class OfcomStation(val name: String, val frequency: Double, val lat: Double, val lon: Double)
 
 object OfcomStations {
 
-    /** Parse bundled `ofcom_fm.txt` / `ie_fm.txt` (station, freq, lat, lon — tab-separated). */
+    /** Parse bundled Ofcom / IE / `{cc}_am.txt` TSV (station, freq, lat, lon). Freq is MHz or kHz. */
     fun parse(bytes: ByteArray?): List<OfcomStation> {
         if (bytes == null) return emptyList()
         val text = String(bytes, Charsets.UTF_8)
@@ -31,7 +31,7 @@ object OfcomStations {
         return OfcomStation(text.substring(start, c1).trim(), freq, lat, lon)
     }
 
-    /** Nearest Ofcom transmitter per FM channel within [radiusKm] of (lat, lon). */
+    /** Nearest transmitter per channel within [radiusKm] of (lat, lon). Pass an AM [DialGrid] for kHz. */
     fun near(
         all: List<OfcomStation>,
         lat: Double,

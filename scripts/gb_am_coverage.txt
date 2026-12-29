@@ -1,0 +1,44 @@
+GB AM license overlay (Ofcom TxParams MF)
+unique_ofcom_am_services: 39
+transmitter_rows: 90
+
+## services
+Acacia Radio
+Akash Radio Leeds
+Anker Radio
+BBC Asian Network
+BBC Radio 5 live
+BBC Radio Derby (AM)
+BBC Radio Gloucestershire (AM)
+BBC Radio Norfolk (AM)
+BBC Radio Scotland (AM)
+BBC Radio Wales (AM)
+BBC Somerset (AM)
+BFBS Bovington
+BFBS Gurkha Radio
+Bradford Asian Radio
+Canterbury Hospital Radio
+CHR 1431 AM
+Dales Radio
+Lyca
+Lyca Gold
+Lyca Radio 1458
+Manx Radio (AM)
+Mid Downs Radio
+Mid-Downs Radio
+Outreach Gold
+Panjab Radio
+Premier Christian Radio
+Radio Caroline
+Radio Cavell
+Radio City 1386AM
+Radio Clatterbridge
+Radio MI Amigo
+Radio Panj
+Radio Redhill
+Radio Seerah
+Radio XL
+Sabras Radio
+Stag Radio
+Sunrise Radio
+Talk Sport
