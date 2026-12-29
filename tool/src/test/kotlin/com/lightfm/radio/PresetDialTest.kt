@@ -172,4 +172,21 @@ class PresetDialTest {
         assertEquals(5, DialCommand.ToPreset(41, epoch = 5).dialEpoch)
         assertEquals(1, DialCommand.To(10, epoch = 1, userGesture = true).dialEpoch)
     }
+
+    @Test
+    fun swipeAfterCrossBandRecallUsesThePublishedEpoch() {
+        val afterRecall = sfDial(activeBand = RadioBand.AM).copy(dialMoveEpoch = 2)
+        assertEquals(2, afterRecall.dialMoveEpoch)
+        assertFalse(ignoreDialSettle(afterRecall.activeBand, afterRecall.dialMoveEpoch, RadioBand.AM, 2))
+        assertTrue(ignoreDialSettle(afterRecall.activeBand, afterRecall.dialMoveEpoch, RadioBand.AM, 1))
+    }
+
+    @Test
+    fun staleWheelCommandsAreNotLiveAfterARecall() {
+        val wheel = DialCommand.To(10, epoch = 1, userGesture = true)
+        val recall = DialCommand.ToPreset(41, epoch = 2)
+        assertFalse(dialCommandIsLive(wheel, liveEpoch = 2))
+        assertTrue(dialCommandIsLive(recall, liveEpoch = 2))
+        assertTrue(dialCommandIsLive(DialCommand.To(10, epoch = 2, userGesture = true), liveEpoch = 2))
+    }
 }

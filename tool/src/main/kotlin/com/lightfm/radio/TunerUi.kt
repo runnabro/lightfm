@@ -71,6 +71,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -110,6 +111,7 @@ fun TunerDial(
     var scrollFromCommand by remember { mutableStateOf(false) }
     var awaitUserSettle by remember { mutableStateOf(false) }
     var settleEpoch by remember { mutableStateOf(0) }
+    val liveEpochLatest by rememberUpdatedState(state.dialMoveEpoch)
     val settleBand = if (amLive) RadioBand.AM else RadioBand.FM
     // Step through every channel index when center jumps (fast fling / wheel animation).
     var stepCenterChannels by remember { mutableStateOf(false) }
@@ -121,6 +123,7 @@ fun TunerDial(
     val armTouchDialScroll = {
         awaitUserSettle = true
         stepCenterChannels = true
+        settleEpoch = liveEpochLatest
         onDialTouchScrollStarted()
     }
     val armTouchDialScrollLatest by rememberUpdatedState(armTouchDialScroll)
@@ -136,34 +139,45 @@ fun TunerDial(
         if (fingerOnBand) return@LaunchedEffect
         listState.scrollToItem(state.displayChannel.coerceIn(0, grid.lastChannel))
     }
-    // Wheel and preset are separate flows. Merge conflates to the latest, then collectLatest
-    // cancels the in-flight animation. Commands with an older epoch are leftover wheel moves.
+    // Wheel and preset are separate flows. Stale wheel commands are dropped before the shared
+    // queue so they cannot overwrite a recall or cancel its animation via collectLatest.
     LaunchedEffect(listState) {
         coroutineScope {
             val incoming = Channel<DialCommand>(Channel.CONFLATED)
-            val wheelJob = launch { commands.collect { incoming.send(it) } }
-            val presetJob = launch { presetCommands.collect { incoming.send(it) } }
-            try {
-                incoming.consumeAsFlow().collectLatest { cmd ->
-                    val epoch = cmd.dialEpoch
-                    if (epoch < settleEpoch && cmd !is DialCommand.ToPreset) return@collectLatest
-                    settleEpoch = epoch
-                    when (val pending = cmd.pendingUserSettleAfter()) {
-                        true -> {
-                            awaitUserSettle = true
-                            stepCenterChannels = true
-                        }
-                        false -> awaitUserSettle = false
-                        null -> {}
-                    }
-                    scrollFromCommand = true
-                    val target = cmd.targetIndex(listState.centeredIndex()).coerceIn(0, lastChannelLatest)
-                    try {
-                        listState.animateScrollToItem(target)
-                    } finally {
-                        scrollFromCommand = false
-                    }
+            fun liveEpoch() = maxOf(settleEpoch, liveEpochLatest)
+            val wheelJob = launch {
+                commands.collect { cmd ->
+                    if (!dialCommandIsLive(cmd, liveEpoch())) return@collect
+                    incoming.send(cmd)
                 }
+            }
+            val presetJob = launch {
+                presetCommands.collect { cmd ->
+                    if (cmd.epoch > settleEpoch) settleEpoch = cmd.epoch
+                    incoming.send(cmd)
+                }
+            }
+            try {
+                incoming.consumeAsFlow()
+                    .filter { dialCommandIsLive(it, liveEpoch()) }
+                    .collectLatest { cmd ->
+                        settleEpoch = cmd.dialEpoch
+                        when (val pending = cmd.pendingUserSettleAfter()) {
+                            true -> {
+                                awaitUserSettle = true
+                                stepCenterChannels = true
+                            }
+                            false -> awaitUserSettle = false
+                            null -> {}
+                        }
+                        scrollFromCommand = true
+                        val target = cmd.targetIndex(listState.centeredIndex()).coerceIn(0, lastChannelLatest)
+                        try {
+                            listState.animateScrollToItem(target)
+                        } finally {
+                            scrollFromCommand = false
+                        }
+                    }
             } finally {
                 wheelJob.cancel()
                 presetJob.cancel()
@@ -174,6 +188,7 @@ fun TunerDial(
     LaunchedEffect(listState, settleBand) {
         var wasActive = false
         var wasScrolling = false
+        var gestureEpoch = settleEpoch
         snapshotFlow { listState.isScrollInProgress to fingerOnBand }.collect { (scrolling, finger) ->
             val active = scrolling || finger
             if (active) {
@@ -182,7 +197,9 @@ fun TunerDial(
                 if (scrolling && !wasScrolling) {
                     if (scrollFromCommand) {
                         scrollFromCommand = false
+                        gestureEpoch = settleEpoch
                     } else {
+                        gestureEpoch = liveEpochLatest
                         armTouchDialScrollLatest()
                     }
                 }
@@ -196,7 +213,7 @@ fun TunerDial(
                 stepCenterChannels = false
                 wasActive = false
                 wasScrolling = false
-                onSettled(listState.centeredIndex(), user, settleBand, settleEpoch)
+                onSettled(listState.centeredIndex(), user, settleBand, gestureEpoch)
             }
         }
     }

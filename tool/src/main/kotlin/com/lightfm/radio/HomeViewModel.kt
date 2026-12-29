@@ -1226,6 +1226,7 @@ class HomeViewModel(
                 activeBand = hit.band,
                 activePresetSlot = slot,
                 currentChannel = channel,
+                dialMoveEpoch = epoch,
                 dialPreviewing = false,
                 displayChannel = channel,
                 parkedAmChannel = when {

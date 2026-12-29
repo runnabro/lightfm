@@ -162,6 +162,10 @@ internal fun ignoreDialSettle(
     settleEpoch: Int,
 ): Boolean = settleBand != activeBand || settleEpoch != liveEpoch
 
+/** Wheel commands older than the latest recall must not enter the shared dial queue. */
+internal fun dialCommandIsLive(cmd: DialCommand, liveEpoch: Int): Boolean =
+    cmd is DialCommand.ToPreset || cmd.dialEpoch >= liveEpoch
+
 /** A location the user picked from autocomplete (city or ZIP). */
 data class GeoChoice(
     val label: String,
@@ -269,6 +273,7 @@ data class HomeUiState(
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
     val parkedAmChannel: Int = 0,
     val parkedFmChannel: Int = 0,
+    val dialMoveEpoch: Int = 0, // latest memory-jump generation; TunerUi captures this on a new gesture
     val dialPreviewing: Boolean = false, // finger/wheel still moving; header follows the tick even on the original channel
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
