@@ -73,8 +73,8 @@ private val AM_NEWS_CONTEXT = Regex("""(?<![A-Z])(?:NEWSTALK|NEWS)(?![A-Z])""")
 /** Optional -AM only. -FM is not AM evidence ("3MBS-FM 1035"). Space/en-dash + FM is handled in [callHasAttachedFm]. */
 private const val AM_CALL_SUFFIX = """(?:-AM)?(?!-FM)"""
 
-/** Conflict detection still sees -FM calls (WXXI-FM vs WLID). */
-private const val AM_CALL_SUFFIX_ANY = """(?:-AM|-FM)?"""
+/** Conflict detection still sees -FM / compact FM calls (WXXI-FM, WXXIFM vs WLID). */
+private const val AM_CALL_SUFFIX_ANY = """(?:-AM|-FM|AM|FM)?"""
 
 /**
  * US-style K/W calls. Left lookbehind is letters only so digit-prefixed titles
@@ -117,10 +117,17 @@ private val AM_MW_BRAND = Regex(
 /**
  * Overlay MW brands that still stream when Radio Browser omits kHz ("talkSPORT",
  * "BBC Radio 5 Live (128k)"). Not talkSPORT 2 / BBC Radio 5 Live Sports Extra.
- * Bitrate decorations such as (128k) are allowed.
+ * Bitrate/codec decorations such as (128k) are allowed; (2) and (Sports Extra) are not.
  */
-private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT(?:\s*\([^)]+\))?\s*$""")
-private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE(?:\s*\([^)]+\))?\s*$""")
+private const val AM_UNPARSED_DECORATION =
+    """(?:\s*\((?:\d+\s*K(?:BPS)?|AAC|MP3|OGG|OPUS)(?:\s+(?:AAC|MP3|OGG|OPUS))?\))?"""
+private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT$AM_UNPARSED_DECORATION\s*$""")
+private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE$AM_UNPARSED_DECORATION\s*$""")
+
+/** Sibling MW services that must not attach to the primary overlay licensee. */
+private val AM_MW_SIBLING = Regex(
+    """TALKSPORT\s*(?:\(\s*\d+\s*\)|\d+|XTRA)|BBC\s+RADIO\s+5\s+LIVE\s*(?:SPORTS\s+EXTRA|\(\s*SPORTS\s+EXTRA\s*\))""",
+)
 
 /** "FM" next to a kHz token; that number is a compact/FM label, not AM. */
 private val FM_LABEL = Regex("""(?<![A-Z])FM(?![A-Z])""")
@@ -215,15 +222,16 @@ internal fun parseAmKhz(name: String, countryCode: String?, tags: String? = null
 /** talkSPORT / BBC Radio 5 Live titles with no kHz stay in the AM pool for overlay attach. */
 internal fun amKeepUnparsedMwBrand(name: String, tags: String? = null): Boolean {
     val n = name.uppercase().trim()
-    if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n)) return true
     val tagText = tags?.uppercase()?.trim().orEmpty()
+    if (AM_MW_SIBLING.containsMatchIn(n) || AM_MW_SIBLING.containsMatchIn(tagText)) return false
+    if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n)) return true
     return AM_UNPARSED_TALKSPORT.matches(tagText) || AM_UNPARSED_BBC5.matches(tagText)
 }
 
 /**
  * Complete AM call tokens in a Radio Browser title. Used to refuse unique-on-channel
  * attach when the row names a different licensee (WXXI vs WLID, KJRG vs KJR).
- * Includes -FM calls; excludes the unit KHZ.
+ * Includes -FM and compact FM calls (WXXIFM); excludes the unit KHZ.
  */
 internal fun amCompleteCallTokens(text: String): Set<String> {
     val n = text.uppercase()

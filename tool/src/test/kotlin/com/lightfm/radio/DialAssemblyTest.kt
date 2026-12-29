@@ -514,6 +514,14 @@ class DialAssemblyTest {
             grid,
         )
         assertEquals("", fmDial[ch]?.url)
+
+        val compactDial = linkedMapOf(ch to wlid.copy(url = ""))
+        DialAssembly.fillParsedAmKhz(
+            compactDial,
+            listOf(Station("wxxifm2", "WXXIFM 1370 AM", "https://wxxi.example/compact", frequency = 1370.0)),
+            grid,
+        )
+        assertEquals("", compactDial[ch]?.url)
     }
 
     @Test
@@ -783,6 +791,10 @@ class DialAssemblyTest {
             Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
             Station("wxxifm", "1370 AM / WXXI-FM", "https://wxxi.example/fm", frequency = 1370.0),
         ))
+        assertFalse(amUniqueOnChannelMayAttach(
+            Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
+            Station("wxxifm2", "WXXIFM 1370 AM", "https://wxxi.example/compact", frequency = 1370.0),
+        ))
         assertTrue(amUniqueOnChannelMayAttach(
             Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
             Station("khz", "1370 kHz", "https://wlid.example/khz", frequency = 1370.0),
@@ -797,8 +809,10 @@ class DialAssemblyTest {
         )
         val dial = DialAssembly.buildAmDial(
             rb = listOf(
-                Station("ts2", "talkSPORT 2", "https://radio.talksport.com/stream2"),
+                Station("ts2", "talkSPORT 2", "https://radio.talksport.com/stream2", tags = "talkSPORT"),
+                Station("ts2p", "talkSPORT (2)", "https://radio.talksport.com/stream2p"),
                 Station("extra", "BBC Radio 5 Live Sports Extra", "https://bbc.example/5extra"),
+                Station("extrap", "BBC Radio 5 Live (Sports Extra)", "https://bbc.example/5extrap"),
             ),
             grid = AM_R1,
             lat = 51.51,
