@@ -93,6 +93,23 @@ class MarketCatalogsTest {
     }
 
     @Test
+    fun caLoadsGenericAmTsvWithoutUsStreamCatalog() {
+        val assets = mapOf(
+            "ca_am.txt" to "CFRB\t1010\t43.5047\t-79.6303\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("CA") { assets[it] }
+        assertEquals("CA", ov.countryCode)
+        assertTrue(ov.hasAmLicenseTable)
+        assertFalse(ov.hasLicenseTable)
+        assertEquals(1, ov.amLicenseStations.size)
+        assertEquals("CFRB", ov.amLicenseStations[0].name)
+        assertEquals(1010.0, ov.amLicenseStations[0].frequency)
+        assertTrue(ov.fccAmStations.isEmpty())
+        assertTrue(ov.streamOverrides.isEmpty())
+        assertEquals(null, ov.usStreamCatalog)
+    }
+
+    @Test
     fun gbPrefersOfcomAmThenGenericGbAm() {
         val ofcom = mapOf("ofcom_am.txt" to "LBC\t1152\t51.51\t-0.13\n".toByteArray())
         val ofcomOv = MarketCatalogs.load("GB") { ofcom[it] }

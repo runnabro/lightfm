@@ -189,6 +189,8 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   `service == AM` + `status == LIC` + `country == US`, DMS→decimal, one row per facility id (ignore
   hours-of-operation; prefer unlimited then daytime). Strip `-AM` suffix. Regen:
   `python3 scripts/generate_fcc_am.py`. Coverage audit: `scripts/us_am_coverage.txt`.
+- `ca_am.txt`: ISED broadcasting database `amstatio.dbf` ([baserad.zip](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip)), keep Canadian-province `BANNER == O` (operating), DDMMSS→decimal, skip 530 kHz and carrier-current. Regen: `python3 scripts/generate_ca_am.py`. Audit: `scripts/ca_am_coverage.txt`.
+- `ofcom_am.txt`: Ofcom TxParams MF (kHz + lat/long). Same 90 km nearest-transmitter logic as `ofcom_fm.txt`. Regen: `python3 scripts/generate_ofcom_am.py`. Audit: `scripts/gb_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
   auth), keep `brand.band == "FM"` as `CALL` and `brand.band == "AM"` as `CALL-AM`, take `brand.call`
   + `brand.name` + a `streamsV2[].urls[].href` (prefer a direct mp3/aac over a `.pls`), dedupe by
@@ -213,16 +215,17 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 
 LightFM treats **GB** as a second full market alongside the US:
 
-1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.txt`, from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters), Open Government Licence). Same 90 km nearest-transmitter logic as FCC.
+1. **Dial — Ofcom** VHF TxParams (`ofcom_fm.txt`) and MF TxParams (`ofcom_am.txt`), from [Ofcom tech parameters](https://www.ofcom.org.uk/tv-radio-and-on-demand/coverage-and-transmitters/radio-tech-parameters) (Open Government Licence). Same 90 km nearest-transmitter logic as FCC. AM does not leftover-pack empty ticks.
 2. **Streams — `bauer_uk_streams.txt`** (Bauer/Rayo), **`global_uk_streams.txt`** (Global Player), **`bbc_uk_streams.txt`** (BBC nationals), and **`community_uk_streams.{pinned,generated}.txt`** (community / indie — pinned rows are never overwritten by regen; generated is filled from Ofcom + Radio Browser). Keys are **brand names** (`HEART`, `CLASSICFM`, `RESONANCEFM`), not call signs.
 3. **Radio Browser** (`countrycode=GB`) fills BBC locals, community stations, and gaps. City search now passes **`country_code`** from the Light Phone geocoder (`GB`, not only `US`).
 
 Regenerate UK bundles:
 
 ```sh
-python3 scripts/regenerate_uk_assets.py   # Ofcom + Bauer + Global + community (RB) + audit
+python3 scripts/regenerate_uk_assets.py   # Ofcom VHF + Bauer + Global + community (RB) + audit
 # or: python3 scripts/regenerate_uk_assets.py --ofcom /path/to/txparamsvhf.csv
 python3 scripts/regenerate_uk_assets.py --community-only   # refresh generated community + audit only
+python3 scripts/generate_ofcom_am.py      # Ofcom MF → ofcom_am.txt
 ```
 
 After community regen, review `scripts/uk_community_coverage.txt` for ambiguous / still-offline services and add fixes to `community_uk_streams.pinned.txt` when needed.
@@ -239,7 +242,14 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 
 US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq MHz/lat/lon) and/or `{cc}_am.txt` (name/freq kHz/lat/lon) plus `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct is enough; do not clone the US/UK/IE catalogs country by country.
 
-AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. US AM licensees come from bundled `fcc_am.csv` when present; GB may later add Ofcom MF as `ofcom_am.txt` or `gb_am.txt`. BBC/RTÉ extra Radio Browser name queries still run on AM.
+AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. US AM licensees come from bundled `fcc_am.csv`; GB from Ofcom MF (`ofcom_am.txt`, else `gb_am.txt`); Canada from ISED (`ca_am.txt` on the generic `{cc}_am.txt` path). Do not clone US stream catalogs onto CA/GB AM. BBC/RTÉ extra Radio Browser name queries still run on AM.
+
+### Canada (CA)
+
+Sparse AM overlay only — no bundled FM table and no US-style stream catalog:
+
+1. **Dial — ISED / CRTC-style AM** (`ca_am.txt`). Operating medium-wave licenses from ISED `amstatio.dbf`, nearest transmitter per 10 kHz channel within 90 km (ITU Region 2: 540–1700).
+2. **Streams** — Radio Browser (`countrycode=CA`) attaches when the title parses onto a licensed kHz. Empty AM ticks stay empty/static.
 
 ### Ireland (IE)
 

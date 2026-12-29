@@ -118,6 +118,28 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun caAmLicenseesPlusParsedRbNoLeftoverPack() {
+        val ised = listOf(OfcomStation("CFRB", 1010.0, 43.5047, -79.6303))
+        val rb = listOf(
+            Station("cfrb", "1010 CFRB", "https://cfrb.example/live", frequency = 1010.0),
+            Station("web", "Internet Radio", "https://example.com/live"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = rb,
+            grid = AM_US,
+            lat = 43.65,
+            lon = -79.38,
+            amLicenseStations = ised,
+            countryCode = "CA",
+        )
+        val ch = exactChannelForKhz(AM_US, 1010)!!
+        assertEquals("CFRB", dial[ch]?.name)
+        assertEquals("https://cfrb.example/live", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
     fun gbAmLicenseesPlusParsedRbNoLeftoverPack() {
         val ofcom = listOf(OfcomStation("LBC", 1152.0, 51.51, -0.13))
         val rb = listOf(
@@ -233,6 +255,123 @@ class DialAssemblyTest {
         assertEquals("KSFO", dial[ch]?.name)
         assertEquals("https://ksfo.example/iheart", dial[ch]?.url)
         assertEquals(810, dial[ch]?.frequencyKhz)
+    }
+
+    @Test
+    fun hyphenatedCanadianCallsAttachRbWithoutSplittingTheDigit() {
+        val grid = AM_US
+        val cbkf1 = exactChannelForKhz(grid, 690)!!
+        val ch860 = exactChannelForKhz(grid, 860)!!
+        val cbon12 = exactChannelForKhz(grid, 1090)!!
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("cbkf1", "CBKF-1 690 AM", "https://cbkf1.example/live", frequency = 690.0),
+                Station("cbkf2", "CBKF-2 860 AM", "https://cbkf2.example/live", frequency = 860.0),
+                Station("cksb2", "CKSB-2 860 AM", "https://cksb2.example/live", frequency = 860.0),
+                Station("cbon12", "CBON-12 1090 AM", "https://cbon12.example/live", frequency = 1090.0),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = grid,
+            lat = 49.87,
+            lon = -106.47,
+            amLicenseStations = listOf(
+                OfcomStation("CBKF-1", 690.0, 49.8711, -106.4728),
+                OfcomStation("CBKF-2", 860.0, 52.2500, -106.6600),
+                OfcomStation("CKSB-2", 860.0, 50.4467, -101.2931),
+                OfcomStation("CBON-12", 1090.0, 46.3136, -78.7214),
+            ),
+            countryCode = "CA",
+            radiusKm = 5000.0,
+        )
+        assertEquals("https://cbkf1.example/live", dial[cbkf1]?.url)
+        assertEquals("CBKF-1", dial[cbkf1]?.name)
+        assertEquals("https://cbkf2.example/live", dial[ch860]?.url)
+        assertEquals("CBKF-2", dial[ch860]?.name)
+        assertEquals("https://cbon12.example/live", dial[cbon12]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        val far = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("cksb2", "CKSB-2 860 AM", "https://cksb2.example/live", frequency = 860.0),
+            ),
+            grid = grid,
+            lat = 50.45,
+            lon = -101.29,
+            amLicenseStations = listOf(OfcomStation("CKSB-2", 860.0, 50.4467, -101.2931)),
+            countryCode = "CA",
+        )
+        assertEquals("https://cksb2.example/live", far[ch860]?.url)
+        assertEquals("CKSB-2", far[ch860]?.name)
+    }
+
+    @Test
+    fun hyphenBetweenCallAndFrequencyStillAttachesRb() {
+        val grid = AM_US
+        val cfrbCh = exactChannelForKhz(grid, 1010)!!
+        val kjrCh = exactChannelForKhz(grid, 950)!!
+        val ca = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("cfrb", "CFRB-1010 AM", "https://cfrb.example/hyphen", frequency = 1010.0),
+            ),
+            grid = grid,
+            lat = 43.65,
+            lon = -79.38,
+            amLicenseStations = listOf(OfcomStation("CFRB", 1010.0, 43.5047, -79.6303)),
+            countryCode = "CA",
+        )
+        assertEquals("https://cfrb.example/hyphen", ca[cfrbCh]?.url)
+        assertEquals("CFRB", ca[cfrbCh]?.name)
+
+        val kjr = Station(
+            uuid = "KJR",
+            name = "KJR",
+            url = "",
+            callSign = "KJR",
+            frequency = 950.0,
+            frequencyKhz = 950,
+        )
+        val kjrDial = linkedMapOf(kjrCh to kjr)
+        DialAssembly.fillParsedAmKhz(
+            kjrDial,
+            listOf(Station("kjr-hy", "950-KJR AM", "https://kjr.example/hyphen", frequency = 950.0)),
+            grid,
+        )
+        assertEquals("https://kjr.example/hyphen", kjrDial[kjrCh]?.url)
+        assertEquals("KJR", kjrDial[kjrCh]?.name)
+    }
+
+    @Test
+    fun leftoverHyphenNumberedCall() {
+        assertEquals(690, parseAmKhz("CBKF-1-690 AM", "CA"))
+        assertEquals(690, parseAmKhz("690-CBKF-1 AM", "CA"))
+        assertTrue(amBrandNameAffinity("CBKF-1", "CBKF-1-690 AM"))
+        assertTrue(amBrandNameAffinity("CBKF-1", "690-CBKF-1 AM"))
+
+        val grid = AM_US
+        val ch = exactChannelForKhz(grid, 690)!!
+        val licensee = Station(
+            uuid = "CBKF-1",
+            name = "CBKF-1",
+            url = "",
+            frequency = 690.0,
+            frequencyKhz = 690,
+        )
+        val glued = linkedMapOf(ch to licensee)
+        DialAssembly.fillParsedAmKhz(
+            glued,
+            listOf(Station("cbkf1a", "CBKF-1-690 AM", "https://cbkf1.example/glued", frequency = 690.0)),
+            grid,
+        )
+        assertEquals("https://cbkf1.example/glued", glued[ch]?.url)
+        assertEquals("CBKF-1", glued[ch]?.name)
+
+        val prefixed = linkedMapOf(ch to licensee.copy(url = ""))
+        DialAssembly.fillParsedAmKhz(
+            prefixed,
+            listOf(Station("cbkf1b", "690-CBKF-1 AM", "https://cbkf1.example/prefixed", frequency = 690.0)),
+            grid,
+        )
+        assertEquals("https://cbkf1.example/prefixed", prefixed[ch]?.url)
+        assertEquals("CBKF-1", prefixed[ch]?.name)
     }
 
     @Test

@@ -176,12 +176,15 @@ internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
     return amBrandNameAffinity(licensee.name, hay)
 }
 
+/** Keep CBKF-1 whole, including inside CBKF-1-690 / 690-CBKF-1; also CFRB / KJR. */
+private val AM_TOKEN_SPLIT = Regex("[^A-Z0-9-]+")
+
 /** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
 internal fun amCallTokenMatches(call: String, candidate: String): Boolean {
     val base = UsFmStreamRules.callBase(call)
     if (base.length < 3) return false
     val want = setOf(base, "${base}AM", "${base}FM")
-    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+    return amCandidateTokens(candidate).any { tok ->
         tok in want || StreamOverrides.matchKey(tok) in want
     }
 }
@@ -193,8 +196,29 @@ internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
     if (a == b) return true
     if (a.length >= 6 && (b.contains(a) || a.contains(b))) return true
     val want = setOf(a, "${a}AM", "${a}FM")
-    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+    return amCandidateTokens(candidate).any { tok ->
         tok in want || StreamOverrides.matchKey(tok) in want
+    }
+}
+
+private fun amCandidateTokens(candidate: String): Sequence<String> =
+    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }.flatMap { tok ->
+        if ('-' in tok) hyphenWindows(tok) else sequenceOf(tok)
+    }
+
+/** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
+private fun hyphenWindows(tok: String): Sequence<String> {
+    val parts = tok.split('-').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return emptySequence()
+    return sequence {
+        for (i in parts.indices) {
+            var joined = parts[i]
+            yield(joined)
+            for (j in i + 1 until parts.size) {
+                joined += "-${parts[j]}"
+                yield(joined)
+            }
+        }
     }
 }
 
