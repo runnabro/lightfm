@@ -176,21 +176,31 @@ def load_am_call_remaps(path: Path = REMAPS) -> list[tuple[str, str, int]]:
     return out
 
 
-def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> None:
-    unique_calls = sorted({r[0] for r in rows})
-    unique_set = set(unique_calls)
-    streams = load_am_covered_calls()
-    remaps = load_am_call_remaps()
-    remap_hits: list[str] = []
+def remapped_fcc_calls(
+    rows: list[tuple[str, int, float, float]],
+    remaps: list[tuple[str, str, int]],
+    streams: set[str],
+) -> tuple[set[str], list[str]]:
+    """FCC current calls covered only via a former catalog key at that kHz."""
+    fcc_ticks = {(call, khz) for call, khz, _, _ in rows}
     extra: set[str] = set()
+    hits: list[str] = []
     for former, current, khz in remaps:
-        if current not in unique_set:
+        if (current, khz) not in fcc_ticks:
             continue
         if current in streams:
             continue
         if former in streams:
             extra.add(current)
-            remap_hits.append(f"{former} → {current} {khz}")
+            hits.append(f"{former} → {current} {khz}")
+    return extra, hits
+
+
+def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> None:
+    unique_calls = sorted({r[0] for r in rows})
+    streams = load_am_covered_calls()
+    remaps = load_am_call_remaps()
+    extra, remap_hits = remapped_fcc_calls(rows, remaps, streams)
     covered = [c for c in unique_calls if c in streams or c in extra]
     gap = [c for c in unique_calls if c not in streams and c not in extra]
     remap_lines = [f"{former}\t{current}\t{khz}" for former, current, khz in remaps]
@@ -274,6 +284,11 @@ def _self_check() -> None:
     finally:
         tmp_path.unlink()
     assert got == [("KGO", "KSFO", 810)]
+    remap_kgo = [("KGO", "KSFO", 810)]
+    assert remapped_fcc_calls([("KSFO", 560, 0.0, 0.0)], remap_kgo, {"KGO"}) == (set(), [])
+    extra, hits = remapped_fcc_calls([("KSFO", 810, 0.0, 0.0)], remap_kgo, {"KGO"})
+    assert extra == {"KSFO"} and hits == ["KGO → KSFO 810"]
+    assert remapped_fcc_calls([("KSFO", 810, 0.0, 0.0)], remap_kgo, {"KGO", "KSFO"}) == (set(), [])
 
 
 def main() -> None:
