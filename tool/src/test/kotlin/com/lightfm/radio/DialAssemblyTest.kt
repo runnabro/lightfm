@@ -304,6 +304,42 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun hyphenBetweenCallAndFrequencyStillAttachesRb() {
+        val grid = AM_US
+        val cfrbCh = exactChannelForKhz(grid, 1010)!!
+        val kjrCh = exactChannelForKhz(grid, 950)!!
+        val ca = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("cfrb", "CFRB-1010 AM", "https://cfrb.example/hyphen", frequency = 1010.0),
+            ),
+            grid = grid,
+            lat = 43.65,
+            lon = -79.38,
+            amLicenseStations = listOf(OfcomStation("CFRB", 1010.0, 43.5047, -79.6303)),
+            countryCode = "CA",
+        )
+        assertEquals("https://cfrb.example/hyphen", ca[cfrbCh]?.url)
+        assertEquals("CFRB", ca[cfrbCh]?.name)
+
+        val kjr = Station(
+            uuid = "KJR",
+            name = "KJR",
+            url = "",
+            callSign = "KJR",
+            frequency = 950.0,
+            frequencyKhz = 950,
+        )
+        val kjrDial = linkedMapOf(kjrCh to kjr)
+        DialAssembly.fillParsedAmKhz(
+            kjrDial,
+            listOf(Station("kjr-hy", "950-KJR AM", "https://kjr.example/hyphen", frequency = 950.0)),
+            grid,
+        )
+        assertEquals("https://kjr.example/hyphen", kjrDial[kjrCh]?.url)
+        assertEquals("KJR", kjrDial[kjrCh]?.name)
+    }
+
+    @Test
     fun fillParsedAmKhzRequiresCallAffinityBeforeAttachingStream() {
         val grid = AM_US
         val ch = exactChannelForKhz(grid, 810)!!
