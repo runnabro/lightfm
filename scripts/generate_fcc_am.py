@@ -7,13 +7,18 @@ CA/MX international notifications are left out on purpose.
 
   python3 scripts/generate_fcc_am.py
   python3 scripts/generate_fcc_am.py --dump /path/to/amq.txt
+  python3 scripts/generate_fcc_am.py --dump scripts/testdata/fcc-am-empty.dump
   python3 scripts/generate_fcc_am.py --audit-only
+
+Empty or unrecognized dumps (see scripts/testdata/) abort without rewriting fcc_am.csv so
+bundled license ticks — including streamless catalog holes — stay explicit.
 """
 from __future__ import annotations
 
 import argparse
 import re
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -21,6 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "tool" / "src" / "main" / "assets"
 OUT = ASSETS / "fcc_am.csv"
 COVERAGE = ROOT / "scripts" / "us_am_coverage.txt"
+TESTDATA = Path(__file__).resolve().parent / "testdata"
+EMPTY_DUMP = TESTDATA / "fcc-am-empty.dump"
+UNRECOGNIZED_DUMP = TESTDATA / "fcc-am-unrecognized.dump"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from us_am_stream_keys import already_am_key_suffix, call_base, is_am_branded  # noqa: E402
@@ -160,6 +168,18 @@ def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> Non
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+def apply_dump(text: str, out: Path = OUT, coverage: Path = COVERAGE) -> int:
+    """Write catalog + coverage, or leave both unchanged when the dump is empty."""
+    collapsed = catalog_from_dump(text)
+    if collapsed is None:
+        return 1
+    write_csv(collapsed, out)
+    write_coverage(collapsed, coverage)
+    print(f"wrote {out} ({len(collapsed)} US LIC AM facilities)")
+    print(f"wrote {coverage}")
+    return 0
+
+
 def _self_check() -> None:
     fields = [""] * 27
     fields[1] = "KGO"
@@ -176,6 +196,25 @@ def _self_check() -> None:
     assert catalog_from_dump("") is None
     assert catalog_from_dump("<html>error</html>") is None
     assert catalog_from_dump("|not|an|fcc|row") is None
+    empty_text = EMPTY_DUMP.read_text(encoding="latin-1")
+    unrecognized_text = UNRECOGNIZED_DUMP.read_text(encoding="latin-1")
+    assert catalog_from_dump(empty_text) is None
+    assert catalog_from_dump(unrecognized_text) is None
+
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        csv_path = td_path / "fcc_am.csv"
+        cov_path = td_path / "coverage.txt"
+        original_csv = "KSFO,810,37.7700,-122.4200\n"
+        original_cov = "old coverage\n"
+        csv_path.write_text(original_csv, encoding="utf-8")
+        cov_path.write_text(original_cov, encoding="utf-8")
+        assert apply_dump(empty_text, csv_path, cov_path) == 1
+        assert csv_path.read_text(encoding="utf-8") == original_csv
+        assert cov_path.read_text(encoding="utf-8") == original_cov
+        assert apply_dump(unrecognized_text, csv_path, cov_path) == 1
+        assert csv_path.read_text(encoding="utf-8") == original_csv
+        assert cov_path.read_text(encoding="utf-8") == original_cov
 
 
 def main() -> None:
@@ -197,14 +236,9 @@ def main() -> None:
         return
 
     text = args.dump.read_text(encoding="latin-1") if args.dump else fetch_dump()
-    collapsed = catalog_from_dump(text)
-    if collapsed is None:
+    if apply_dump(text) != 0:
         print("no US LIC AM rows in dump; leaving catalog unchanged", file=sys.stderr)
         sys.exit(1)
-    write_csv(collapsed, OUT)
-    write_coverage(collapsed, COVERAGE)
-    print(f"wrote {OUT} ({len(collapsed)} US LIC AM facilities)")
-    print(f"wrote {COVERAGE}")
 
 
 if __name__ == "__main__":

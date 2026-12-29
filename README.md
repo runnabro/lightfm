@@ -188,7 +188,10 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 - `fcc_am.csv`: FCC AM Query text export (`https://transition.fcc.gov/fcc-bin/amq?...&list=4`), keep
   `service == AM` + `status == LIC` + `country == US`, DMS→decimal, one row per facility id (ignore
   hours-of-operation; prefer unlimited then daytime). Strip `-AM` suffix. Regen:
-  `python3 scripts/generate_fcc_am.py`. Coverage audit: `scripts/us_am_coverage.txt`.
+  `python3 scripts/generate_fcc_am.py`. Empty or unrecognized dumps (checked-in snapshots in
+  `scripts/testdata/`) abort without rewriting the catalog, so streamless license ticks stay
+  explicit. At runtime an empty bundled table keeps the last painted US AM snapshot instead of
+  collapsing to Radio Browser-only. Coverage audit: `scripts/us_am_coverage.txt`.
 - `ca_am.txt`: ISED broadcasting database `amstatio.dbf` ([baserad.zip](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip)), keep Canadian-province `BANNER == O` (operating), DDMMSS→decimal, skip 530 kHz and carrier-current. Regen: `python3 scripts/generate_ca_am.py`. Audit: `scripts/ca_am_coverage.txt`.
 - `ofcom_am.txt`: Ofcom TxParams MF (kHz + lat/long). Same 90 km nearest-transmitter logic as `ofcom_fm.txt`. Regen: `python3 scripts/generate_ofcom_am.py`. Audit: `scripts/gb_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no

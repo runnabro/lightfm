@@ -30,6 +30,11 @@ internal object DialAssembly {
     /**
      * AM dial: nearby licensees (FCC / `{cc}_am.txt`) first, then Radio Browser only when the
      * title parsed to a region-valid kHz. Does not call [fillEmptySlots].
+     *
+     * An empty US FCC dump must not collapse the dial to Radio Browser-only: seed from
+     * [lastAmSnapshot] (the last painted license ticks, including static holes) then attach
+     * streams as usual. Snapshot rows outside [radiusKm] are dropped so a new city cannot
+     * keep the previous market's holes.
      */
     fun buildAmDial(
         rb: List<Station>,
@@ -39,6 +44,7 @@ internal object DialAssembly {
         amLicenseStations: List<OfcomStation> = emptyList(),
         countryCode: String? = null,
         fccAmStations: List<FccStation> = emptyList(),
+        lastAmSnapshot: Map<Int, Station> = emptyMap(),
         pins: Map<String, StreamOverride> = emptyMap(),
         radiusKm: Double = AM_RADIUS_KM,
         usStreamCatalog: UsStreamCatalog? = null,
@@ -62,6 +68,8 @@ internal object DialAssembly {
                         uuid = pin?.let { "ov_${StreamOverrides.streamKey(f.callSign)}" } ?: f.callSign,
                     )
                 }
+            } else if (usesUsFccAmSnapshot(countryCode)) {
+                seedAmSnapshot(dial, lastAmSnapshot, lat, lon, radiusKm)
             }
             if (amLicenseStations.isNotEmpty()) {
                 for ((ch, t) in OfcomStations.near(amLicenseStations, lat, lon, radiusKm, grid)) {
@@ -83,6 +91,23 @@ internal object DialAssembly {
         }
         fillParsedAmKhz(dial, pinned, grid)
         return dial
+    }
+
+    /** Last painted US AM ticks when the bundled FCC table parsed to zero rows. */
+    private fun seedAmSnapshot(
+        dial: MutableMap<Int, Station>,
+        snapshot: Map<Int, Station>,
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+    ) {
+        if (snapshot.isEmpty()) return
+        for ((ch, s) in snapshot) {
+            val slat = s.lat ?: continue
+            val slon = s.lon ?: continue
+            if (haversineKm(lat, lon, slat, slon) > radiusKm) continue
+            dial[ch] = s
+        }
     }
 
     /** Copy region-valid AM kHz from titles onto [Station.frequencyKhz] when missing. */
@@ -167,6 +192,10 @@ internal object DialAssembly {
         }
     }
 }
+
+/** US (and null-country fallback) paint from bundled `fcc_am.csv`; an empty dump keeps the snapshot. */
+internal fun usesUsFccAmSnapshot(countryCode: String?): Boolean =
+    countryCode.isNullOrBlank() || countryCode.equals("US", ignoreCase = true)
 
 /** Integer kHz on [Station.frequencyKhz], or kHz stored on [Station.frequency]; FM MHz is never AM. */
 internal fun amKhzOf(station: Station): Int? {
