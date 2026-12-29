@@ -176,12 +176,15 @@ internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
     return amBrandNameAffinity(licensee.name, hay)
 }
 
+/** Keep hyphens so CBKF-1 stays one token; KJR-AM still folds via [StreamOverrides.matchKey]. */
+private val AM_TOKEN_SPLIT = Regex("[^A-Z0-9-]+")
+
 /** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
 internal fun amCallTokenMatches(call: String, candidate: String): Boolean {
     val base = UsFmStreamRules.callBase(call)
     if (base.length < 3) return false
     val want = setOf(base, "${base}AM", "${base}FM")
-    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+    return amCandidateTokens(candidate).any { tok ->
         tok in want || StreamOverrides.matchKey(tok) in want
     }
 }
@@ -193,10 +196,13 @@ internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
     if (a == b) return true
     if (a.length >= 6 && (b.contains(a) || a.contains(b))) return true
     val want = setOf(a, "${a}AM", "${a}FM")
-    return candidate.uppercase().split(Regex("[^A-Z0-9]+")).any { tok ->
+    return amCandidateTokens(candidate).any { tok ->
         tok in want || StreamOverrides.matchKey(tok) in want
     }
 }
+
+private fun amCandidateTokens(candidate: String): Sequence<String> =
+    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }
 
 internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {
     val ch = grid.channelForFrequency(khz.toDouble()) ?: return null
