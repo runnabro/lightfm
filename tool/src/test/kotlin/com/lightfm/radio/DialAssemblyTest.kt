@@ -340,6 +340,41 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun leftoverHyphenNumberedCall() {
+        assertEquals(690, parseAmKhz("CBKF-1-690 AM", "CA"))
+        assertEquals(690, parseAmKhz("690-CBKF-1 AM", "CA"))
+        assertTrue(amBrandNameAffinity("CBKF-1", "CBKF-1-690 AM"))
+        assertTrue(amBrandNameAffinity("CBKF-1", "690-CBKF-1 AM"))
+
+        val grid = AM_US
+        val ch = exactChannelForKhz(grid, 690)!!
+        val licensee = Station(
+            uuid = "CBKF-1",
+            name = "CBKF-1",
+            url = "",
+            frequency = 690.0,
+            frequencyKhz = 690,
+        )
+        val glued = linkedMapOf(ch to licensee)
+        DialAssembly.fillParsedAmKhz(
+            glued,
+            listOf(Station("cbkf1a", "CBKF-1-690 AM", "https://cbkf1.example/glued", frequency = 690.0)),
+            grid,
+        )
+        assertEquals("https://cbkf1.example/glued", glued[ch]?.url)
+        assertEquals("CBKF-1", glued[ch]?.name)
+
+        val prefixed = linkedMapOf(ch to licensee.copy(url = ""))
+        DialAssembly.fillParsedAmKhz(
+            prefixed,
+            listOf(Station("cbkf1b", "690-CBKF-1 AM", "https://cbkf1.example/prefixed", frequency = 690.0)),
+            grid,
+        )
+        assertEquals("https://cbkf1.example/prefixed", prefixed[ch]?.url)
+        assertEquals("CBKF-1", prefixed[ch]?.name)
+    }
+
+    @Test
     fun fillParsedAmKhzRequiresCallAffinityBeforeAttachingStream() {
         val grid = AM_US
         val ch = exactChannelForKhz(grid, 810)!!

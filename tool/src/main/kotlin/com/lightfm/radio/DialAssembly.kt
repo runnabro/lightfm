@@ -176,7 +176,7 @@ internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
     return amBrandNameAffinity(licensee.name, hay)
 }
 
-/** Keep CBKF-1 whole; also emit CFRB / KJR from CFRB-1010 / 950-KJR. */
+/** Keep CBKF-1 whole, including inside CBKF-1-690 / 690-CBKF-1; also CFRB / KJR. */
 private val AM_TOKEN_SPLIT = Regex("[^A-Z0-9-]+")
 
 /** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
@@ -203,9 +203,24 @@ internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
 
 private fun amCandidateTokens(candidate: String): Sequence<String> =
     candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }.flatMap { tok ->
-        if ('-' in tok) sequenceOf(tok) + tok.splitToSequence('-').filter { it.isNotEmpty() }
-        else sequenceOf(tok)
+        if ('-' in tok) hyphenWindows(tok) else sequenceOf(tok)
     }
+
+/** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
+private fun hyphenWindows(tok: String): Sequence<String> {
+    val parts = tok.split('-').filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return emptySequence()
+    return sequence {
+        for (i in parts.indices) {
+            var joined = parts[i]
+            yield(joined)
+            for (j in i + 1 until parts.size) {
+                joined += "-${parts[j]}"
+                yield(joined)
+            }
+        }
+    }
+}
 
 internal fun exactChannelForKhz(grid: DialGrid, khz: Int): Int? {
     val ch = grid.channelForFrequency(khz.toDouble()) ?: return null
