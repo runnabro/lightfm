@@ -69,6 +69,7 @@ internal object DialAssembly {
                     val pin = pins[StreamOverrides.matchKey(t.name)]
                     val khz = Math.round(t.frequency).toInt()
                     dial[ch] = Station(
+                        callSign = amOverlayCallSign(t.name, countryCode),
                         frequency = t.frequency,
                         frequencyKhz = khz,
                         lat = t.lat,
@@ -97,25 +98,34 @@ internal object DialAssembly {
 
     /**
      * Place Radio Browser rows onto empty AM ticks when [Station.frequency] is integer kHz on
-     * [grid]. Also attach a stream to a licensee already on that channel. Never invents a kHz.
+     * [grid]. Occupied ticks take a stream after complete-token match, then unique-on-channel
+     * (exactly one remaining row on that kHz that names this call or names no other call).
+     * Overlay MW brands without kHz attach by name before unique-on-channel. Never invents a kHz
+     * and never leftover-packs.
      */
     fun fillParsedAmKhz(
         dial: MutableMap<Int, Station>,
         rb: List<Station>,
         grid: DialGrid,
     ) {
+        val usedUuids = HashSet<String>()
         for (s in rb) {
+            if (amMwBrandIsSibling(s.name, s.tags)) continue
             val khz = amKhzOf(s) ?: continue
             val ch = exactChannelForKhz(grid, khz) ?: continue
             val existing = dial[ch]
             if (existing == null) {
                 dial[ch] = s.copy(frequency = khz.toDouble(), frequencyKhz = khz)
+                usedUuids.add(s.uuid)
                 continue
             }
             if (!existing.hasStream && s.hasStream && amLicenseeMatchesRb(existing, s)) {
                 dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
+                usedUuids.add(s.uuid)
             }
         }
+        attachUnparsedMwBrands(dial, rb)
+        attachUniqueOnChannel(dial, rb, grid, usedUuids)
     }
 
     fun fillEmptySlots(
@@ -170,10 +180,86 @@ internal fun amKhzOf(station: Station): Int? {
 
 /** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
 internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
+    if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
     if (call != null) return amCallTokenMatches(call, hay)
     return amBrandNameAffinity(licensee.name, hay)
+}
+
+/** ISED CA overlay names are calls; Ofcom MF names are brands. */
+internal fun amOverlayCallSign(name: String, countryCode: String?): String? =
+    if (countryCode.equals("CA", ignoreCase = true) && name.isNotBlank()) name else null
+
+/**
+ * After complete-token match, a licensee with no URL may take the only remaining
+ * Radio Browser row on that kHz when it names this call or names no other call.
+ */
+internal fun amUniqueOnChannelMayAttach(licensee: Station, rb: Station): Boolean {
+    if (amMwBrandIsSibling(rb.name, rb.tags)) return false
+    if (amLicenseeMatchesRb(licensee, rb)) return true
+    return !amRbNamesOtherCall(licensee, rb)
+}
+
+internal fun amRbNamesOtherCall(licensee: Station, rb: Station): Boolean {
+    val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    val rbCalls = amCompleteCallTokens(hay)
+    if (rbCalls.isEmpty()) return false
+    val own = licenseeCallBases(licensee)
+    return rbCalls.any { it !in own }
+}
+
+private fun licenseeCallBases(licensee: Station): Set<String> {
+    val out = LinkedHashSet<String>()
+    licensee.callSign?.takeIf { it.isNotBlank() }?.let {
+        val base = UsFmStreamRules.callBase(it)
+        if (base.length >= 3) out.add(base)
+    }
+    val nameBase = UsFmStreamRules.callBase(licensee.name)
+    if (nameBase.length >= 3) out.add(nameBase)
+    return out
+}
+
+private fun attachUniqueOnChannel(
+    dial: MutableMap<Int, Station>,
+    rb: List<Station>,
+    grid: DialGrid,
+    usedUuids: Set<String>,
+) {
+    val byKhz = HashMap<Int, MutableList<Station>>()
+    for (s in rb) {
+        if (!s.hasStream || s.uuid in usedUuids) continue
+        if (amMwBrandIsSibling(s.name, s.tags)) continue
+        val khz = amKhzOf(s) ?: continue
+        if (exactChannelForKhz(grid, khz) == null) continue
+        byKhz.getOrPut(khz) { ArrayList() }.add(s)
+    }
+    val channels = dial.keys.toList()
+    for (ch in channels) {
+        val existing = dial[ch] ?: continue
+        if (existing.hasStream) continue
+        val khz = amKhzOf(existing) ?: continue
+        val candidates = byKhz[khz] ?: continue
+        if (candidates.size != 1) continue
+        val s = candidates[0]
+        if (!amUniqueOnChannelMayAttach(existing, s)) continue
+        dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
+    }
+}
+
+/** Overlay ticks (Talk Sport, BBC Radio 5 live) take a matching MW brand that omitted kHz. */
+private fun attachUnparsedMwBrands(dial: MutableMap<Int, Station>, rb: List<Station>) {
+    val brands = rb.filter { it.hasStream && amKhzOf(it) == null }
+    if (brands.isEmpty()) return
+    val channels = dial.keys.toList()
+    for (ch in channels) {
+        val existing = dial[ch] ?: continue
+        if (existing.hasStream) continue
+        val hit = brands.firstOrNull {
+            amKeepUnparsedMwBrand(it.name, it.tags) && amLicenseeMatchesRb(existing, it)
+        } ?: continue
+        dial[ch] = existing.copy(uuid = hit.uuid, url = hit.url)
+    }
 }
 
 /** Keep CBKF-1 whole, including inside CBKF-1-690 / 690-CBKF-1; also CFRB / KJR. */

@@ -1,7 +1,7 @@
 KBVM	https://streaming.live365.com/a23236	Mater Dei Radio
 KCBS-AM	https://live.amperwave.net/direct/audacy-kcbsamaac-imc	KCBS 740
-KEAR-AM	https://ais-sa3.cdnstream1.com/2638_64.aac	Family Radio 610
-KEXC	https://kexp-mp3-128.streamguys1.com/kexp128.mp3	KEXP Bay Area
+KEAR-AM	https://ais-sa3.cdnstream1.com/2639_64.aac	Family Radio 610
+KEXC	https://kexp.streamguys1.com/kexp160.aac	KEXP Bay Area
 KJR-AM	https://stream.revma.ihrhls.com/zc2565	SportsRadio 950 KJR
 KJMA	https://ssl-2.stream.miriamtech.net/grn/KJMA897FM.mp3	Guadalupe Radio Network
 KMME	https://streaming.live365.com/a23236	Mater Dei Radio
