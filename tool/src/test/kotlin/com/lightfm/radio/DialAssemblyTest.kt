@@ -179,7 +179,7 @@ class DialAssemblyTest {
                 "KJR-AM\thttps://stream.revma.ihrhls.com/zc2565\tSportsRadio 950 KJR\n" +
                     "KCBS-AM\thttps://live.amperwave.net/direct/audacy-kcbsamaac-imc\tKCBS 740\n" +
                     "WEPN-AM\thttps://live.amperwave.net/direct/goodkarma-wepnamaac-ibc\tESPN 1050\n" +
-                    "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2638_64.aac\tFamily Radio 610\n"
+                    "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2639_64.aac\tFamily Radio 610\n"
                 ).toByteArray(),
         )
         val dial = DialAssembly.buildAmDial(
@@ -196,7 +196,7 @@ class DialAssemblyTest {
         assertEquals("SportsRadio 950 KJR", dial[exactChannelForKhz(AM_US, 950)!!]?.name)
         assertEquals("https://live.amperwave.net/direct/audacy-kcbsamaac-imc", dial[exactChannelForKhz(AM_US, 740)!!]?.url)
         assertEquals("https://live.amperwave.net/direct/goodkarma-wepnamaac-ibc", dial[exactChannelForKhz(AM_US, 1050)!!]?.url)
-        assertEquals("https://ais-sa3.cdnstream1.com/2638_64.aac", dial[exactChannelForKhz(AM_US, 610)!!]?.url)
+        assertEquals("https://ais-sa3.cdnstream1.com/2639_64.aac", dial[exactChannelForKhz(AM_US, 610)!!]?.url)
         assertTrue(dial.values.none { it.url.contains("kjrg.example") })
         assertTrue(dial.values.none { it.url.contains("zc2577") })
     }
