@@ -45,7 +45,7 @@ internal object DialAssembly {
     ): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val amGrid = AmGrid.forCountry(countryCode)
-        val pinned = parseAmFromTitles(applyPins(rb, pins), amGrid)
+        val pinned = parseAmFromTitles(applyPins(rb, pins), amGrid, countryCode)
         if (lat != null && lon != null) {
             if (fccAmStations.isNotEmpty()) {
                 for ((ch, f) in FccStations.nearAm(fccAmStations, lat, lon, radiusKm, amGrid)) {
@@ -85,9 +85,13 @@ internal object DialAssembly {
     }
 
     /** Copy region-valid AM kHz from titles onto [Station.frequencyKhz] when missing. */
-    private fun parseAmFromTitles(stations: List<Station>, amGrid: AmGrid): List<Station> =
+    private fun parseAmFromTitles(
+        stations: List<Station>,
+        amGrid: AmGrid,
+        countryCode: String?,
+    ): List<Station> =
         stations.map { s ->
-            val khz = s.frequencyKhz ?: parseAmKhz("${s.name} ${s.tags.orEmpty()}", amGrid)
+            val khz = s.frequencyKhz ?: parseAmKhz(s.name, amGrid, countryCode, s.tags)
             if (khz != null) s.copy(frequency = khz.toDouble(), frequencyKhz = khz) else s
         }
 

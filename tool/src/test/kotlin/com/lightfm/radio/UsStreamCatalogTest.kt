@@ -238,6 +238,41 @@ class UsStreamCatalogTest {
     }
 
     @Test
+    fun majorMarketAmPinsUseCallAmKeys() {
+        val cat = catalog(
+            iheart = "KJR\thttps://stream.revma.ihrhls.com/zc2577\tSportsRadio 93.3 KJR\n" +
+                "KCBS\thttps://live.amperwave.net/direct/audacy-kcbsfmaac-imc\t93.1 Jack FM\n" +
+                "WHSQ-AM\thttps://live.amperwave.net/direct/goodkarma-whsqamaac-ibc\tESPN 880\n",
+            manual = "KJR-AM\thttps://stream.revma.ihrhls.com/zc2565\tSportsRadio 950 KJR\n" +
+                "KCBS-AM\thttps://live.amperwave.net/direct/audacy-kcbsamaac-imc\tKCBS 740\n" +
+                "WEPN-AM\thttps://live.amperwave.net/direct/goodkarma-wepnamaac-ibc\tESPN 1050\n" +
+                "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2638_64.aac\tFamily Radio 610\n",
+        )
+        assertEquals("SportsRadio 93.3 KJR", cat.overrideFor("KJR", 93.3)?.name)
+        assertEquals("SportsRadio 950 KJR", cat.overrideFor("KJR", 950.0)?.name)
+        assertTrue(cat.overrideFor("KJR", 950.0)!!.url.contains("zc2565"))
+        assertEquals("93.1 Jack FM", cat.overrideFor("KCBS", 93.1)?.name)
+        assertEquals("KCBS 740", cat.overrideFor("KCBS", 740.0)?.name)
+        assertEquals("ESPN 880", cat.overrideFor("WHSQ", 880.0)?.name)
+        assertEquals("ESPN 1050", cat.overrideFor("WEPN", 1050.0)?.name)
+        assertNull(cat.overrideFor("WEPN", 98.7))
+        assertNull(cat.overrideFor("KEAR", 106.9))
+        assertEquals("Family Radio 610", cat.overrideFor("KEAR", 610.0)?.name)
+    }
+
+    @Test
+    fun kjrAmPinDoesNotAttachKjrg() {
+        val cat = catalog(
+            iheart = "KJRG-AM\thttps://kjrg.example/live\t950 KJRG\n",
+            manual = "KJR-AM\thttps://stream.revma.ihrhls.com/zc2565\tSportsRadio 950 KJR\n",
+        )
+        assertEquals("SportsRadio 950 KJR", cat.overrideFor("KJR", 950.0)?.name)
+        assertTrue(cat.overrideFor("KJR", 950.0)!!.url.contains("zc2565"))
+        assertEquals("950 KJRG", cat.overrideFor("KJRG", 950.0)?.name)
+        assertTrue(cat.overrideFor("KJRG", 950.0)!!.url.contains("kjrg.example"))
+    }
+
+    @Test
     fun parseHyphenAmKeys() {
         val parsed = StreamOverrides.parse("KFI-AM\thttps://example.com/kfi\tKFI AM 640\n".toByteArray())
         assertTrue("KFIAM" in parsed)

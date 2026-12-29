@@ -65,9 +65,13 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -90,11 +94,12 @@ private const val SCROLL_SETTLE_DEBOUNCE_MS = 72L
 fun TunerDial(
     state: HomeUiState,
     commands: SharedFlow<DialCommand>,
+    presetCommands: SharedFlow<DialCommand.ToPreset>,
     modifier: Modifier = Modifier,
     onActivateBand: (RadioBand) -> Unit = {},
     onCenter: (Int) -> Unit,
     onDialTouchScrollStarted: () -> Unit = {},
-    onSettled: (Int, Boolean) -> Unit,
+    onSettled: (Int, Boolean, RadioBand, Int) -> Unit,
     onTapChannel: (Int) -> Unit,
 ) {
     val fmListState = rememberLazyListState()
@@ -105,6 +110,10 @@ fun TunerDial(
     val grid = if (amLive) state.amGrid else state.dialGrid
     var scrollFromCommand by remember { mutableStateOf(false) }
     var awaitUserSettle by remember { mutableStateOf(false) }
+    var settleEpoch by remember { mutableStateOf(0) }
+    var gestureEpoch by remember { mutableStateOf(0) }
+    val liveEpochLatest by rememberUpdatedState(state.dialMoveEpoch)
+    val settleBand = if (amLive) RadioBand.AM else RadioBand.FM
     // Step through every channel index when center jumps (fast fling / wheel animation).
     var stepCenterChannels by remember { mutableStateOf(false) }
     var fingerOnBand by remember { mutableStateOf(false) }
@@ -115,6 +124,7 @@ fun TunerDial(
     val armTouchDialScroll = {
         awaitUserSettle = true
         stepCenterChannels = true
+        settleEpoch = liveEpochLatest
         onDialTouchScrollStarted()
     }
     val armTouchDialScrollLatest by rememberUpdatedState(armTouchDialScroll)
@@ -130,31 +140,54 @@ fun TunerDial(
         if (fingerOnBand) return@LaunchedEffect
         listState.scrollToItem(state.displayChannel.coerceIn(0, grid.lastChannel))
     }
-    // collectLatest: a new tick cancels the in-flight animation and chases the newest target, so a
-    // fast spin scrolls smoothly forward instead of queuing one full animation per detent.
+    // Wheel and preset are separate flows. Stale wheel commands are dropped before the shared
+    // queue so they cannot overwrite a recall or cancel its animation via collectLatest.
     LaunchedEffect(listState) {
-        commands.collectLatest { cmd ->
-            val userGesture = when (cmd) {
-                is DialCommand.By -> cmd.userGesture
-                is DialCommand.To -> cmd.userGesture
+        coroutineScope {
+            val incoming = Channel<DialCommand>(Channel.CONFLATED)
+            fun liveEpoch() = maxOf(settleEpoch, liveEpochLatest)
+            val wheelJob = launch {
+                commands.collect { cmd ->
+                    if (!dialCommandIsLive(cmd, liveEpoch())) return@collect
+                    incoming.send(cmd)
+                }
             }
-            if (userGesture) {
-                awaitUserSettle = true
-                stepCenterChannels = true
+            val presetJob = launch {
+                presetCommands.collect { cmd ->
+                    if (cmd.epoch > settleEpoch) settleEpoch = cmd.epoch
+                    incoming.send(cmd)
+                }
             }
-            scrollFromCommand = true
-            val target = when (cmd) {
-                is DialCommand.By -> listState.centeredIndex() + cmd.delta
-                is DialCommand.To -> cmd.index
-            }.coerceIn(0, lastChannelLatest)
             try {
-                listState.animateScrollToItem(target)
+                incoming.consumeAsFlow()
+                    .filter { dialCommandIsLive(it, liveEpoch()) }
+                    .collectLatest { cmd ->
+                        settleEpoch = cmd.dialEpoch
+                        gestureEpoch = cmd.dialEpoch
+                        when (val pending = cmd.pendingUserSettleAfter()) {
+                            true -> {
+                                awaitUserSettle = true
+                                stepCenterChannels = true
+                            }
+                            false -> awaitUserSettle = false
+                            null -> {}
+                        }
+                        scrollFromCommand = true
+                        val target = cmd.targetIndex(listState.centeredIndex()).coerceIn(0, lastChannelLatest)
+                        try {
+                            listState.animateScrollToItem(target)
+                        } finally {
+                            scrollFromCommand = false
+                        }
+                    }
             } finally {
-                scrollFromCommand = false
+                wheelJob.cancel()
+                presetJob.cancel()
+                incoming.close()
             }
         }
     }
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, settleBand) {
         var wasActive = false
         var wasScrolling = false
         snapshotFlow { listState.isScrollInProgress to fingerOnBand }.collect { (scrolling, finger) ->
@@ -162,24 +195,55 @@ fun TunerDial(
             if (active) {
                 // Arm settle-snap only when the list actually moves. A stationary press
                 // (band switch) must not retune the parked channel.
-                if (scrolling && !wasScrolling) {
-                    if (scrollFromCommand) {
-                        scrollFromCommand = false
-                    } else {
-                        armTouchDialScrollLatest()
-                    }
+                if (scrollFromCommand) {
+                    scrollFromCommand = false
+                    gestureEpoch = settleEpochWhenMoveTakesControl(
+                        fromCommand = true,
+                        commandEpoch = settleEpoch,
+                        publishedEpoch = liveEpochLatest,
+                    )
+                } else if (scrolling && !wasScrolling) {
+                    gestureEpoch = settleEpochWhenMoveTakesControl(
+                        fromCommand = false,
+                        commandEpoch = settleEpoch,
+                        publishedEpoch = liveEpochLatest,
+                    )
+                    armTouchDialScrollLatest()
                 }
                 wasScrolling = scrolling
                 wasActive = true
             } else if (wasActive) {
                 delay(SCROLL_SETTLE_DEBOUNCE_MS)
-                if (listState.isScrollInProgress || fingerOnBand) return@collect
+                val scrollingNow = listState.isScrollInProgress
+                val fingerNow = fingerOnBand
+                if (scrollingNow || fingerNow) {
+                    // snapshotFlow may not emit a fresh scroll-start edge. A press must
+                    // not adopt the recall epoch; a new drag must arm a user settle.
+                    gestureEpoch = settleEpochAfterDebounceResume(
+                        commandEpoch = settleEpoch,
+                        fromCommand = scrollFromCommand,
+                        previousEpoch = gestureEpoch,
+                        publishedEpoch = liveEpochLatest,
+                        scrolling = scrollingNow,
+                    )
+                    if (shouldArmUserSettleAfterDebounceResume(
+                            fromCommand = scrollFromCommand,
+                            scrolling = scrollingNow,
+                        )
+                    ) {
+                        armTouchDialScrollLatest()
+                    }
+                    if (scrollFromCommand) scrollFromCommand = false
+                    wasScrolling = scrollingNow
+                    wasActive = true
+                    return@collect
+                }
                 val user = awaitUserSettle
                 awaitUserSettle = false
                 stepCenterChannels = false
                 wasActive = false
                 wasScrolling = false
-                onSettled(listState.centeredIndex(), user)
+                onSettled(listState.centeredIndex(), user, settleBand, gestureEpoch)
             }
         }
     }

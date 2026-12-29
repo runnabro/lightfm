@@ -27,6 +27,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +83,14 @@ class HomeViewModel(
     // ViewModel → dial: move to a channel (wheel resolves By into a To respecting snap).
     private val _dialCommands = MutableSharedFlow<DialCommand>(extraBufferCapacity = 16)
     val dialCommands: SharedFlow<DialCommand> = _dialCommands.asSharedFlow()
+    // Recalls stay off the wheel queue so a full buffer cannot drop them.
+    private val _presetCommands = MutableSharedFlow<DialCommand.ToPreset>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val presetCommands: SharedFlow<DialCommand.ToPreset> = _presetCommands.asSharedFlow()
+    /** Bumped on every preset recall so a late wheel settle cannot undo it. */
+    private var dialMoveEpoch = 0
 
     private var playIntent = false
     /** Audio actually started for this playIntent (so a later pause is a resume candidate). */
@@ -971,7 +980,7 @@ class HomeViewModel(
         wheelTarget = next
         if (!_ui.value.dialPreviewing) _ui.update { it.copy(dialPreviewing = true) }
         dialHaptics.pulseWheel()
-        _dialCommands.tryEmit(DialCommand.To(wheelTarget, userGesture = true))
+        _dialCommands.tryEmit(DialCommand.To(wheelTarget, epoch = dialMoveEpoch, userGesture = true))
         return true
     }
 
@@ -1000,7 +1009,8 @@ class HomeViewModel(
     }
 
     /** The dial finished scrolling and landed on [channel]. Retune only now (never mid-scroll). */
-    fun onSettled(channel: Int, fromUserGesture: Boolean) {
+    fun onSettled(channel: Int, fromUserGesture: Boolean, band: RadioBand, epoch: Int) {
+        if (ignoreDialSettle(_ui.value.activeBand, dialMoveEpoch, band, epoch)) return
         if (channel !in 0.._ui.value.activeGrid.lastChannel) return
         val byWheel = wheelGestureActive
         wheelGestureActive = false
@@ -1019,7 +1029,7 @@ class HomeViewModel(
                 if (nearest != channel) {
                     // Snap's follow-up settle is programmatic; keep the user's intent to take the dial.
                     takeNextSettleAsUserDial = _ui.value.activePresetSlot != null
-                    _dialCommands.tryEmit(DialCommand.To(nearest, userGesture = false))
+                    _dialCommands.tryEmit(DialCommand.To(nearest, epoch = dialMoveEpoch, userGesture = false))
                     return
                 }
             }
@@ -1195,8 +1205,59 @@ class HomeViewModel(
     fun playPreset(slot: Int) {
         val preset = _ui.value.presets.getOrNull(slot) ?: return
         if (!preset.station.hasStream) return
-        _ui.update { it.copy(activePresetSlot = slot) }
+        val hit = presetOnCurrentDial(_ui.value, preset.station)
+        val epoch = invalidatePendingDialMove()
+        if (hit != null) jumpDialToPreset(hit, slot, epoch) else {
+            _ui.update {
+                it.copy(
+                    activePresetSlot = slot,
+                    dialMoveEpoch = epoch,
+                    dialPreviewing = false,
+                )
+            }
+        }
         playStation(preset.station)
+    }
+
+    /** Drop in-flight wheel/fling settles so they cannot undo this recall. */
+    private fun invalidatePendingDialMove(): Int {
+        wheelTarget = -1
+        wheelPendingDetents = 0
+        wheelGestureActive = false
+        takeNextSettleAsUserDial = false
+        dialMoveEpoch += 1
+        return dialMoveEpoch
+    }
+
+    /** Move the visible scale under the needle. Off-market memories do not call this. */
+    private fun jumpDialToPreset(hit: PresetDialHit, slot: Int, epoch: Int) {
+        val prior = _ui.value
+        val leaving = prior.displayChannel.coerceIn(0, prior.activeGrid.lastChannel)
+        val channel = hit.channel.coerceIn(0, prior.gridFor(hit.band).lastChannel)
+        _ui.update {
+            it.copy(
+                activeBand = hit.band,
+                activePresetSlot = slot,
+                currentChannel = channel,
+                dialMoveEpoch = epoch,
+                dialPreviewing = false,
+                displayChannel = channel,
+                parkedAmChannel = when {
+                    prior.activeBand == RadioBand.AM && hit.band != RadioBand.AM -> leaving
+                    hit.band == RadioBand.AM -> channel
+                    else -> it.parkedAmChannel
+                },
+                parkedFmChannel = when {
+                    prior.activeBand == RadioBand.FM && hit.band != RadioBand.FM -> leaving
+                    hit.band == RadioBand.FM -> channel
+                    else -> it.parkedFmChannel
+                },
+            )
+        }
+        persistCurrentDial(channel)
+        if (hit.band == prior.activeBand) {
+            _presetCommands.tryEmit(DialCommand.ToPreset(channel, epoch = epoch))
+        }
     }
 
     /** Save the currently tuned station into a memory slot (only real, streamable stations). */

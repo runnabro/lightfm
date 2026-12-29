@@ -132,6 +132,7 @@ class RadioBrowserNormalizeTest {
     fun parseAmKhzUsTenKhzNeedsContext() {
         val us = AmGrid.REGION2
         assertEquals(810, parseAmKhz("810 KSFO", us))
+        assertEquals(810, parseAmKhz("810KSFO", us))
         assertEquals(810, parseAmKhz("KSFO 810", us))
         assertEquals(810, parseAmKhz("KSFO-AM 810", us))
         assertEquals(640, parseAmKhz("KFI AM 640", us))
@@ -156,6 +157,7 @@ class RadioBrowserNormalizeTest {
         assertNull(parseAmKhz("since 1999", us))
         assertNull(parseAmKhz("Hits of 2024", us))
         assertNull(parseAmKhz("810 Oak Street", us))
+        assertNull(parseAmKhz("810 City Radio", us))
         assertNull(parseAmKhz("1600 Pennsylvania", us))
         assertNull(parseAmKhz("AM 1710", us))
         assertNull(parseAmKhz("AM 531", us))
@@ -173,28 +175,73 @@ class RadioBrowserNormalizeTest {
         assertEquals(531, parseAmKhz("531 AM", r1))
         assertEquals(1602, parseAmKhz("1602 kHz", r1))
         assertEquals(810, parseAmKhz("810 KSFO", r1))
+        assertEquals(810, parseAmKhz("810KSFO", r1))
         assertNull(parseAmKhz("94.9", r1))
         assertNull(parseAmKhz("949", r1))
+        assertNull(parseAmKhz("FM 999", r1))
+        assertNull(parseAmKhz("972 pop", r1))
         assertNull(parseAmKhz("550 AM", r1))
         assertNull(parseAmKhz("1620 AM", r1))
         assertNull(parseAmKhz("1700 AM", r1))
+        assertEquals(1089, parseAmKhz("Talksport 1089", r1))
         assertNull(parseAmKhz("LBC 1152", r1))
         assertNull(parseAmKhz("1152", r1))
+        assertNull(parseAmKhz("Talksport 1089", AmGrid.REGION2))
+        assertNull(parseAmKhz("since 1999", r1))
+        assertNull(parseAmKhz("Live 105", r1))
     }
 
     @Test
     fun parseAmKhzUsesRegionStepsAndContext() {
         assertEquals(810, parseAmKhz("810 KSFO", "US"))
+        assertEquals(810, parseAmKhz("810KSFO", "US"))
         assertEquals(1010, parseAmKhz("1010 WINS", "US"))
         assertEquals(720, parseAmKhz("WDR 720 AM", "DE"))
         assertEquals(909, parseAmKhz("BBC Radio 5 Live 909 AM", "GB"))
-        assertEquals(1152, parseAmKhz("LBC 1152 kHz", "GB"))
+        assertEquals(1089, parseAmKhz("Talksport 1089 kHz", "GB"))
+        assertEquals(1089, parseAmKhz("Talksport 1089", "GB"))
+        assertNull(parseAmKhz("LBC 1152", "GB"))
+        assertNull(parseAmKhz("3MBS 1035 FM", "AU"))
+        assertNull(parseAmKhz("3MBS-FM 1035", "AU"))
+        assertNull(parseAmKhz("1035 3MBS FM", "AU"))
+        assertNull(parseAmKhz("1035 3MBS\u2013FM", "AU"))
+        assertNull(parseAmKhz("3MBS FM 1035", "AU"))
+        assertEquals(1035, parseAmKhz("3MBS 1035", "AU"))
+        assertNull(parseAmKhz("3MBS 1035", "AU", "fm"))
+        assertEquals(1035, parseAmKhz("3MBS 1035", "AU", "mw"))
+        assertEquals(1035, parseAmKhz("3MBS 1035 AM", "AU", "fm"))
+        assertEquals(693, parseAmKhz("3AW 693 / 1035 FM", "AU"))
+        assertEquals(693, parseAmKhz("1035 FM / 693 3AW", "AU"))
+        assertEquals(810, parseAmKhz("AM 810 / FM 99.9", "US"))
+        assertEquals(810, parseAmKhz("AM 810 | FM 99.9", "US"))
+        assertEquals(693, parseAmKhz("3AW 693", "AU", "fm,mw"))
+        assertEquals(693, parseAmKhz("3AW 693", "AU", "mw,fm"))
+        assertNull(parseAmKhz("972", "GB", "pop"))
+        assertNull(parseAmKhz("KSFO-FM 810", "US"))
+        assertEquals(680, parseAmKhz("CJOB 680", "CA"))
+        assertEquals(680, parseAmKhz("680 CJOB", "CA"))
+        assertEquals(540, parseAmKhz("CBK 540", "CA"))
+        assertEquals(900, parseAmKhz("XEW 900", "MX"))
+        assertEquals(693, parseAmKhz("3AW 693", "AU"))
+        assertEquals(594, parseAmKhz("JOAK 594", "JP"))
         assertNull(parseAmKhz("88.5 KQED", "US"))
         assertNull(parseAmKhz("94.9", "US"))
         assertNull(parseAmKhz("Live 105", "US"))
         assertNull(parseAmKhz("Internet Radio", "US"))
         assertNull(parseAmKhz("909 AM", "US"))
         assertNull(parseAmKhz("720", "DE"))
+        assertNull(parseAmKhz("CJOB 680", "GB"))
+        assertNull(parseAmKhz("CJOB 680", "US"))
+        assertNull(parseAmKhz("810 City Radio", "US"))
+        assertNull(parseAmKhz("810 City Radio", "CA"))
+        assertNull(parseAmKhz("3AW 693", "US"))
+        assertNull(parseAmKhz("JOAK 594", "US"))
+        assertNull(parseAmKhz("XEW 900", "US"))
+        assertNull(parseAmKhz("1152", "GB"))
+        assertNull(parseAmKhz("FM 999", "GB"))
+        assertNull(parseAmKhz("972 pop", "GB"))
+        assertNull(parseAmKhz("949 CJOB", "CA"))
+        assertNull(parseAmKhz("810 Oak Street", "US"))
     }
 
     @Test
@@ -210,14 +257,14 @@ class RadioBrowserNormalizeTest {
     }
 
     @Test
-    fun amDialCapMatchesFineFmHeadroom() {
+    fun amDialCapIsRaisedAfterRealAmPool() {
         assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("US", am = true))
         assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("GB", am = true))
         assertEquals(RadioBrowserClient.AM_DIAL_CAP, radioBrowserDialCap("DE", am = true))
         assertEquals(RadioBrowserClient.FINE_DIAL_CAP, radioBrowserDialCap("GB", am = false))
         assertEquals(RadioBrowserClient.DIAL_CAP, radioBrowserDialCap("US", am = false))
-        assertEquals(220, RadioBrowserClient.AM_DIAL_CAP)
-        assertEquals(RadioBrowserClient.FINE_DIAL_CAP, RadioBrowserClient.AM_DIAL_CAP)
+        assertEquals(320, RadioBrowserClient.AM_DIAL_CAP)
+        assertTrue(RadioBrowserClient.AM_DIAL_CAP > RadioBrowserClient.FINE_DIAL_CAP)
     }
 
     @Test
@@ -231,12 +278,27 @@ class RadioBrowserNormalizeTest {
         assertTrue(ie.any { it.contains("2FM") })
         assertTrue(extraQueriesFor("US").isEmpty())
         assertTrue(extraQueriesFor("DE").isEmpty())
+        assertTrue(extraQueriesFor("GB").none { it.equals("Talksport", ignoreCase = true) })
+        assertTrue(extraQueriesFor("GB").none { it == "LBC" })
+        val gbAm = extraQueriesFor("GB", am = true)
+        assertTrue(gbAm.contains("Talksport"))
+        assertTrue(gbAm.none { it == "LBC" })
+        assertTrue(gbAm.any { it.contains("BBC Radio 5", ignoreCase = true) })
+        assertTrue(gbAm.none { it == "BBC Radio 4" })
+        assertTrue(extraQueriesFor("CA", am = true).contains("CJOB"))
+        assertTrue(extraQueriesFor("AU", am = true).contains("3AW"))
+        assertTrue(extraQueriesFor("JP", am = true).contains("NHK Radio 1"))
+        assertTrue(extraQueriesFor("US", am = true).isEmpty())
+        assertTrue(extraQueriesFor("IE", am = true).isEmpty())
     }
 
     @Test
     fun amRadioBrowserPoolIsParsedKhzNotFmLeftovers() {
         assertEquals(810, parseAmKhz("810 KSFO", "US"))
         assertEquals(909, parseAmKhz("BBC Radio 5 Live 909 AM", "GB"))
+        assertEquals(1089, parseAmKhz("Talksport 1089", "GB"))
+        assertNull(parseAmKhz("LBC 1152", "GB"))
+        assertEquals(680, parseAmKhz("CJOB 680 Winnipeg, MB", "CA"))
         assertNull(parseAmKhz("FluxFM", "DE"))
         assertNull(parseAmKhz("SomaFM Groove Salad", "US"))
         assertNull(parseAmKhz("Internet Radio", "US"))
@@ -248,12 +310,55 @@ class RadioBrowserNormalizeTest {
         assertTrue(
             shouldAbsorbCountryPool(
                 state = "Greater London",
-                extraQueries = extraQueriesFor("GB").isNotEmpty(),
+                extraQueries = extraQueriesFor("GB", am = true).isNotEmpty(),
                 streamableCount = 500,
                 dialCap = RadioBrowserClient.AM_DIAL_CAP,
                 stepMhz = 9.0,
                 thinGrid = true,
             ),
         )
+    }
+
+    @Test
+    fun amPoolFetchesTaggedThenUntaggedWithBoundedConcurrency() {
+        val am = radioBrowserPoolFetches(am = true)
+        assertEquals(
+            listOf(
+                RadioBrowserPoolFetch(httpsOnly = true, tag = "mw"),
+                RadioBrowserPoolFetch(httpsOnly = false, tag = "mw"),
+                RadioBrowserPoolFetch(httpsOnly = true, tag = "am"),
+                RadioBrowserPoolFetch(httpsOnly = false, tag = "am"),
+                RadioBrowserPoolFetch(httpsOnly = true, tag = null),
+                RadioBrowserPoolFetch(httpsOnly = false, tag = null),
+            ),
+            am,
+        )
+        val fm = radioBrowserPoolFetches(am = false)
+        assertEquals(
+            listOf(
+                RadioBrowserPoolFetch(httpsOnly = true, tag = null),
+                RadioBrowserPoolFetch(httpsOnly = false, tag = null),
+            ),
+            fm,
+        )
+        assertEquals(4, RADIO_BROWSER_POOL_FETCH_CONCURRENCY)
+        assertTrue(RADIO_BROWSER_POOL_FETCH_CONCURRENCY < am.size)
+    }
+
+    @Test
+    fun amRadioBrowserSearchUsesExactMwAndAmTags() {
+        assertEquals(listOf("mw", "am"), AM_RADIO_BROWSER_TAGS)
+        val mw = radioBrowserSearchParams("GB", "England", 400, httpsOnly = true, tag = "mw")
+        assertTrue(mw.contains("tag=mw"))
+        assertTrue(mw.contains("tagExact=true"))
+        assertTrue(mw.contains("countrycode=GB"))
+        val am = radioBrowserSearchParams("CA", null, 400, httpsOnly = false, tag = "am")
+        assertTrue(am.contains("tag=am"))
+        assertTrue(am.contains("tagExact=true"))
+        assertFalse(am.contains("is_https=true"))
+        val fm = radioBrowserSearchParams("US", "California", 400, httpsOnly = true)
+        assertFalse(fm.contains("tag="))
+        assertFalse(fm.contains("tagExact"))
+        assertTrue(fm.contains("is_https=true"))
     }
 }

@@ -63,6 +63,55 @@ fun Station.presetFrequencyLabel(): String? =
 @Serializable
 data class RadioPreset(val slot: Int, val station: Station)
 
+/** Tick on this location's dial that a memory should jump to, if any. */
+data class PresetDialHit(val band: RadioBand, val channel: Int)
+
+/**
+ * A memory jumps the needle only when that station is on this location's visible dial.
+ * Same frequency in another market is not a match. AM ticks count only while the AM scale is shown.
+ */
+internal fun presetOnCurrentDial(state: HomeUiState, station: Station): PresetDialHit? {
+    val fm = channelMatchingPreset(state.stationByChannel, station)?.let { PresetDialHit(RadioBand.FM, it) }
+    val am = if (state.showAm) {
+        channelMatchingPreset(state.amStationByChannel, station)?.let { PresetDialHit(RadioBand.AM, it) }
+    } else {
+        null
+    }
+    val preferAm = station.frequencyKhz != null
+    return when {
+        preferAm && am != null -> am
+        !preferAm && fm != null -> fm
+        state.activeBand == RadioBand.AM && am != null -> am
+        fm != null -> fm
+        else -> am
+    }
+}
+
+private fun channelMatchingPreset(map: Map<Int, Station>, preset: Station): Int? =
+    map.entries.firstOrNull { stationsMatchForPreset(it.value, preset) }?.key
+
+/**
+ * Identity, not frequency. Same band first; known conflicting calls never match, even when a
+ * shared overlay uuid (`ov_KJR`) or stream URL (KBVM/KMME) would otherwise collide.
+ */
+internal fun stationsMatchForPreset(dial: Station, preset: Station): Boolean {
+    if (!sameBroadcastBand(dial, preset)) return false
+    val dialCall = presetCallCore(dial.callSign)
+    val presetCall = presetCallCore(preset.callSign)
+    if (dialCall != null && presetCall != null && dialCall != presetCall) return false
+    if (preset.uuid.isNotBlank() && dial.uuid == preset.uuid) return true
+    if (preset.url.isNotBlank() && dial.url == preset.url) return true
+    return dialCall != null && dialCall == presetCall
+}
+
+private fun presetCallCore(callSign: String?): String? {
+    val core = callSign?.uppercase()?.substringBefore('-')?.filter { it.isLetterOrDigit() }
+    return core?.takeIf { it.length >= 3 }
+}
+
+private fun sameBroadcastBand(a: Station, b: Station): Boolean =
+    (a.frequencyKhz != null) == (b.frequencyKhz != null)
+
 /** Location resolved to a Radio Browser query + a human label for the top bar. */
 @Serializable
 data class StationQuery(
@@ -75,9 +124,77 @@ data class StationQuery(
 
 /** ViewModel → dial: move the tuner by a delta (wheel) or to a channel (recall/tap). */
 sealed interface DialCommand {
-    data class By(val delta: Int, val userGesture: Boolean = true) : DialCommand
-    data class To(val index: Int, val userGesture: Boolean = false) : DialCommand
+    data class By(val delta: Int, val epoch: Int = 0, val userGesture: Boolean = true) : DialCommand
+    data class To(val index: Int, val epoch: Int = 0, val userGesture: Boolean = false) : DialCommand
+    /** Same-band memory recall. Clears a pending wheel settle so it cannot undo the jump. */
+    data class ToPreset(val index: Int, val epoch: Int = 0) : DialCommand
 }
+
+internal val DialCommand.dialEpoch: Int
+    get() = when (this) {
+        is DialCommand.By -> epoch
+        is DialCommand.To -> epoch
+        is DialCommand.ToPreset -> epoch
+    }
+
+/**
+ * Whether this command should arm (`true`), clear (`false`), or leave (`null`) a pending
+ * user settle. Snap follow-up uses [DialCommand.To] with `userGesture = false` so an
+ * in-flight user settle still counts; [DialCommand.ToPreset] clears it.
+ */
+internal fun DialCommand.pendingUserSettleAfter(): Boolean? = when (this) {
+    is DialCommand.By -> if (userGesture) true else null
+    is DialCommand.To -> if (userGesture) true else null
+    is DialCommand.ToPreset -> false
+}
+
+internal fun DialCommand.targetIndex(current: Int): Int = when (this) {
+    is DialCommand.By -> current + delta
+    is DialCommand.To -> index
+    is DialCommand.ToPreset -> index
+}
+
+/** True when a late settle belongs to a previous band or a move that a preset already replaced. */
+internal fun ignoreDialSettle(
+    activeBand: RadioBand,
+    liveEpoch: Int,
+    settleBand: RadioBand,
+    settleEpoch: Int,
+): Boolean = settleBand != activeBand || settleEpoch != liveEpoch
+
+/** Wheel commands older than the latest recall must not enter the shared dial queue. */
+internal fun dialCommandIsLive(cmd: DialCommand, liveEpoch: Int): Boolean =
+    cmd is DialCommand.ToPreset || cmd.dialEpoch >= liveEpoch
+
+/** Epoch a replacement move should report, even when the list never emits a fresh scroll start. */
+internal fun settleEpochWhenMoveTakesControl(
+    fromCommand: Boolean,
+    commandEpoch: Int,
+    publishedEpoch: Int,
+): Int = if (fromCommand) commandEpoch else publishedEpoch
+
+/**
+ * Epoch to keep after the settle debounce if input resumed. A command uses its epoch,
+ * a new drag uses the published epoch, and a stationary press leaves the previous
+ * epoch so a recall still rejects the old scroll.
+ */
+internal fun settleEpochAfterDebounceResume(
+    commandEpoch: Int,
+    fromCommand: Boolean,
+    previousEpoch: Int,
+    publishedEpoch: Int,
+    scrolling: Boolean,
+): Int = when {
+    fromCommand -> commandEpoch
+    scrolling -> publishedEpoch
+    else -> previousEpoch
+}
+
+/** A press during debounce must not arm; a real drag in that window must. */
+internal fun shouldArmUserSettleAfterDebounceResume(
+    fromCommand: Boolean,
+    scrolling: Boolean,
+): Boolean = scrolling && !fromCommand
 
 /** A location the user picked from autocomplete (city or ZIP). */
 data class GeoChoice(
@@ -186,6 +303,7 @@ data class HomeUiState(
     val displayChannel: Int = 0, // live centered channel (header); currentChannel commits on settle
     val parkedAmChannel: Int = 0,
     val parkedFmChannel: Int = 0,
+    val dialMoveEpoch: Int = 0, // latest memory-jump generation; TunerUi captures this on a new gesture
     val dialPreviewing: Boolean = false, // finger/wheel still moving; header follows the tick even on the original channel
     val isPlaying: Boolean = false,
     val tuning: Boolean = false,
