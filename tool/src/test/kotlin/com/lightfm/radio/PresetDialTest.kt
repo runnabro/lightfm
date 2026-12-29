@@ -182,6 +182,21 @@ class PresetDialTest {
     }
 
     @Test
+    fun offMarketRecallStillInvalidatesAnInFlightSettle() {
+        val afterRecall = sfDial().copy(activePresetSlot = 3, dialMoveEpoch = 2, dialPreviewing = false)
+        assertTrue(ignoreDialSettle(afterRecall.activeBand, afterRecall.dialMoveEpoch, RadioBand.FM, 1))
+        assertFalse(ignoreDialSettle(afterRecall.activeBand, afterRecall.dialMoveEpoch, RadioBand.FM, 2))
+    }
+
+    @Test
+    fun replacementMoveCommitsTheEpochThatTookControl() {
+        assertEquals(2, settleEpochWhenMoveTakesControl(fromCommand = true, commandEpoch = 2, publishedEpoch = 2))
+        assertEquals(2, settleEpochWhenMoveTakesControl(fromCommand = false, commandEpoch = 1, publishedEpoch = 2))
+        assertTrue(ignoreDialSettle(RadioBand.FM, 2, RadioBand.FM, 1))
+        assertFalse(ignoreDialSettle(RadioBand.FM, 2, RadioBand.FM, 2))
+    }
+
+    @Test
     fun staleWheelCommandsAreNotLiveAfterARecall() {
         val wheel = DialCommand.To(10, epoch = 1, userGesture = true)
         val recall = DialCommand.ToPreset(41, epoch = 2)

@@ -166,6 +166,13 @@ internal fun ignoreDialSettle(
 internal fun dialCommandIsLive(cmd: DialCommand, liveEpoch: Int): Boolean =
     cmd is DialCommand.ToPreset || cmd.dialEpoch >= liveEpoch
 
+/** Epoch a replacement move should report, even when the list never emits a fresh scroll start. */
+internal fun settleEpochWhenMoveTakesControl(
+    fromCommand: Boolean,
+    commandEpoch: Int,
+    publishedEpoch: Int,
+): Int = if (fromCommand) commandEpoch else publishedEpoch
+
 /** A location the user picked from autocomplete (city or ZIP). */
 data class GeoChoice(
     val label: String,

@@ -89,7 +89,7 @@ class HomeViewModel(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val presetCommands: SharedFlow<DialCommand.ToPreset> = _presetCommands.asSharedFlow()
-    /** Bumped on memory jump so a late wheel settle cannot undo the recall. */
+    /** Bumped on every preset recall so a late wheel settle cannot undo it. */
     private var dialMoveEpoch = 0
 
     private var playIntent = false
@@ -1206,21 +1206,34 @@ class HomeViewModel(
         val preset = _ui.value.presets.getOrNull(slot) ?: return
         if (!preset.station.hasStream) return
         val hit = presetOnCurrentDial(_ui.value, preset.station)
-        if (hit != null) jumpDialToPreset(hit, slot) else _ui.update { it.copy(activePresetSlot = slot) }
+        val epoch = invalidatePendingDialMove()
+        if (hit != null) jumpDialToPreset(hit, slot, epoch) else {
+            _ui.update {
+                it.copy(
+                    activePresetSlot = slot,
+                    dialMoveEpoch = epoch,
+                    dialPreviewing = false,
+                )
+            }
+        }
         playStation(preset.station)
     }
 
-    /** Move the visible scale under the needle. Off-market memories do not call this. */
-    private fun jumpDialToPreset(hit: PresetDialHit, slot: Int) {
-        val prior = _ui.value
-        val leaving = prior.displayChannel.coerceIn(0, prior.activeGrid.lastChannel)
-        val channel = hit.channel.coerceIn(0, prior.gridFor(hit.band).lastChannel)
+    /** Drop in-flight wheel/fling settles so they cannot undo this recall. */
+    private fun invalidatePendingDialMove(): Int {
         wheelTarget = -1
         wheelPendingDetents = 0
         wheelGestureActive = false
         takeNextSettleAsUserDial = false
         dialMoveEpoch += 1
-        val epoch = dialMoveEpoch
+        return dialMoveEpoch
+    }
+
+    /** Move the visible scale under the needle. Off-market memories do not call this. */
+    private fun jumpDialToPreset(hit: PresetDialHit, slot: Int, epoch: Int) {
+        val prior = _ui.value
+        val leaving = prior.displayChannel.coerceIn(0, prior.activeGrid.lastChannel)
+        val channel = hit.channel.coerceIn(0, prior.gridFor(hit.band).lastChannel)
         _ui.update {
             it.copy(
                 activeBand = hit.band,

@@ -111,6 +111,7 @@ fun TunerDial(
     var scrollFromCommand by remember { mutableStateOf(false) }
     var awaitUserSettle by remember { mutableStateOf(false) }
     var settleEpoch by remember { mutableStateOf(0) }
+    var gestureEpoch by remember { mutableStateOf(0) }
     val liveEpochLatest by rememberUpdatedState(state.dialMoveEpoch)
     val settleBand = if (amLive) RadioBand.AM else RadioBand.FM
     // Step through every channel index when center jumps (fast fling / wheel animation).
@@ -162,6 +163,7 @@ fun TunerDial(
                     .filter { dialCommandIsLive(it, liveEpoch()) }
                     .collectLatest { cmd ->
                         settleEpoch = cmd.dialEpoch
+                        gestureEpoch = cmd.dialEpoch
                         when (val pending = cmd.pendingUserSettleAfter()) {
                             true -> {
                                 awaitUserSettle = true
@@ -188,26 +190,43 @@ fun TunerDial(
     LaunchedEffect(listState, settleBand) {
         var wasActive = false
         var wasScrolling = false
-        var gestureEpoch = settleEpoch
         snapshotFlow { listState.isScrollInProgress to fingerOnBand }.collect { (scrolling, finger) ->
             val active = scrolling || finger
             if (active) {
                 // Arm settle-snap only when the list actually moves. A stationary press
                 // (band switch) must not retune the parked channel.
-                if (scrolling && !wasScrolling) {
-                    if (scrollFromCommand) {
-                        scrollFromCommand = false
-                        gestureEpoch = settleEpoch
-                    } else {
-                        gestureEpoch = liveEpochLatest
-                        armTouchDialScrollLatest()
-                    }
+                if (scrollFromCommand) {
+                    scrollFromCommand = false
+                    gestureEpoch = settleEpochWhenMoveTakesControl(
+                        fromCommand = true,
+                        commandEpoch = settleEpoch,
+                        publishedEpoch = liveEpochLatest,
+                    )
+                } else if (scrolling && !wasScrolling) {
+                    gestureEpoch = settleEpochWhenMoveTakesControl(
+                        fromCommand = false,
+                        commandEpoch = settleEpoch,
+                        publishedEpoch = liveEpochLatest,
+                    )
+                    armTouchDialScrollLatest()
                 }
                 wasScrolling = scrolling
                 wasActive = true
             } else if (wasActive) {
                 delay(SCROLL_SETTLE_DEBOUNCE_MS)
-                if (listState.isScrollInProgress || fingerOnBand) return@collect
+                if (listState.isScrollInProgress || fingerOnBand) {
+                    // A replacement move took over during debounce; snapshotFlow may not
+                    // emit a fresh scroll-start edge, so capture the epoch here.
+                    gestureEpoch = settleEpochWhenMoveTakesControl(
+                        fromCommand = scrollFromCommand,
+                        commandEpoch = settleEpoch,
+                        publishedEpoch = liveEpochLatest,
+                    )
+                    if (scrollFromCommand) scrollFromCommand = false
+                    wasScrolling = listState.isScrollInProgress
+                    wasActive = true
+                    return@collect
+                }
                 val user = awaitUserSettle
                 awaitUserSettle = false
                 stepCenterChannels = false
