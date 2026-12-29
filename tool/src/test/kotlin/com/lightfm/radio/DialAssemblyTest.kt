@@ -909,6 +909,29 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun emptyFccDumpSnapshotKeepsFirstMatchingStreamUrl() {
+        val stale = mapOf(
+            fccSnapshot("KSFO", 810, 37.77, -122.42, url = "https://ksfo.example/old"),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("ksfo-near", "810 KSFO", "https://ksfo.example/first", frequency = 810.0),
+                Station("ksfo-far", "KSFO 810 AM", "https://ksfo.example/last", frequency = 810.0),
+            ),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            lastAmSnapshot = stale,
+        )
+        val ch = exactChannelForKhz(AM_US, 810)!!
+        assertEquals("https://ksfo.example/first", dial[ch]?.url)
+        assertEquals("ksfo-near", dial[ch]?.uuid)
+        assertEquals("KSFO", dial[ch]?.callSign)
+        assertTrue(dial.values.none { it.url == "https://ksfo.example/last" })
+    }
+
+    @Test
     fun overlayCftrCallInTitleAttachesWithoutUniqueFallback() {
         val ised = listOf(OfcomStation("CFTR", 680.0, 43.21, -79.61))
         val dial = DialAssembly.buildAmDial(

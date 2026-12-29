@@ -154,6 +154,7 @@ internal object DialAssembly {
         val usedUuids = HashSet<String>()
         for (s in rb) {
             if (amMwBrandIsSibling(s.name, s.tags)) continue
+            if (s.uuid in usedUuids) continue
             val khz = amKhzOf(s) ?: continue
             val ch = exactChannelForKhz(grid, khz) ?: continue
             val existing = dial[ch]
@@ -163,7 +164,11 @@ internal object DialAssembly {
                 continue
             }
             if (!s.hasStream || !amLicenseeMatchesRb(existing, s)) continue
-            if (existing.hasStream && (!refreshExisting || isBundledAmOverride(existing))) continue
+            if (existing.hasStream &&
+                (!refreshExisting || isBundledAmOverride(existing) || existing.uuid in usedUuids)
+            ) {
+                continue
+            }
             dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
             usedUuids.add(s.uuid)
         }
