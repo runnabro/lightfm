@@ -38,7 +38,9 @@ private data class StationDto(
         if (stationuuid.isBlank() || title.isBlank()) return null
         if (am) {
             // Parsed kHz only, plus overlay MW brands that omit kHz (talkSPORT).
-            // Unparsed rows never fill empty AM ticks.
+            // Unparsed rows never fill empty AM ticks. Sibling services (talkSPORT 2,
+            // 5 Live Sports Extra) are dropped even when a kHz token is present.
+            if (amMwBrandIsSibling(title, tags)) return null
             val khz = parseAmKhz(title, countryCode, tags)
             if (khz != null) {
                 return Station(
@@ -124,10 +126,20 @@ private const val AM_UNPARSED_DECORATION =
 private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT$AM_UNPARSED_DECORATION\s*$""")
 private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE$AM_UNPARSED_DECORATION\s*$""")
 
-/** Sibling MW services that must not attach to the primary overlay licensee. */
+/**
+ * Sibling MW services that must not attach to the primary overlay licensee.
+ * talkSPORT 2 / (2) / XTRA, not talkSPORT 1089 (on-grid kHz). BBC 5 Live Sports Extra,
+ * including parenthesized and kHz-prefixed titles.
+ */
 private val AM_MW_SIBLING = Regex(
-    """TALKSPORT\s*(?:\(\s*\d+\s*\)|\d+|XTRA)|BBC\s+RADIO\s+5\s+LIVE\s*(?:SPORTS\s+EXTRA|\(\s*SPORTS\s+EXTRA\s*\))""",
+    """TALKSPORT\s*(?:\(\s*\d{1,2}\s*\)|\d{1,2}(?!\d)|XTRA)|BBC\s+RADIO\s+5\s+LIVE\s*(?:SPORTS\s+EXTRA|\(\s*SPORTS\s+EXTRA\s*\))""",
 )
+
+internal fun amMwBrandIsSibling(name: String, tags: String? = null): Boolean {
+    val n = name.uppercase()
+    val tagText = tags?.uppercase().orEmpty()
+    return AM_MW_SIBLING.containsMatchIn(n) || AM_MW_SIBLING.containsMatchIn(tagText)
+}
 
 /** "FM" next to a kHz token; that number is a compact/FM label, not AM. */
 private val FM_LABEL = Regex("""(?<![A-Z])FM(?![A-Z])""")
@@ -185,6 +197,7 @@ internal fun parseAmKhz(
     countryCode: String? = null,
     tags: String? = null,
 ): Int? {
+    if (amMwBrandIsSibling(name, tags)) return null
     val n = name.uppercase()
     val tagText = tags?.uppercase().orEmpty()
     val hasStrongAmContext =
@@ -221,9 +234,9 @@ internal fun parseAmKhz(name: String, countryCode: String?, tags: String? = null
 
 /** talkSPORT / BBC Radio 5 Live titles with no kHz stay in the AM pool for overlay attach. */
 internal fun amKeepUnparsedMwBrand(name: String, tags: String? = null): Boolean {
+    if (amMwBrandIsSibling(name, tags)) return false
     val n = name.uppercase().trim()
     val tagText = tags?.uppercase()?.trim().orEmpty()
-    if (AM_MW_SIBLING.containsMatchIn(n) || AM_MW_SIBLING.containsMatchIn(tagText)) return false
     if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n)) return true
     return AM_UNPARSED_TALKSPORT.matches(tagText) || AM_UNPARSED_BBC5.matches(tagText)
 }

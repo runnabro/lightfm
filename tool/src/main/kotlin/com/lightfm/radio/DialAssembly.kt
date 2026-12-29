@@ -110,6 +110,7 @@ internal object DialAssembly {
     ) {
         val usedUuids = HashSet<String>()
         for (s in rb) {
+            if (amMwBrandIsSibling(s.name, s.tags)) continue
             val khz = amKhzOf(s) ?: continue
             val ch = exactChannelForKhz(grid, khz) ?: continue
             val existing = dial[ch]
@@ -179,6 +180,7 @@ internal fun amKhzOf(station: Station): Int? {
 
 /** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
 internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
+    if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
     if (call != null) return amCallTokenMatches(call, hay)
@@ -194,6 +196,7 @@ internal fun amOverlayCallSign(name: String, countryCode: String?): String? =
  * Radio Browser row on that kHz when it names this call or names no other call.
  */
 internal fun amUniqueOnChannelMayAttach(licensee: Station, rb: Station): Boolean {
+    if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     if (amLicenseeMatchesRb(licensee, rb)) return true
     return !amRbNamesOtherCall(licensee, rb)
 }
@@ -226,6 +229,7 @@ private fun attachUniqueOnChannel(
     val byKhz = HashMap<Int, MutableList<Station>>()
     for (s in rb) {
         if (!s.hasStream || s.uuid in usedUuids) continue
+        if (amMwBrandIsSibling(s.name, s.tags)) continue
         val khz = amKhzOf(s) ?: continue
         if (exactChannelForKhz(grid, khz) == null) continue
         byKhz.getOrPut(khz) { ArrayList() }.add(s)

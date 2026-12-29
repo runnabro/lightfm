@@ -824,6 +824,51 @@ class DialAssemblyTest {
         assertEquals("", dial[exactChannelForKhz(AM_R1, 909)!!]?.url)
     }
 
+    @Test
+    fun overlayDoesNotAttachParsedKhzSiblingMwBrands() {
+        val ofcom = listOf(
+            OfcomStation("Talk Sport", 1089.0, 51.73, -0.18),
+            OfcomStation("BBC Radio 5 live", 909.0, 51.73, -0.18),
+        )
+        val siblingOnly = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station(
+                    "extra",
+                    "909 BBC Radio 5 Live (Sports Extra)",
+                    "https://bbc.example/5extra",
+                    frequency = 909.0,
+                ),
+            ),
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+            countryCode = "GB",
+        )
+        assertEquals("", siblingOnly[exactChannelForKhz(AM_R1, 909)!!]?.url)
+        assertEquals("BBC Radio 5 live", siblingOnly[exactChannelForKhz(AM_R1, 909)!!]?.name)
+
+        val withPrimary = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station(
+                    "extra",
+                    "909 BBC Radio 5 Live (Sports Extra)",
+                    "https://bbc.example/5extra",
+                    frequency = 909.0,
+                ),
+                Station("talk", "talkSPORT 1089", "https://radio.talksport.com/stream", frequency = 1089.0),
+            ),
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+            countryCode = "GB",
+        )
+        assertEquals("", withPrimary[exactChannelForKhz(AM_R1, 909)!!]?.url)
+        assertEquals("https://radio.talksport.com/stream", withPrimary[exactChannelForKhz(AM_R1, 1089)!!]?.url)
+        assertEquals("Talk Sport", withPrimary[exactChannelForKhz(AM_R1, 1089)!!]?.name)
+    }
+
     private fun fillRbByFrequencyForTest(dial: MutableMap<Int, Station>, rb: List<Station>, grid: DialGrid) {
         for (s in rb) {
             val ch = s.frequency?.let(grid::channelForFrequency) ?: continue
