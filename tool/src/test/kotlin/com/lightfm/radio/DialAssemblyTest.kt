@@ -834,6 +834,78 @@ class DialAssemblyTest {
         assertTrue(!usesUsFccAmSnapshot("GB"))
         assertTrue(usesUsFccAmSnapshot("US"))
         assertTrue(usesUsFccAmSnapshot(null))
+        assertTrue(usFccAmSnapshotToReuse("US", us).isNotEmpty())
+        assertTrue(usFccAmSnapshotToReuse(null, us).isNotEmpty())
+        assertTrue(usFccAmSnapshotToReuse("CA", us).isEmpty())
+        assertTrue(usFccAmSnapshotToReuse("GB", us).isEmpty())
+    }
+
+    @Test
+    fun emptyFccDumpSnapshotAppliesBundledOverrideWhenRbEmpty() {
+        val snapshot = mapOf(fccSnapshot("KSFO", 810, 37.77, -122.42))
+        val catalog = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = null,
+            manual = "KSFO-AM\thttps://ksfo.example/iheart\tKSFO\n".toByteArray(),
+        )
+        val dial = DialAssembly.buildAmDial(
+            rb = emptyList(),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            lastAmSnapshot = snapshot,
+            usStreamCatalog = catalog,
+        )
+        val ch = exactChannelForKhz(AM_US, 810)!!
+        assertEquals("https://ksfo.example/iheart", dial[ch]?.url)
+        assertEquals("KSFO", dial[ch]?.name)
+        assertEquals("KSFO", dial[ch]?.callSign)
+        assertTrue(isBundledAmOverride(dial[ch]!!))
+    }
+
+    @Test
+    fun emptyFccDumpSnapshotRefreshesCachedUrlUnlessBundledOverride() {
+        val stale = mapOf(
+            fccSnapshot("KSFO", 810, 37.77, -122.42, url = "https://ksfo.example/old"),
+        )
+        val fresh = DialAssembly.buildAmDial(
+            rb = listOf(Station("ksfo", "810 KSFO", "https://ksfo.example/live", frequency = 810.0)),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            lastAmSnapshot = stale,
+        )
+        assertEquals("https://ksfo.example/live", fresh[exactChannelForKhz(AM_US, 810)!!]?.url)
+
+        val catalog = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = null,
+            manual = "KSFO-AM\thttps://ksfo.example/iheart\tKSFO\n".toByteArray(),
+        )
+        val leftover = Station("web", "Internet Radio", "https://example.com/live")
+        val pinned = DialAssembly.buildAmDial(
+            rb = listOf(
+                leftover,
+                Station("ksfo", "810 KSFO", "https://ksfo.example/live", frequency = 810.0),
+            ),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            lastAmSnapshot = stale,
+            usStreamCatalog = catalog,
+        )
+        assertEquals("https://ksfo.example/iheart", pinned[exactChannelForKhz(AM_US, 810)!!]?.url)
+        assertTrue(isBundledAmOverride(pinned[exactChannelForKhz(AM_US, 810)!!]!!))
+        assertTrue(pinned.values.none { it.name == "Internet Radio" })
     }
 
     @Test
@@ -1068,12 +1140,13 @@ class DialAssemblyTest {
         khz: Int,
         lat: Double,
         lon: Double,
+        url: String = "",
     ): Pair<Int, Station> {
         val ch = exactChannelForKhz(AM_US, khz)!!
         return ch to Station(
             uuid = call,
             name = call,
-            url = "",
+            url = url,
             lat = lat,
             lon = lon,
             frequency = khz.toDouble(),

@@ -394,7 +394,7 @@ class HomeViewModel(
         val epoch = locationEpoch
         val grid = DialGrid.forCountry(located.countryCode)
         val amGrid = AmGrid.forCountry(located.countryCode).toDialGrid()
-        val lastAmSnapshot = _ui.value.amStationByChannel
+        val lastAmSnapshot = usFccAmSnapshotToReuse(lastCountryCode, _ui.value.amStationByChannel)
         val (map, amMap) = withContext(Dispatchers.Default) {
             buildDial(located, located.countryCode, grid) to
                 buildAmDial(located, located.countryCode, amGrid, lastAmSnapshot)
