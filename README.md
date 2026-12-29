@@ -173,7 +173,7 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
 2e. **Manual pins — `manual_streams.txt`** (`CALL\turl\tname`), hand-verified stream URLs merged at the
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
-   relay) → `https://kexp-mp3-128.streamguys1.com/kexp128.mp3`.
+   relay) → `https://kexp.streamguys1.com/kexp160.aac`.
 3. **Everything else — Radio Browser** (public domain), matched to FCC first by **call sign**, then by
    **exact frequency** (nearest RB station on that channel — catches stations RB lists under a brand
    name like "Wild 94.9" rather than a call sign). Still-unmatched channels show the call sign and play

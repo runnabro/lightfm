@@ -20,7 +20,7 @@ class UsStreamCatalogTest {
     private val winsAm = "WINS-AM\thttps://live.amperwave.net/direct/audacy-winsamaac-imc\t1010 WINS\n"
     private val winsFm = "WINS\thttps://live.amperwave.net/direct/audacy-winshd2mp3-imc\tALT 92.3\n"
     private val kamuFm = "KAMU\thttps://kamu.streamguys1.com/hd1-192\tKAMU\n"
-    private val familyAm = "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2638_64.aac\tFamily Radio 610\n"
+    private val familyAm = "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2639_64.aac\tFamily Radio 610\n"
 
     private fun catalog(
         iheart: String? = null,
@@ -246,7 +246,7 @@ class UsStreamCatalogTest {
             manual = "KJR-AM\thttps://stream.revma.ihrhls.com/zc2565\tSportsRadio 950 KJR\n" +
                 "KCBS-AM\thttps://live.amperwave.net/direct/audacy-kcbsamaac-imc\tKCBS 740\n" +
                 "WEPN-AM\thttps://live.amperwave.net/direct/goodkarma-wepnamaac-ibc\tESPN 1050\n" +
-                "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2638_64.aac\tFamily Radio 610\n",
+                "KEAR-AM\thttps://ais-sa3.cdnstream1.com/2639_64.aac\tFamily Radio 610\n",
         )
         assertEquals("SportsRadio 93.3 KJR", cat.overrideFor("KJR", 93.3)?.name)
         assertEquals("SportsRadio 950 KJR", cat.overrideFor("KJR", 950.0)?.name)
@@ -258,6 +258,7 @@ class UsStreamCatalogTest {
         assertNull(cat.overrideFor("WEPN", 98.7))
         assertNull(cat.overrideFor("KEAR", 106.9))
         assertEquals("Family Radio 610", cat.overrideFor("KEAR", 610.0)?.name)
+        assertTrue(cat.overrideFor("KEAR", 610.0)!!.url.contains("2639"))
     }
 
     @Test
