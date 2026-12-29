@@ -1,0 +1,6 @@
+# former	current	kHz
+# FCC now uses current; catalogs / Radio Browser may still name former.
+# kHz-scoped: WEPN 1050 is not WHSQ 880.
+KGO	KSFO	810
+KFMB	KGB	760
+WMAL	WSBN	630

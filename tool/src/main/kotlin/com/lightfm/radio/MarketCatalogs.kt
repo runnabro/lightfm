@@ -54,6 +54,7 @@ internal object MarketCatalogs {
             readAsset("iheart_streams.txt"),
             readAsset("manual_streams.txt"),
             readAsset("simulcast_streams.txt"),
+            remaps = readAsset("am_call_remaps.txt"),
         ),
     )
 
