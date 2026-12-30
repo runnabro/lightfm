@@ -394,9 +394,10 @@ class HomeViewModel(
         val epoch = locationEpoch
         val grid = DialGrid.forCountry(located.countryCode)
         val amGrid = AmGrid.forCountry(located.countryCode).toDialGrid()
+        val lastAmSnapshot = usFccAmSnapshotToReuse(lastCountryCode, _ui.value.amStationByChannel)
         val (map, amMap) = withContext(Dispatchers.Default) {
             buildDial(located, located.countryCode, grid) to
-                buildAmDial(located, located.countryCode, amGrid)
+                buildAmDial(located, located.countryCode, amGrid, lastAmSnapshot)
         }
         if (epoch != locationEpoch) return
         if (map.isEmpty() && amMap.isEmpty()) {
@@ -533,6 +534,7 @@ class HomeViewModel(
         located: LocatedStations,
         countryCode: String?,
         grid: DialGrid,
+        lastAmSnapshot: Map<Int, Station> = emptyMap(),
     ): Map<Int, Station> {
         val ov = overlay(countryCode)
         val pins = ov.streamOverrides + ov.bbcStreamOverrides + ov.rteStreamOverrides
@@ -544,6 +546,7 @@ class HomeViewModel(
             amLicenseStations = ov.amLicenseStations,
             countryCode = countryCode,
             fccAmStations = ov.fccAmStations,
+            lastAmSnapshot = lastAmSnapshot,
             pins = pins,
             usStreamCatalog = ov.usStreamCatalog,
         )
