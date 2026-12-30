@@ -195,7 +195,7 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
 - `ca_am.txt`: ISED broadcasting database `amstatio.dbf` ([baserad.zip](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip)), keep Canadian-province `BANNER == O` (operating), DDMMSS→decimal, skip 530 kHz and carrier-current. Regen: `python3 scripts/generate_ca_am.py`. Audit: `scripts/ca_am_coverage.txt`.
 - `ofcom_am.txt`: Ofcom TxParams MF (kHz + lat/long). Same 90 km nearest-transmitter logic as `ofcom_fm.txt`. Regen: `python3 scripts/generate_ofcom_am.py`. Audit: `scripts/gb_am_coverage.txt`.
 - `jp_am.txt`: MIC 無線局等情報検索 (特定地上基幹放送局 / 中波放送), JO* calls geocoded via GSI. Regen: `python3 scripts/generate_jp_am.py`. Audit: `scripts/jp_am_coverage.txt`.
-- `au_am.txt`: ACMA MF AM stations book (frequency order). National / commercial / community with a call; skip HPON. Regen: `python3 scripts/generate_au_am.py`. Audit: `scripts/au_am_coverage.txt`.
+- `au_am.txt`: ACMA MF AM stations book (frequency order). National / commercial / community with a call; skip HPON. Regen: `python3 scripts/generate_au_am.py --text /path/to/mf-am-frequency-order.txt`. Audit: `scripts/au_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
   auth), keep `brand.band == "FM"` as `CALL` and `brand.band == "AM"` as `CALL-AM`, take `brand.call`
   + `brand.name` + a `streamsV2[].urls[].href` (prefer a direct mp3/aac over a `.pls`), dedupe by

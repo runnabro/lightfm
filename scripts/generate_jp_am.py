@@ -2,8 +2,10 @@
 """Build jp_am.txt from MIC 無線局等情報検索 (特定地上基幹放送局 / 中波放送).
 
 Call, kHz, and transmitter city come from the public Web-API. Coordinates are
-the GSI address search of the first listed 設置場所 (the studio line is later).
-Same TSV shape as ofcom_fm.txt: name, kHz, lat, lon.
+the GSI address search of the first listed 設置場所. A masked first line is
+skipped entirely (not replaced by a later 演奏所). Same TSV shape as
+ofcom_fm.txt: name, kHz, lat, lon. A GSI request/parse failure aborts without
+rewriting the catalog.
 
   python3 scripts/generate_jp_am.py
   python3 scripts/generate_jp_am.py --json /path/to/mic_am.json
@@ -33,7 +35,12 @@ GSI_SEARCH = "https://msearch.gsi.go.jp/address-search/AddressSearch"
 AM_MIN_KHZ, AM_MAX_KHZ, AM_STEP = 531, 1602, 9
 CALL_RE = re.compile(r"\b(JO[A-Z]{2,3})\b")
 KHZ_RE = re.compile(r"(\d{3,4})\s*kHz", re.I)
+MASKED_SITE = re.compile(r"^\*+$")
 JP_BBOX = (24.0, 46.5, 122.0, 154.0)
+
+
+class GeocodeError(Exception):
+    """Request or parse failure — abort before rewriting the catalog."""
 
 
 def _request(url: str, timeout: int = 180) -> bytes:
@@ -47,11 +54,14 @@ def fetch_mic() -> dict:
 
 
 def first_location(raw: str) -> str:
-    """First 設置場所 line — transmitter site, not the later 演奏所."""
+    """First 設置場所 line. A masked first line is rejected — not the later 演奏所."""
     for part in re.split(r"[\n\r]+", raw.replace("\\n", "\n")):
         loc = part.strip()
-        if loc and loc != "*****":
-            return loc
+        if not loc:
+            continue
+        if MASKED_SITE.match(loc):
+            return ""
+        return loc
     return ""
 
 
@@ -95,19 +105,25 @@ def catalog_from_mic(payload: dict) -> list[tuple[str, int, str]]:
 
 
 def geocode(address: str) -> tuple[float, float] | None:
+    """Return coords, None for a genuine no-match, or raise GeocodeError."""
     q = urllib.parse.urlencode({"q": address})
     try:
         blob = _request(f"{GSI_SEARCH}?{q}", timeout=30)
         rows = json.loads(blob.decode("utf-8"))
-    except Exception:  # noqa: BLE001 — skip this transmitter
-        return None
+    except Exception as e:  # noqa: BLE001 — abort regen rather than a partial catalog
+        raise GeocodeError(f"GSI lookup failed for {address}: {e}") from e
+    if not isinstance(rows, list):
+        raise GeocodeError(f"GSI lookup returned non-list for {address}")
     if not rows:
         return None
     geom = (rows[0] or {}).get("geometry") or {}
     coords = geom.get("coordinates") or []
     if len(coords) < 2:
         return None
-    lon, lat = float(coords[0]), float(coords[1])
+    try:
+        lon, lat = float(coords[0]), float(coords[1])
+    except (TypeError, ValueError) as e:
+        raise GeocodeError(f"GSI lookup had bad coordinates for {address}: {e}") from e
     lat_lo, lat_hi, lon_lo, lon_hi = JP_BBOX
     if not (lat_lo <= lat <= lat_hi and lon_lo <= lon <= lon_hi):
         return None
@@ -192,6 +208,13 @@ def _self_check() -> None:
                     "radioEuipmentLocation": "東京都渋谷区",
                 }
             },
+            {
+                "detailInfo": {
+                    "identificationSignals": "JOXX",
+                    "radioSpec1": "A3E\\t594 kHz\\t10  kW",
+                    "radioEuipmentLocation": "*****\\n\\n東京都渋谷区",
+                }
+            },
         ]
     }
     rows = catalog_from_mic(sample)
@@ -201,6 +224,7 @@ def _self_check() -> None:
     ]
     assert catalog_from_mic({"musen": []}) == []
     assert first_location("埼玉県久喜市\n東京都渋谷区") == "埼玉県久喜市"
+    assert first_location("*****\n東京都渋谷区") == ""
 
 
 def main() -> None:
@@ -214,7 +238,11 @@ def main() -> None:
     if not pending:
         print("no Japanese AM rows; leaving catalog unchanged", file=sys.stderr)
         sys.exit(1)
-    collapsed = with_coords(pending)
+    try:
+        collapsed = with_coords(pending)
+    except GeocodeError as e:
+        print(f"{e}; leaving catalog unchanged", file=sys.stderr)
+        sys.exit(1)
     if not collapsed:
         print("no geocoded Japanese AM rows; leaving catalog unchanged", file=sys.stderr)
         sys.exit(1)

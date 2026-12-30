@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Build au_am.txt from the ACMA MF AM stations book (frequency order).
+"""Build au_am.txt from extracted ACMA MF AM stations-book text (frequency order).
 
 Keeps National / Commercial / Community rows with a call sign. HPON and
 call-less rows are left out. Same TSV shape as ofcom_fm.txt: name, kHz,
-lat, lon.
+lat, lon. Requires already-extracted text — PDFs are not parsed.
 
-  python3 scripts/generate_au_am.py
-  python3 scripts/generate_au_am.py --text /path/to/txparams.txt
-  python3 scripts/generate_au_am.py --pdf /path/to/3_MF_AM_Radio_in_Frequency_Order.pdf
+  python3 scripts/generate_au_am.py --text /path/to/mf-am-frequency-order.txt
 """
 from __future__ import annotations
 
 import argparse
 import re
 import sys
-import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,23 +19,11 @@ ASSETS = ROOT / "tool" / "src" / "main" / "assets"
 OUT = ASSETS / "au_am.txt"
 COVERAGE = ROOT / "scripts" / "au_am_coverage.txt"
 
-UA = "LightFM/1.7 (am catalog; https://github.com/runnabro/lightfm)"
-OFFICIAL_PDF = (
-    "https://www.acma.gov.au/sites/default/files/2026-07/"
-    "3%20MF%20AM%20Radio%20in%20Frequency%20Order.pdf"
-)
 AM_MIN_KHZ, AM_MAX_KHZ, AM_STEP = 531, 1602, 9
 AU_CALL_RE = re.compile(r"^(?:VL)?[1-8][A-Z]{2,3}$")
 PURPOSE = {"NATIONAL", "COMMERCIAL", "COMMUNITY", "HPON"}
-PATTERN = {"OD", "DA"}
 KHZ_RE = re.compile(r"^\d{3,4}$")
 INT_RE = re.compile(r"^-?\d+$")
-
-
-def fetch_pdf() -> bytes:
-    req = urllib.request.Request(OFFICIAL_PDF, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return r.read()
 
 
 def khz_ok(khz: int) -> bool:
@@ -159,14 +144,6 @@ def catalog_from_text(text: str) -> list[tuple[str, int, float, float]]:
     return out
 
 
-def catalog_from_pdf(blob: bytes) -> list[tuple[str, int, float, float]]:
-    """Best-effort extract of Latin-1 strings from an ACMA stations-book PDF."""
-    chunks: list[str] = []
-    for m in re.finditer(rb"[\x20-\x7e\n]{8,}", blob):
-        chunks.append(m.group().decode("latin-1", "replace"))
-    return catalog_from_text("\n".join(chunks))
-
-
 def write_tsv(rows: list[tuple[str, int, float, float]], path: Path) -> None:
     path.write_text(
         "".join(f"{call}\t{khz}\t{lat}\t{lon}\n" for call, khz, lat, lon in rows),
@@ -213,20 +190,15 @@ def _self_check() -> None:
 def main() -> None:
     _self_check()
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--text", type=Path, help="reuse extracted stations-book text")
-    ap.add_argument("--pdf", type=Path, help="reuse a saved frequency-order PDF")
+    ap.add_argument(
+        "--text",
+        type=Path,
+        required=True,
+        help="extracted stations-book text (not a PDF)",
+    )
     args = ap.parse_args()
 
-    if args.text:
-        collapsed = catalog_from_text(args.text.read_text(encoding="utf-8", errors="replace"))
-    elif args.pdf:
-        collapsed = catalog_from_pdf(args.pdf.read_bytes())
-    else:
-        try:
-            collapsed = catalog_from_pdf(fetch_pdf())
-        except Exception as e:  # noqa: BLE001 — leave the bundled table alone
-            print(f"could not download ACMA MF PDF: {e}", file=sys.stderr)
-            sys.exit(1)
+    collapsed = catalog_from_text(args.text.read_text(encoding="utf-8", errors="replace"))
     if not collapsed:
         print("no ACMA MF AM rows; leaving catalog unchanged", file=sys.stderr)
         sys.exit(1)
