@@ -286,7 +286,7 @@ internal fun amRbNamesOtherCall(
         ?: UsFmStreamRules.callBase(licensee.name)
     val former = own.filter { it != current }.toSet()
     if (former.isNotEmpty() && amCandidateRawTokens(hay).any { tok ->
-            amTokenIsExplicitFm(tok) && UsFmStreamRules.callBase(tok) in former
+            amTokenOrWindowsNameFormerFm(tok, former)
         }
     ) {
         return true
@@ -375,7 +375,7 @@ internal fun amCallTokenMatches(
         if (base !in former) want.add("${base}FM")
     }
     for (rawTok in amCandidateRawTokens(candidate)) {
-        if (amTokenIsExplicitFm(rawTok) && UsFmStreamRules.callBase(rawTok) in former) continue
+        if (amTokenOrWindowsNameFormerFm(rawTok, former)) continue
         val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
         if (windows.any { tok -> tok in want || StreamOverrides.matchKey(tok) in want }) return true
     }
@@ -409,6 +409,15 @@ private fun amTokenIsExplicitFm(tok: String): Boolean {
     val prefix = key.dropLast(2)
     return prefix.length in 3..4 && prefix[0] in "KWNX" && prefix.all { it.isLetter() } &&
         UsFmStreamRules.callBase(tok) == prefix
+}
+
+/** `630-WMAL-FM` / `WMAL-FM-HD1` still expose a former FM suffix in a hyphen window. */
+private fun amTokenOrWindowsNameFormerFm(rawTok: String, former: Set<String>): Boolean {
+    if (former.isEmpty()) return false
+    val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
+    return windows.any { tok ->
+        amTokenIsExplicitFm(tok) && UsFmStreamRules.callBase(tok) in former
+    }
 }
 
 /** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
