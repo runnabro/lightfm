@@ -70,6 +70,18 @@ class AmCallRemapsTest {
         )
         assertNull(wmalFm.overrideFor("WSBN", 630.0))
         assertEquals("105.9 FM WMAL", wmalFm.overrideFor("WMAL", 105.9)?.name)
+
+        val kgoUnsuffixed = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = "KGO\thttps://ksfo.example/kgo\t810 KGO\n".toByteArray(),
+            manual = null,
+            remaps = file,
+        )
+        assertEquals("810 KGO", kgoUnsuffixed.overrideFor("KSFO", 810.0)?.name)
+        assertEquals("https://ksfo.example/kgo", kgoUnsuffixed.overrideFor("KSFO", 810.0)?.url)
     }
 
     @Test
@@ -91,6 +103,7 @@ class AmCallRemapsTest {
     fun radioBrowserMatchesFormerCallOnRemappedKhz() {
         assertTrue(amCallTokenMatches("KSFO", "810 KGO", 810, remaps))
         assertTrue(amCallTokenMatches("KSFO", "KGO-AM 810", 810, remaps))
+        assertTrue(amCallTokenMatches("KSFO", "KGO 810 AM / FM 99.9", 810, remaps))
         assertFalse(amCallTokenMatches("KSFO", "810 KGO", 560, remaps))
         assertFalse(amCallTokenMatches("KSFO", "810 WGY", 810, remaps))
         assertFalse(amCallTokenMatches("KJR", "950 KJRG", 950, remaps))
@@ -119,12 +132,21 @@ class AmCallRemapsTest {
             frequencyKhz = 810,
         )
         val kgo = Station("kgo", "810 KGO", "https://ksfo.example/rb", frequency = 810.0)
+        val kgoSimulcast = Station(
+            "kgosim",
+            "KGO 810 AM / FM 99.9",
+            "https://ksfo.example/sim",
+            frequency = 810.0,
+        )
         val wgy = Station("wgy", "810 WGY", "https://wgy.example/live", frequency = 810.0)
         assertTrue(amLicenseeMatchesRb(ksfo, kgo, remaps))
+        assertTrue(amLicenseeMatchesRb(ksfo, kgoSimulcast, remaps))
         assertFalse(amLicenseeMatchesRb(ksfo, wgy, remaps))
         assertTrue(amUniqueOnChannelMayAttach(ksfo, kgo, remaps))
+        assertTrue(amUniqueOnChannelMayAttach(ksfo, kgoSimulcast, remaps))
         assertFalse(amUniqueOnChannelMayAttach(ksfo, wgy, remaps))
         assertFalse(amRbNamesOtherCall(ksfo, kgo, remaps))
+        assertFalse(amRbNamesOtherCall(ksfo, kgoSimulcast, remaps))
         assertTrue(amRbNamesOtherCall(ksfo, wgy, remaps))
 
         val wsbn = Station(

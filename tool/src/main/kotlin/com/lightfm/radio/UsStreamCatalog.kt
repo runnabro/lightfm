@@ -71,8 +71,7 @@ class UsStreamCatalog private constructor(
         if (band == BroadcastBand.AM) {
             val khz = Math.round(frequency).toInt()
             for (former in AmCallRemaps.formerCalls(callSign, khz, amRemaps)) {
-                val base = UsFmStreamRules.callBase(former)
-                if (base.length >= 3) keys.add("${base}AM")
+                keys.addAll(UsFmStreamRules.lookupKeys(former, BroadcastBand.AM))
             }
         }
         return keys.toList()

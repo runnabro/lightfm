@@ -418,12 +418,12 @@ private fun amTokenOrWindowsNameFormerFm(rawTok: String, former: Set<String>): B
 /**
  * Former AM aliases must not match a separate FM service: hyphen/glued (`WMAL-FM`,
  * `WMALFM`), space-separated (`WMAL FM`), or a bare alias next to an FM MHz (`105.9 WMAL`).
+ * FM MHz in another `/` or `|` segment (`KGO 810 AM / FM 99.9`) is not that FM service.
  */
 private fun amHayNamesFormerFm(hay: String, former: Set<String>): Boolean {
     if (former.isEmpty()) return false
     val n = hay.uppercase()
     if (amCandidateRawTokens(n).any { amTokenOrWindowsNameFormerFm(it, former) }) return true
-    val fmMhz = UsFmStreamRules.fmFrequenciesInTitle(hay).isNotEmpty()
     for (base in former) {
         val re = Regex("(?<![A-Z])${Regex.escape(base)}(?:-AM|-FM|AM|FM)?(?![A-Z])")
         for (m in re.findAll(n)) {
@@ -431,10 +431,19 @@ private fun amHayNamesFormerFm(hay: String, former: Set<String>): Boolean {
             if (callHasAttachedFm(n, m.range)) return true
             val key = StreamOverrides.streamKey(m.value)
             val amSuffixed = key.endsWith("AM") && UsFmStreamRules.callBase(m.value) == base
-            if (fmMhz && !amSuffixed) return true
+            val segment = amSlashSegment(n, m.range)
+            if (!amSuffixed && UsFmStreamRules.fmFrequenciesInTitle(segment).isNotEmpty()) return true
         }
     }
     return false
+}
+
+/** `/` and `|` split AM/FM simulcast titles so an FM MHz in the other segment does not veto. */
+private fun amSlashSegment(text: String, range: IntRange): String {
+    val breaks = charArrayOf('/', '|')
+    val start = text.lastIndexOfAny(breaks, range.first).let { if (it < 0) 0 else it + 1 }
+    val end = text.indexOfAny(breaks, range.last + 1).let { if (it < 0) text.length else it }
+    return text.substring(start, end)
 }
 
 /** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
