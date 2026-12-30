@@ -58,6 +58,18 @@ class AmCallRemapsTest {
         assertEquals("760 KFMB", cat.overrideFor("KGB", 760.0)?.name)
         assertEquals("KGB 101.5", cat.overrideFor("KGB", 101.5)?.name)
         assertNull(cat.overrideFor("KSFO", 560.0))
+
+        val wmalFm = UsStreamCatalog.from(
+            radioGarden = null,
+            triton = null,
+            npr = null,
+            audacy = null,
+            iheart = "WMAL\thttps://wmal.example/fm\t105.9 FM WMAL\n".toByteArray(),
+            manual = null,
+            remaps = file,
+        )
+        assertNull(wmalFm.overrideFor("WSBN", 630.0))
+        assertEquals("105.9 FM WMAL", wmalFm.overrideFor("WMAL", 105.9)?.name)
     }
 
     @Test
@@ -89,6 +101,11 @@ class AmCallRemapsTest {
         assertFalse(amCallTokenMatches("WSBN", "WMALFM 630", 630, remaps))
         assertFalse(amCallTokenMatches("WSBN", "630 AM / 630-WMAL-FM", 630, remaps))
         assertFalse(amCallTokenMatches("WSBN", "630 AM / WMAL-FM-HD1", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "WMAL FM", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "630 AM / WMAL FM", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "105.9 FM WMAL", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "105.9 WMAL", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "FM WMAL 105.9", 630, remaps))
     }
 
     @Test
@@ -122,18 +139,30 @@ class AmCallRemapsTest {
         val wmalFm = Station("wmalfm", "630 AM / WMAL-FM", "https://wmal.example/fm", frequency = 630.0)
         val wmalFmKhz = Station("wmalfmkhz", "630 AM / 630-WMAL-FM", "https://wmal.example/khz", frequency = 630.0)
         val wmalFmHd = Station("wmalfmhd", "630 AM / WMAL-FM-HD1", "https://wmal.example/hd", frequency = 630.0)
+        val wmalFmSpace = Station("wmalsp", "WMAL FM", "https://wmal.example/space", frequency = 630.0)
+        val wmalBareFm = Station("wmalbare", "105.9 WMAL", "https://wmal.example/mhz", frequency = 630.0)
+        val wmalFmWords = Station("wmalfmwords", "105.9 FM WMAL", "https://wmal.example/words", frequency = 630.0)
         assertTrue(amLicenseeMatchesRb(wsbn, wmalAm, remaps))
         assertFalse(amLicenseeMatchesRb(wsbn, wmalFm, remaps))
         assertFalse(amLicenseeMatchesRb(wsbn, wmalFmKhz, remaps))
         assertFalse(amLicenseeMatchesRb(wsbn, wmalFmHd, remaps))
+        assertFalse(amLicenseeMatchesRb(wsbn, wmalFmSpace, remaps))
+        assertFalse(amLicenseeMatchesRb(wsbn, wmalBareFm, remaps))
+        assertFalse(amLicenseeMatchesRb(wsbn, wmalFmWords, remaps))
         assertTrue(amUniqueOnChannelMayAttach(wsbn, wmalAm, remaps))
         assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFm, remaps))
         assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFmKhz, remaps))
         assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFmHd, remaps))
+        assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFmSpace, remaps))
+        assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalBareFm, remaps))
+        assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFmWords, remaps))
         assertFalse(amRbNamesOtherCall(wsbn, wmalAm, remaps))
         assertTrue(amRbNamesOtherCall(wsbn, wmalFm, remaps))
         assertTrue(amRbNamesOtherCall(wsbn, wmalFmKhz, remaps))
         assertTrue(amRbNamesOtherCall(wsbn, wmalFmHd, remaps))
+        assertTrue(amRbNamesOtherCall(wsbn, wmalFmSpace, remaps))
+        assertTrue(amRbNamesOtherCall(wsbn, wmalBareFm, remaps))
+        assertTrue(amRbNamesOtherCall(wsbn, wmalFmWords, remaps))
     }
 
     @Test

@@ -285,12 +285,7 @@ internal fun amRbNamesOtherCall(
     val current = licensee.callSign?.takeIf { it.isNotBlank() }?.let { UsFmStreamRules.callBase(it) }
         ?: UsFmStreamRules.callBase(licensee.name)
     val former = own.filter { it != current }.toSet()
-    if (former.isNotEmpty() && amCandidateRawTokens(hay).any { tok ->
-            amTokenOrWindowsNameFormerFm(tok, former)
-        }
-    ) {
-        return true
-    }
+    if (amHayNamesFormerFm(hay, former)) return true
     return rbCalls.any { it !in own }
 }
 
@@ -374,8 +369,8 @@ internal fun amCallTokenMatches(
         want.add("${base}AM")
         if (base !in former) want.add("${base}FM")
     }
+    if (amHayNamesFormerFm(candidate, former)) return false
     for (rawTok in amCandidateRawTokens(candidate)) {
-        if (amTokenOrWindowsNameFormerFm(rawTok, former)) continue
         val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
         if (windows.any { tok -> tok in want || StreamOverrides.matchKey(tok) in want }) return true
     }
@@ -418,6 +413,28 @@ private fun amTokenOrWindowsNameFormerFm(rawTok: String, former: Set<String>): B
     return windows.any { tok ->
         amTokenIsExplicitFm(tok) && UsFmStreamRules.callBase(tok) in former
     }
+}
+
+/**
+ * Former AM aliases must not match a separate FM service: hyphen/glued (`WMAL-FM`,
+ * `WMALFM`), space-separated (`WMAL FM`), or a bare alias next to an FM MHz (`105.9 WMAL`).
+ */
+private fun amHayNamesFormerFm(hay: String, former: Set<String>): Boolean {
+    if (former.isEmpty()) return false
+    val n = hay.uppercase()
+    if (amCandidateRawTokens(n).any { amTokenOrWindowsNameFormerFm(it, former) }) return true
+    val fmMhz = UsFmStreamRules.fmFrequenciesInTitle(hay).isNotEmpty()
+    for (base in former) {
+        val re = Regex("(?<![A-Z])${Regex.escape(base)}(?:-AM|-FM|AM|FM)?(?![A-Z])")
+        for (m in re.findAll(n)) {
+            if (amTokenIsExplicitFm(m.value)) return true
+            if (callHasAttachedFm(n, m.range)) return true
+            val key = StreamOverrides.streamKey(m.value)
+            val amSuffixed = key.endsWith("AM") && UsFmStreamRules.callBase(m.value) == base
+            if (fmMhz && !amSuffixed) return true
+        }
+    }
+    return false
 }
 
 /** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
