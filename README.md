@@ -236,13 +236,13 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 - One **national simulcast** per brand when Ofcom lists many transmitters (e.g. regional **Heart** → Heart UK stream unless Radio Browser matches a closer local stream on that frequency).
 - **BBC** nationals use bundled `bbc_uk_streams.txt` (public HLS/Akamai simulcast URLs); regional BBC and gaps still use Radio Browser.
 - **ZIP/postcode** search remains US-only; other countries pick a **city** from autocomplete.
-- Other countries use **Radio Browser** on that region grid (no bundled license table unless you add an overlay): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance. HTTP Icecast on known CDNs is upgraded to HTTPS.
+- Other countries use **Radio Browser** on that region grid (no bundled license table unless you add an overlay): stations with a parseable FM frequency in the name get true channels; remaining streamable stations fill empty slots by distance. HTTP Icecast on known CDNs is upgraded to HTTPS. AM Radio Browser also upgrades HTTP Icecast on MW CDNs (leanstream, musicradio, SecureNet, streamon) and keeps HTTP-only Icecast (no TLS) for AM attach only — still no leftover pack onto empty kHz.
 
 ### Overlays (optional)
 
 US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq MHz/lat/lon) and/or `{cc}_am.txt` (name/freq kHz/lat/lon) plus `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct is enough; do not clone the US/UK/IE catalogs country by country.
 
-AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. US AM licensees come from bundled `fcc_am.csv`; GB from Ofcom MF (`ofcom_am.txt`, else `gb_am.txt`); Canada from ISED (`ca_am.txt` on the generic `{cc}_am.txt` path). Do not clone US stream catalogs onto CA/GB AM. BBC/RTÉ extra Radio Browser name queries still run on AM.
+AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. HTTPS-first AM attach still uses HTTP Icecast when the host is a known MW CDN (upgrade to HTTPS) or an HTTP-only Icecast allowlist. US AM licensees come from bundled `fcc_am.csv`; GB from Ofcom MF (`ofcom_am.txt`, else `gb_am.txt`); Canada from ISED (`ca_am.txt` on the generic `{cc}_am.txt` path). Do not clone US stream catalogs onto CA/GB AM. BBC/RTÉ extra Radio Browser name queries still run on AM.
 
 ### Canada (CA)
 

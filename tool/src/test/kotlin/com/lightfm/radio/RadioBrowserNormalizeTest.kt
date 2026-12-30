@@ -49,9 +49,70 @@ class RadioBrowserNormalizeTest {
     }
 
     @Test
+    fun amHttpIcecastCdnsUpgradeToHttps() {
+        assertEquals(
+            "https://media-ice.musicradio.com/LBC1152",
+            normalizeStreamUrl("http://media-ice.musicradio.com/LBC1152"),
+        )
+        assertEquals(
+            "https://media-sov.musicradio.com/LBCLondon",
+            normalizeStreamUrl("http://media-sov.musicradio.com/LBCLondon"),
+        )
+        assertEquals(
+            "https://live.leanstream.co/CJOBAM-MP3",
+            normalizeStreamUrl("http://live.leanstream.co/CJOBAM-MP3"),
+        )
+        assertEquals(
+            "https://newcap.leanstream.co/VOCMAM",
+            normalizeStreamUrl("http://newcap.leanstream.co/VOCMAM"),
+        )
+        assertEquals(
+            "https://ice8.securenetsystems.net/CINA",
+            normalizeStreamUrl("http://ice8.securenetsystems.net/CINA"),
+        )
+        assertEquals(
+            "https://ais-sa1.streamon.fm/7681_64k.mp3",
+            normalizeStreamUrl("http://ais-sa1.streamon.fm/7681_64k.mp3"),
+        )
+    }
+
+    @Test
+    fun amHttpIcecastKeepsTlsBrokenHostsOnlyWhenAm() {
+        val kest = "http://radiokest.serverroom.us:6670/stream.mp3"
+        val cjlo = "http://rosetta.shoutca.st:8883/;"
+        assertEquals(kest, normalizeStreamUrl(kest, am = true))
+        assertEquals(cjlo, normalizeStreamUrl(cjlo, am = true))
+        assertNull(normalizeStreamUrl(kest))
+        assertNull(normalizeStreamUrl(cjlo, am = false))
+        assertTrue(
+            Station("kest", "KEST 1450 AM", kest, frequency = 1450.0, frequencyKhz = 1450).hasStream,
+        )
+        assertFalse(Station("kest-empty", "KEST", "", frequencyKhz = 1450).hasStream)
+    }
+
+    @Test
     fun unknownHttpIsDropped() {
         assertNull(normalizeStreamUrl("http://random-icecast.example/stream"))
+        assertNull(normalizeStreamUrl("http://random-icecast.example/stream", am = true))
         assertNull(normalizeStreamUrl("icecast://nope"))
+        assertNull(normalizeStreamUrl("icecast://nope", am = true))
+    }
+
+    @Test
+    fun httpAllowlistIgnoresUserinfoHostSpoof() {
+        assertNull(
+            normalizeStreamUrl("http://serverroom.us:80@random-icecast.example/stream", am = true),
+        )
+        assertNull(normalizeStreamUrl("http://leanstream.co@evil.example/live"))
+        assertNull(normalizeStreamUrl("http://musicradio.com:443@evil.example/LBC1152", am = true))
+        assertEquals(
+            "http://radiokest.serverroom.us:6670/stream.mp3",
+            normalizeStreamUrl("http://radiokest.serverroom.us:6670/stream.mp3", am = true),
+        )
+        assertEquals(
+            "https://live.leanstream.co/CJOBAM-MP3",
+            normalizeStreamUrl("http://live.leanstream.co/CJOBAM-MP3"),
+        )
     }
 
     @Test

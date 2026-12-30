@@ -33,7 +33,8 @@ private val PRESET_WHITESPACE = Regex("""\s+""")
 
 /** Whether this dial entry has a playable stream (vs a real station we know of but can't stream). */
 val Station.hasStream: Boolean
-    get() = url.startsWith("https://") && !UNPLAYABLE_STREAM.containsMatchIn(url)
+    get() = (url.startsWith("https://") || url.startsWith("http://")) &&
+        !UNPLAYABLE_STREAM.containsMatchIn(url)
 
 /**
  * Compact preset-tile caption. Frequency is a poor discriminator across countries (88.5

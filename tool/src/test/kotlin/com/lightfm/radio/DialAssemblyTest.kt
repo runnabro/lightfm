@@ -650,6 +650,74 @@ class DialAssemblyTest {
     }
 
     @Test
+    fun httpIcecastAmAttachesWithoutLeftoverPack() {
+        val fcc = listOf(FccStation("KEST", 1450.0, 37.78, -122.42))
+        val kestUrl = "http://radiokest.serverroom.us:6670/stream.mp3"
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("kest", "KEST 1450 AM", kestUrl, frequency = 1450.0),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_US,
+            lat = 37.77,
+            lon = -122.42,
+            countryCode = "US",
+            fccAmStations = fcc,
+        )
+        val ch = exactChannelForKhz(AM_US, 1450)!!
+        assertEquals("KEST", dial[ch]?.name)
+        assertEquals(kestUrl, dial[ch]?.url)
+        assertTrue(dial[ch]!!.hasStream)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun cjobLeanstreamHttpUpgradeAttachesOnCaOverlay() {
+        val ised = listOf(OfcomStation("CJOB", 680.0, 49.90, -97.14))
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station(
+                    "cjob",
+                    "CJOB 680 Winnipeg, MB",
+                    "https://live.leanstream.co/CJOBAM-MP3",
+                    frequency = 680.0,
+                ),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_US,
+            lat = 49.90,
+            lon = -97.14,
+            amLicenseStations = ised,
+            countryCode = "CA",
+        )
+        val ch = exactChannelForKhz(AM_US, 680)!!
+        assertEquals("CJOB", dial[ch]?.name)
+        assertEquals("https://live.leanstream.co/CJOBAM-MP3", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+    }
+
+    @Test
+    fun lbcMusicradioHttpUpgradeAttachesOnGbOverlay() {
+        val ofcom = listOf(OfcomStation("LBC", 1152.0, 51.51, -0.13))
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("lbc", "LBC 1152", "https://media-ice.musicradio.com/LBC1152", frequency = 1152.0),
+                Station("web", "Community Web", "https://web.example/live"),
+            ),
+            grid = AM_R1,
+            lat = 51.51,
+            lon = -0.13,
+            amLicenseStations = ofcom,
+            countryCode = "GB",
+        )
+        val ch = exactChannelForKhz(AM_R1, 1152)!!
+        assertEquals("LBC", dial[ch]?.name)
+        assertEquals("https://media-ice.musicradio.com/LBC1152", dial[ch]?.url)
+        assertTrue(dial.values.none { it.name.contains("Community") })
+    }
+
+    @Test
     fun overlayCftrCallInTitleAttachesWithoutUniqueFallback() {
         val ised = listOf(OfcomStation("CFTR", 680.0, 43.21, -79.61))
         val dial = DialAssembly.buildAmDial(
