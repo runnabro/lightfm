@@ -282,6 +282,15 @@ internal fun amRbNamesOtherCall(
     val rbCalls = amCompleteCallTokens(hay)
     if (rbCalls.isEmpty()) return false
     val own = licenseeCallBases(licensee, remaps)
+    val current = licensee.callSign?.takeIf { it.isNotBlank() }?.let { UsFmStreamRules.callBase(it) }
+        ?: UsFmStreamRules.callBase(licensee.name)
+    val former = own.filter { it != current }.toSet()
+    if (former.isNotEmpty() && amCandidateRawTokens(hay).any { tok ->
+            amTokenIsExplicitFm(tok) && UsFmStreamRules.callBase(tok) in former
+        }
+    ) {
+        return true
+    }
     return rbCalls.any { it !in own }
 }
 
@@ -355,17 +364,22 @@ internal fun amCallTokenMatches(
     khz: Int? = null,
     remaps: List<AmCallRemap> = emptyList(),
 ): Boolean {
+    val current = UsFmStreamRules.callBase(call)
     val bases = AmCallRemaps.ownBases(call, khz, remaps)
     if (bases.isEmpty()) return false
+    val former = bases.filter { it != current }.toSet()
     val want = HashSet<String>()
     for (base in bases) {
         want.add(base)
         want.add("${base}AM")
-        want.add("${base}FM")
+        if (base !in former) want.add("${base}FM")
     }
-    return amCandidateTokens(candidate).any { tok ->
-        tok in want || StreamOverrides.matchKey(tok) in want
+    for (rawTok in amCandidateRawTokens(candidate)) {
+        if (amTokenIsExplicitFm(rawTok) && UsFmStreamRules.callBase(rawTok) in former) continue
+        val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
+        if (windows.any { tok -> tok in want || StreamOverrides.matchKey(tok) in want }) return true
     }
+    return false
 }
 
 internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
@@ -380,10 +394,22 @@ internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
     }
 }
 
+private fun amCandidateRawTokens(candidate: String): Sequence<String> =
+    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }
+
 private fun amCandidateTokens(candidate: String): Sequence<String> =
-    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }.flatMap { tok ->
+    amCandidateRawTokens(candidate).flatMap { tok ->
         if ('-' in tok) hyphenWindows(tok) else sequenceOf(tok)
     }
+
+/** WMAL-FM / WMALFM is a separate FM service, not the former AM call. */
+private fun amTokenIsExplicitFm(tok: String): Boolean {
+    val key = StreamOverrides.streamKey(tok)
+    if (!key.endsWith("FM")) return false
+    val prefix = key.dropLast(2)
+    return prefix.length in 3..4 && prefix[0] in "KWNX" && prefix.all { it.isLetter() } &&
+        UsFmStreamRules.callBase(tok) == prefix
+}
 
 /** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
 private fun hyphenWindows(tok: String): Sequence<String> {

@@ -166,6 +166,8 @@ def load_am_call_remaps(path: Path = REMAPS) -> list[tuple[str, str, int]]:
             khz = int(parts[2].strip())
         except ValueError:
             continue
+        if not is_us_am_call(former) or not is_us_am_call(current):
+            continue
         if former == current or not (540 <= khz <= 1700 and khz % 10 == 0):
             continue
         ident = f"{former}->{current}@{khz}"
@@ -174,6 +176,11 @@ def load_am_call_remaps(path: Path = REMAPS) -> list[tuple[str, str, int]]:
         seen.add(ident)
         out.append((former, current, khz))
     return out
+
+
+def is_us_am_call(base: str) -> bool:
+    """Same 3–4-letter K/W rule as AmCallRemaps.parse."""
+    return 3 <= len(base) <= 4 and base[0] in "KW" and base.isalpha()
 
 
 def remapped_fcc_calls(
@@ -275,7 +282,7 @@ def _self_check() -> None:
         assert apply_dump(unrecognized_text, csv_path, cov_path) == 1
         assert csv_path.read_text(encoding="utf-8") == original_csv
         assert cov_path.read_text(encoding="utf-8") == original_cov
-    remap_text = "# comment\nKGO\tKSFO\t810\nWEPN\tWEPN\t1050\nBAD\nKFMB\tKGB\t761\n"
+    remap_text = "# comment\nKGO\tKSFO\t810\nWEPN\tWEPN\t1050\nBAD\tKSFO\t810\nBAD\nKFMB\tKGB\t761\n"
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as tmp:
         tmp.write(remap_text)
         tmp_path = Path(tmp.name)

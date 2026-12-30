@@ -14,6 +14,7 @@ class AmCallRemapsTest {
             "KFMB\tKGB\t760\n" +
             "WMAL\tWSBN\t630\n" +
             "WEPN\tWEPN\t1050\n" +
+            "BAD\tKSFO\t810\n" +
             "BAD\n" +
             "KFMB\tKGB\t761\n"
         ).toByteArray()
@@ -82,6 +83,10 @@ class AmCallRemapsTest {
         assertFalse(amCallTokenMatches("KSFO", "810 WGY", 810, remaps))
         assertFalse(amCallTokenMatches("KJR", "950 KJRG", 950, remaps))
         assertFalse(amCallTokenMatches("WEPN", "ESPN 880 WHSQ", 1050, remaps))
+        assertTrue(amCallTokenMatches("WSBN", "630 WMAL", 630, remaps))
+        assertTrue(amCallTokenMatches("WSBN", "WMAL-AM 630", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "630 AM / WMAL-FM", 630, remaps))
+        assertFalse(amCallTokenMatches("WSBN", "WMALFM 630", 630, remaps))
     }
 
     @Test
@@ -102,6 +107,23 @@ class AmCallRemapsTest {
         assertFalse(amUniqueOnChannelMayAttach(ksfo, wgy, remaps))
         assertFalse(amRbNamesOtherCall(ksfo, kgo, remaps))
         assertTrue(amRbNamesOtherCall(ksfo, wgy, remaps))
+
+        val wsbn = Station(
+            uuid = "WSBN",
+            name = "WSBN",
+            url = "",
+            callSign = "WSBN",
+            frequency = 630.0,
+            frequencyKhz = 630,
+        )
+        val wmalAm = Station("wmal", "630 WMAL", "https://wsbn.example/am", frequency = 630.0)
+        val wmalFm = Station("wmalfm", "630 AM / WMAL-FM", "https://wmal.example/fm", frequency = 630.0)
+        assertTrue(amLicenseeMatchesRb(wsbn, wmalAm, remaps))
+        assertFalse(amLicenseeMatchesRb(wsbn, wmalFm, remaps))
+        assertTrue(amUniqueOnChannelMayAttach(wsbn, wmalAm, remaps))
+        assertFalse(amUniqueOnChannelMayAttach(wsbn, wmalFm, remaps))
+        assertFalse(amRbNamesOtherCall(wsbn, wmalAm, remaps))
+        assertTrue(amRbNamesOtherCall(wsbn, wmalFm, remaps))
     }
 
     @Test
