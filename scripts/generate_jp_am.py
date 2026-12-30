@@ -104,14 +104,8 @@ def catalog_from_mic(payload: dict) -> list[tuple[str, int, str]]:
     return out
 
 
-def geocode(address: str) -> tuple[float, float] | None:
-    """Return coords, None for a genuine no-match, or raise GeocodeError."""
-    q = urllib.parse.urlencode({"q": address})
-    try:
-        blob = _request(f"{GSI_SEARCH}?{q}", timeout=30)
-        rows = json.loads(blob.decode("utf-8"))
-    except Exception as e:  # noqa: BLE001 — abort regen rather than a partial catalog
-        raise GeocodeError(f"GSI lookup failed for {address}: {e}") from e
+def gsi_coords(rows: object, address: str) -> tuple[float, float] | None:
+    """Parse a GSI JSON body. Empty list is a no-match; a hit without coords aborts."""
     if not isinstance(rows, list):
         raise GeocodeError(f"GSI lookup returned non-list for {address}")
     if not rows:
@@ -119,7 +113,7 @@ def geocode(address: str) -> tuple[float, float] | None:
     geom = (rows[0] or {}).get("geometry") or {}
     coords = geom.get("coordinates") or []
     if len(coords) < 2:
-        return None
+        raise GeocodeError(f"GSI lookup had missing coordinates for {address}")
     try:
         lon, lat = float(coords[0]), float(coords[1])
     except (TypeError, ValueError) as e:
@@ -128,6 +122,17 @@ def geocode(address: str) -> tuple[float, float] | None:
     if not (lat_lo <= lat <= lat_hi and lon_lo <= lon <= lon_hi):
         return None
     return lat, lon
+
+
+def geocode(address: str) -> tuple[float, float] | None:
+    """Return coords, None for a genuine no-match, or raise GeocodeError."""
+    q = urllib.parse.urlencode({"q": address})
+    try:
+        blob = _request(f"{GSI_SEARCH}?{q}", timeout=30)
+        rows = json.loads(blob.decode("utf-8"))
+    except Exception as e:  # noqa: BLE001 — abort regen rather than a partial catalog
+        raise GeocodeError(f"GSI lookup failed for {address}: {e}") from e
+    return gsi_coords(rows, address)
 
 
 def with_coords(
@@ -225,6 +230,17 @@ def _self_check() -> None:
     assert catalog_from_mic({"musen": []}) == []
     assert first_location("埼玉県久喜市\n東京都渋谷区") == "埼玉県久喜市"
     assert first_location("*****\n東京都渋谷区") == ""
+    assert gsi_coords([], "x") is None
+    try:
+        gsi_coords([{"geometry": {"type": "Point"}}], "x")
+    except GeocodeError:
+        pass
+    else:
+        raise AssertionError("expected GeocodeError for a hit without coordinates")
+    assert gsi_coords([{"geometry": {"coordinates": [139.6669, 36.0622]}}], "x") == (
+        36.0622,
+        139.6669,
+    )
 
 
 def main() -> None:
