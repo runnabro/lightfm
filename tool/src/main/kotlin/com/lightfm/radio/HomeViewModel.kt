@@ -537,7 +537,7 @@ class HomeViewModel(
         lastAmSnapshot: Map<Int, Station> = emptyMap(),
     ): Map<Int, Station> {
         val ov = overlay(countryCode)
-        val pins = ov.streamOverrides + ov.bbcStreamOverrides + ov.rteStreamOverrides
+        val pins = ov.amDialPins
         return DialAssembly.buildAmDial(
             rb = located.amStations,
             grid = grid,

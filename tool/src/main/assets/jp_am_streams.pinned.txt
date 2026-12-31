@@ -1,0 +1,10 @@
+# NHK Radio 1 radiru HLS from https://www.nhk.or.jp/radio/config/config_web.xml
+# Commercial Tokyo AM (JOKR/JOLF/JOQR/JORF) is radiko-auth only — no public pin.
+JOAK	https://simul2.drdi.st.nhk/live/3/joined/master.m3u8	JOAK
+JOBK	https://simul2.drdi.st.nhk/live/12/joined/master.m3u8	JOBK
+JOCK	https://simul2.drdi.st.nhk/live/10/joined/master.m3u8	JOCK
+JOFK	https://simul2.drdi.st.nhk/live/14/joined/master.m3u8	JOFK
+JOHK	https://simul2.drdi.st.nhk/live/8/joined/master.m3u8	JOHK
+JOIK	https://simul2.drdi.st.nhk/live/6/joined/master.m3u8	JOIK
+JOLK	https://simul2.drdi.st.nhk/live/18/joined/master.m3u8	JOLK
+JOZK	https://simul2.drdi.st.nhk/live/16/joined/master.m3u8	JOZK

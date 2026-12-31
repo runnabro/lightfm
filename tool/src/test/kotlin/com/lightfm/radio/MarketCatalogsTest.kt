@@ -61,9 +61,47 @@ class MarketCatalogsTest {
         assertFalse(ov.hasLicenseTable)
         assertFalse(ov.hasAmLicenseTable)
         assertTrue(ov.streamOverrides.isEmpty())
+        assertTrue(ov.amStreamOverrides.isEmpty())
         assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.fccStations.isEmpty())
         assertTrue(ov.amLicenseStations.isEmpty())
+    }
+
+    @Test
+    fun genericAmDialPinsOmitFmStreamOverrides() {
+        val joakFm = StreamOverride("https://fm.example/joak", "JOAK")
+        val joakAm = StreamOverride("https://simul.example/r1", "JOAK")
+        val jp = MarketOverlay(
+            amStreamOverrides = mapOf(StreamOverrides.matchKey("JOAK") to joakAm),
+            countryCode = "JP",
+            streamOverrides = mapOf(StreamOverrides.matchKey("JOAK") to joakFm),
+        )
+        assertEquals(joakAm.url, jp.amDialPins[StreamOverrides.matchKey("JOAK")]?.url)
+        assertEquals(1, jp.amDialPins.size)
+
+        val talk = StreamOverride("https://talk.example/live", "talkSPORT")
+        val gb = MarketOverlay(
+            countryCode = "GB",
+            streamOverrides = mapOf(StreamOverrides.matchKey("talkSPORT") to talk),
+        )
+        assertEquals(talk.url, gb.amDialPins[StreamOverrides.matchKey("talkSPORT")]?.url)
+    }
+
+    @Test
+    fun genericAmPinsStayOutOfFmStreamOverrides() {
+        val assets = mapOf(
+            "jp_am_streams.pinned.txt" to "JOAK\thttps://simul.example/r1\tJOAK\n".toByteArray(),
+            "jp_streams.pinned.txt" to "JOAK\thttps://fm.example/joak\tJOAK\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("JP") { assets[it] }
+        assertEquals(
+            "https://fm.example/joak",
+            ov.streamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+        )
+        assertEquals(
+            "https://simul.example/r1",
+            ov.amStreamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+        )
     }
 
     @Test

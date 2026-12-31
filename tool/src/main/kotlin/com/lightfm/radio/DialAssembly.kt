@@ -250,14 +250,110 @@ internal fun amLicenseeMatchesRb(
 ): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    if (amNhkr1Row(rb.name, rb.tags)) return amNhkr1IdentifiesLicensee(licensee, hay)
+    val alias = amMwBrandAliasCall(hay)
+    if (alias != null) return licenseeOwnCall(licensee) == alias
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
     if (call != null) return amCallTokenMatches(call, hay, amKhzOf(licensee), remaps)
     return amBrandNameAffinity(licensee.name, hay)
 }
 
-/** ISED CA overlay names are calls; Ofcom MF names are brands. */
-internal fun amOverlayCallSign(name: String, countryCode: String?): String? =
-    if (countryCode.equals("CA", ignoreCase = true) && name.isNotBlank()) name else null
+/** ISED CA / MIC JP / ACMA AU overlay names are calls; Ofcom MF names are brands. */
+internal fun amOverlayCallSign(name: String, countryCode: String?): String? {
+    if (name.isBlank()) return null
+    val cc = countryCode?.uppercase() ?: return null
+    return if (cc == "CA" || cc == "JP" || cc == "AU") name else null
+}
+
+/** NHK AM / Radio 1: JO*K keys, JO*G locals (JOTG), JO*P (JOFP). JOKR / JOQR / JOAM are not. */
+private val AM_JP_RADIO1_CALL = Regex("^JO[A-Z][KGP]$")
+
+internal fun amJpRadio1Licensee(licensee: Station): Boolean {
+    val call = licensee.callSign?.takeIf { it.isNotBlank() } ?: licensee.name
+    return AM_JP_RADIO1_CALL.matches(UsFmStreamRules.callBase(call))
+}
+
+internal fun amUnparsedNhkr1(name: String, tags: String? = null): Boolean {
+    if (!amKeepUnparsedMwBrand(name, tags)) return false
+    val n = name.uppercase().trim()
+    val tagText = tags?.uppercase()?.trim().orEmpty()
+    return n.startsWith("NHK") || tagText.startsWith("NHK")
+}
+
+/** Parsed kHz rows ("1071 NHK Radio 1 Hiroshima" / "1071 NHK AM Hiroshima"). */
+private val AM_NHKR1_BRAND = Regex("""(?<![A-Z0-9])NHK\s+(?:RADIO\s+1|AM)(?![A-Z0-9])""")
+
+internal fun amNhkr1Row(name: String, tags: String? = null): Boolean {
+    if (amMwBrandIsSibling(name, tags)) return false
+    val n = name.uppercase()
+    val tagText = tags?.uppercase().orEmpty()
+    return AM_NHKR1_BRAND.containsMatchIn(n) || AM_NHKR1_BRAND.containsMatchIn(tagText)
+}
+
+/** ABC Sydney / ABC Radio Sydney is 2BL; unique-on-channel must not give it to 6KP 702. */
+private val AM_ABC_SYDNEY = Regex("""(?<![A-Z0-9])ABC(?:\s+RADIO)?\s+SYDNEY(?![A-Z0-9])""")
+private const val AM_ABC_SYDNEY_CALL = "2BL"
+
+internal fun amMwBrandAliasCall(hay: String): String? {
+    val n = hay.uppercase()
+    return if (AM_ABC_SYDNEY.containsMatchIn(n)) AM_ABC_SYDNEY_CALL else null
+}
+
+private val AM_NHKR1_REGION_CALLS = listOf(
+    Regex("(?<![A-Z0-9])FUKUOKA(?![A-Z0-9])|福岡") to "JOLK",
+    Regex("(?<![A-Z0-9])HIROSHIMA(?![A-Z0-9])|広島") to "JOFK",
+    Regex("(?<![A-Z0-9])MATSUYAMA(?![A-Z0-9])|松山") to "JOZK",
+    Regex("(?<![A-Z0-9])NAGOYA(?![A-Z0-9])|名古屋") to "JOCK",
+    Regex("(?<![A-Z0-9])OSAKA(?![A-Z0-9])|大阪") to "JOBK",
+    Regex("(?<![A-Z0-9])SAPPORO(?![A-Z0-9])|札幌") to "JOIK",
+    Regex("(?<![A-Z0-9])SENDAI(?![A-Z0-9])|仙台") to "JOHK",
+    Regex("(?<![A-Z0-9])TOKYO(?![A-Z0-9])|東京") to "JOAK",
+)
+
+internal fun amNhkr1RegionCall(hay: String): String? {
+    val n = hay.uppercase()
+    val hits = LinkedHashSet<String>()
+    for ((re, call) in AM_NHKR1_REGION_CALLS) {
+        if (re.containsMatchIn(hay) || re.containsMatchIn(n)) hits.add(call)
+    }
+    return hits.singleOrNull()
+}
+
+/** JO* tokens only; WEB and other KW tags are not NHK identity. */
+private val AM_JP_CALL_TOKEN = Regex("^JO[A-Z]{2,3}$")
+
+/** JONK-AM → JONK after callBase yields JONKAM; bare JOAM stays JOAM. */
+internal fun amJpCallWithoutAmSuffix(token: String): String? {
+    if (AM_JP_CALL_TOKEN.matches(token)) return token
+    if (token.endsWith("AM")) {
+        val base = token.removeSuffix("AM")
+        if (AM_JP_CALL_TOKEN.matches(base)) return base
+    }
+    return null
+}
+
+internal fun amNhkr1NamedJpCalls(hay: String): Set<String> {
+    val out = LinkedHashSet<String>()
+    for (tok in amCompleteCallTokens(hay)) {
+        amJpCallWithoutAmSuffix(tok)?.let { out.add(it) }
+    }
+    return out
+}
+
+internal fun amNhkr1IdentifiesLicensee(licensee: Station, hay: String): Boolean {
+    if (!amJpRadio1Licensee(licensee)) return false
+    val own = licenseeOwnCall(licensee)
+    val named = amNhkr1NamedJpCalls(hay)
+    if (named.size > 1) return false
+    if (named.size == 1) return own in named
+    val region = amNhkr1RegionCall(hay) ?: return false
+    return region == own
+}
+
+private fun licenseeOwnCall(licensee: Station): String =
+    UsFmStreamRules.callBase(
+        licensee.callSign?.takeIf { it.isNotBlank() } ?: licensee.name,
+    )
 
 /**
  * After complete-token match, a licensee with no URL may take the only remaining
@@ -270,6 +366,7 @@ internal fun amUniqueOnChannelMayAttach(
 ): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     if (amLicenseeMatchesRb(licensee, rb, remaps)) return true
+    if (amNhkr1Row(rb.name, rb.tags)) return false
     return !amRbNamesOtherCall(licensee, rb, remaps)
 }
 
@@ -279,9 +376,11 @@ internal fun amRbNamesOtherCall(
     remaps: List<AmCallRemap> = emptyList(),
 ): Boolean {
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    val own = licenseeCallBases(licensee, remaps)
+    val alias = amMwBrandAliasCall(hay)
+    if (alias != null && alias !in own) return true
     val rbCalls = amCompleteCallTokens(hay)
     if (rbCalls.isEmpty()) return false
-    val own = licenseeCallBases(licensee, remaps)
     val current = licensee.callSign?.takeIf { it.isNotBlank() }?.let { UsFmStreamRules.callBase(it) }
         ?: UsFmStreamRules.callBase(licensee.name)
     val former = own.filter { it != current }.toSet()
