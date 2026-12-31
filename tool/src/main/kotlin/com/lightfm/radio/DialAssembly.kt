@@ -250,7 +250,7 @@ internal fun amLicenseeMatchesRb(
 ): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
-    if (amUnparsedNhkr1(rb.name, rb.tags)) return amNhkr1IdentifiesLicensee(licensee, hay)
+    if (amNhkr1Row(rb.name, rb.tags)) return amNhkr1IdentifiesLicensee(licensee, hay)
     val alias = amMwBrandAliasCall(hay)
     if (alias != null) return licenseeOwnCall(licensee) == alias
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
@@ -278,6 +278,16 @@ internal fun amUnparsedNhkr1(name: String, tags: String? = null): Boolean {
     val n = name.uppercase().trim()
     val tagText = tags?.uppercase()?.trim().orEmpty()
     return n.startsWith("NHK") || tagText.startsWith("NHK")
+}
+
+/** Parsed kHz rows ("1071 NHK Radio 1 Hiroshima") as well as unparsed MW-brand titles. */
+private val AM_NHKR1_BRAND = Regex("""(?<![A-Z0-9])NHK\s+RADIO\s+1(?![A-Z0-9])""")
+
+internal fun amNhkr1Row(name: String, tags: String? = null): Boolean {
+    if (amMwBrandIsSibling(name, tags)) return false
+    val n = name.uppercase()
+    val tagText = tags?.uppercase().orEmpty()
+    return AM_NHKR1_BRAND.containsMatchIn(n) || AM_NHKR1_BRAND.containsMatchIn(tagText)
 }
 
 /** ABC Sydney / ABC Radio Sydney is 2BL; unique-on-channel must not give it to 6KP 702. */
@@ -309,11 +319,18 @@ internal fun amNhkr1RegionCall(hay: String): String? {
     return hits.singleOrNull()
 }
 
+/** JO* tokens only; WEB and other KW tags are not NHK identity. */
+private val AM_JP_CALL_TOKEN = Regex("^JO[A-Z]{2,3}$")
+
+internal fun amNhkr1NamedJpCalls(hay: String): Set<String> =
+    amCompleteCallTokens(hay).filter { AM_JP_CALL_TOKEN.matches(it) }.toSet()
+
 internal fun amNhkr1IdentifiesLicensee(licensee: Station, hay: String): Boolean {
     if (!amJpRadio1Licensee(licensee)) return false
     val own = licenseeOwnCall(licensee)
-    val named = amCompleteCallTokens(hay)
-    if (named.isNotEmpty()) return own in named
+    val named = amNhkr1NamedJpCalls(hay)
+    if (named.size > 1) return false
+    if (named.size == 1) return own in named
     val region = amNhkr1RegionCall(hay) ?: return false
     return region == own
 }
@@ -334,6 +351,7 @@ internal fun amUniqueOnChannelMayAttach(
 ): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     if (amLicenseeMatchesRb(licensee, rb, remaps)) return true
+    if (amNhkr1Row(rb.name, rb.tags)) return false
     return !amRbNamesOtherCall(licensee, rb, remaps)
 }
 

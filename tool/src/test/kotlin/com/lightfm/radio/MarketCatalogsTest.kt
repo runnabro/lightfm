@@ -61,9 +61,27 @@ class MarketCatalogsTest {
         assertFalse(ov.hasLicenseTable)
         assertFalse(ov.hasAmLicenseTable)
         assertTrue(ov.streamOverrides.isEmpty())
+        assertTrue(ov.amStreamOverrides.isEmpty())
         assertTrue(ov.fccAmStations.isEmpty())
         assertTrue(ov.fccStations.isEmpty())
         assertTrue(ov.amLicenseStations.isEmpty())
+    }
+
+    @Test
+    fun genericAmPinsStayOutOfFmStreamOverrides() {
+        val assets = mapOf(
+            "jp_am_streams.pinned.txt" to "JOAK\thttps://simul.example/r1\tJOAK\n".toByteArray(),
+            "jp_streams.pinned.txt" to "JOAK\thttps://fm.example/joak\tJOAK\n".toByteArray(),
+        )
+        val ov = MarketCatalogs.load("JP") { assets[it] }
+        assertEquals(
+            "https://fm.example/joak",
+            ov.streamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+        )
+        assertEquals(
+            "https://simul.example/r1",
+            ov.amStreamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+        )
     }
 
     @Test

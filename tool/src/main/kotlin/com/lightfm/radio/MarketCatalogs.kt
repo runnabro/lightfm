@@ -4,10 +4,11 @@ package com.lightfm.radio
  * Optional per-country overlay on the generic Radio Browser path: a license table (true channels)
  * plus stream pins. US/GB/IE are the first three overlays; CA/JP/AU ship `{cc}_am.txt` on the
  * generic path. Any other ISO2 can drop in `{cc}_fm.txt` / `{cc}_am.txt` + `{cc}_streams*.txt`
- * without a new dial builder.
+ * (FM) and `{cc}_am_streams*.txt` (AM) without a new dial builder.
  */
 internal data class MarketOverlay(
     val amLicenseStations: List<OfcomStation> = emptyList(),
+    val amStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val bbcStreamOverrides: Map<String, StreamOverride> = emptyMap(),
     val countryCode: String,
     val fccAmStations: List<FccStation> = emptyList(),
@@ -84,6 +85,11 @@ internal object MarketCatalogs {
         val prefix = cc.lowercase()
         return MarketOverlay(
             amLicenseStations = OfcomStations.parse(readAsset("${prefix}_am.txt")),
+            // AM-only: `{cc}_streams.pinned.txt` is still applied to FM via matchKey, which
+            // strips "(FM)", so JOAK Radio 1 must not live there.
+            amStreamOverrides = StreamOverrides.parse(readAsset("${prefix}_am_streams.txt")) +
+                StreamOverrides.parse(readAsset("${prefix}_am_streams.generated.txt")) +
+                StreamOverrides.parse(readAsset("${prefix}_am_streams.pinned.txt")),
             countryCode = cc,
             licenseStations = OfcomStations.parse(readAsset("${prefix}_fm.txt")),
             streamOverrides = StreamOverrides.parse(readAsset("${prefix}_streams.txt")) +

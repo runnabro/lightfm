@@ -77,7 +77,7 @@ class AmOverlayAssetsTest {
 
         val ov = MarketCatalogs.load("JP") { name ->
             when (name) {
-                "jp_am.txt", "jp_streams.pinned.txt" -> bundledAsset(name)
+                "jp_am.txt", "jp_am_streams.pinned.txt" -> bundledAsset(name)
                 else -> null
             }
         }
@@ -85,17 +85,27 @@ class AmOverlayAssetsTest {
         assertEquals(null, ov.usStreamCatalog)
         assertEquals(
             "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
-            ov.streamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+            ov.amStreamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
         )
         assertEquals(
             "https://simul2.drdi.st.nhk/live/18/joined/master.m3u8",
-            ov.streamOverrides[StreamOverrides.matchKey("JOLK")]?.url,
+            ov.amStreamOverrides[StreamOverrides.matchKey("JOLK")]?.url,
         )
         assertEquals(
             "https://simul2.drdi.st.nhk/live/16/joined/master.m3u8",
-            ov.streamOverrides[StreamOverrides.matchKey("JOZK")]?.url,
+            ov.amStreamOverrides[StreamOverrides.matchKey("JOZK")]?.url,
         )
-        assertNull(ov.streamOverrides[StreamOverrides.matchKey("JOKR")])
+        assertNull(ov.amStreamOverrides[StreamOverrides.matchKey("JOKR")])
+        assertNull(ov.streamOverrides[StreamOverrides.matchKey("JOAK")])
+        assertEquals("JOAK", StreamOverrides.matchKey("JOAK (FM)"))
+        val joakFm = Station("fm", "JOAK (FM)", "https://fm.example/joak")
+        val fmPinned = DialAssembly.applyPins(listOf(joakFm), ov.streamOverrides)
+        assertEquals("https://fm.example/joak", fmPinned[0].url)
+        val amLeaked = DialAssembly.applyPins(listOf(joakFm), ov.amStreamOverrides)
+        assertEquals(
+            "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
+            amLeaked[0].url,
+        )
     }
 
     @Test
