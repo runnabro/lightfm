@@ -199,6 +199,8 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   `am_call_remaps.txt` and counts FCC calls covered only via a former catalog key).
 - `ca_am.txt`: ISED broadcasting database `amstatio.dbf` ([baserad.zip](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip)), keep Canadian-province `BANNER == O` (operating), DDMMSS→decimal, skip 530 kHz and carrier-current. Regen: `python3 scripts/generate_ca_am.py`. Audit: `scripts/ca_am_coverage.txt`.
 - `ofcom_am.txt`: Ofcom TxParams MF (kHz + lat/long). Same 90 km nearest-transmitter logic as `ofcom_fm.txt`. Regen: `python3 scripts/generate_ofcom_am.py`. Audit: `scripts/gb_am_coverage.txt`.
+- `jp_am.txt`: MIC 無線局等情報検索 (特定地上基幹放送局 / 中波放送), JO* calls geocoded via GSI. Regen: `python3 scripts/generate_jp_am.py`. Audit: `scripts/jp_am_coverage.txt`.
+- `au_am.txt`: ACMA MF AM stations book (frequency order). National / commercial / community with a call; skip HPON. Regen: `python3 scripts/generate_au_am.py --text /path/to/mf-am-frequency-order.txt`. Audit: `scripts/au_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no
   auth), keep `brand.band == "FM"` as `CALL` and `brand.band == "AM"` as `CALL-AM`, take `brand.call`
   + `brand.name` + a `streamsV2[].urls[].href` (prefer a direct mp3/aac over a `.pls`), dedupe by
@@ -250,7 +252,7 @@ After community regen, review `scripts/uk_community_coverage.txt` for ambiguous 
 
 US, GB, and IE are **overlays** on the generic path: a transmitter TSV/CSV plus `KEY\url\tname` stream pins. A later market does not need `buildDialXx` — drop in `{cc}_fm.txt` (name/freq MHz/lat/lon) and/or `{cc}_am.txt` (name/freq kHz/lat/lon) plus `{cc}_streams.{pinned,generated}.txt` using the same formats as Ofcom/IE. Sparse-but-correct is enough; do not clone the US/UK/IE catalogs country by country.
 
-AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. HTTPS-first AM attach still uses HTTP Icecast when the host is a known MW CDN (upgrade to HTTPS) or an HTTP-only Icecast allowlist. US AM licensees come from bundled `fcc_am.csv`; GB from Ofcom MF (`ofcom_am.txt`, else `gb_am.txt`); Canada from ISED (`ca_am.txt` on the generic `{cc}_am.txt` path). Do not clone US stream catalogs onto CA/GB AM. BBC/RTÉ extra Radio Browser name queries still run on AM.
+AM reuses that overlay + Radio Browser fill, with two differences: Radio Browser only lands on a tick when the title parses to a region-valid AM kHz, and leftover stream packing (`fillEmptySlots`) is FM-only. Empty AM carriers stay empty/static — packing internet streams onto real kHz recreates the wrong-station-on-real-channel bug. HTTPS-first AM attach still uses HTTP Icecast when the host is a known MW CDN (upgrade to HTTPS) or an HTTP-only Icecast allowlist. US AM licensees come from bundled `fcc_am.csv`; GB from Ofcom MF (`ofcom_am.txt`, else `gb_am.txt`); Canada / Japan / Australia from ISED / MIC / ACMA (`ca_am.txt`, `jp_am.txt`, `au_am.txt` on the generic `{cc}_am.txt` path). Do not clone US stream catalogs onto CA/GB/JP/AU AM. BBC/RTÉ extra Radio Browser name queries still run on AM.
 
 ### Canada (CA)
 
@@ -258,6 +260,20 @@ Sparse AM overlay only — no bundled FM table and no US-style stream catalog:
 
 1. **Dial — ISED / CRTC-style AM** (`ca_am.txt`). Operating medium-wave licenses from ISED `amstatio.dbf`, nearest transmitter per 10 kHz channel within 90 km (ITU Region 2: 540–1700).
 2. **Streams** — Radio Browser (`countrycode=CA`) attaches when the title parses onto a licensed kHz. Empty AM ticks stay empty/static.
+
+### Japan (JP)
+
+Sparse AM overlay only — no bundled FM table and no US-style stream catalog:
+
+1. **Dial — MIC AM** (`jp_am.txt`). Licensed 特定地上基幹放送局 / 中波放送 with a JO* call, nearest transmitter per 9 kHz channel within 90 km (ITU Region 3: 531–1602). Relays published without a call stay off the table.
+2. **Streams** — Radio Browser (`countrycode=JP`) attaches when the title parses onto a licensed kHz. Empty AM ticks stay empty/static.
+
+### Australia (AU)
+
+Sparse AM overlay only — no bundled FM table and no US-style stream catalog:
+
+1. **Dial — ACMA MF AM** (`au_am.txt`). National / commercial / community transmitters from the stations book, nearest transmitter per 9 kHz channel within 90 km (ITU Region 3: 531–1602). HPON and call-less rows are omitted.
+2. **Streams** — Radio Browser (`countrycode=AU`) attaches when the title parses onto a licensed kHz. Empty AM ticks stay empty/static.
 
 ### Ireland (IE)
 

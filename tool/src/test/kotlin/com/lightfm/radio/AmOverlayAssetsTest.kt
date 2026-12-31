@@ -57,6 +57,55 @@ class AmOverlayAssetsTest {
         assertEquals("Talk Sport", ov.amLicenseStations.first { it.frequency == 1089.0 }.name)
     }
 
+    @Test
+    fun bundledJpAmPaintsTokyoAndOsakaWithin90Km() {
+        val rows = OfcomStations.parse(bundledAsset("jp_am.txt"))
+        assertTrue(rows.size in 80..250, "sparse JP AM, got ${rows.size}")
+        assertTrue(rows.all { AmGrid.REGION1.contains(Math.round(it.frequency).toInt()) })
+        assertTrue(rows.any { it.name == "JOAK" && it.frequency == 594.0 })
+        assertTrue(rows.any { it.name == "JONR" && it.frequency == 1008.0 })
+
+        val grid = AmGrid.REGION1.toDialGrid()
+        val tokyo = OfcomStations.near(rows, 35.68, 139.69, 90.0, grid)
+        assertEquals("JOAK", tokyo[grid.channelForFrequency(594.0)]?.name)
+        assertEquals("JOKR", tokyo[grid.channelForFrequency(954.0)]?.name)
+        assertTrue(tokyo.size in 4..30, "Tokyo 90 km AM, got ${tokyo.size}")
+
+        val osaka = OfcomStations.near(rows, 34.69, 135.50, 90.0, grid)
+        assertEquals("JONR", osaka[grid.channelForFrequency(1008.0)]?.name)
+
+        val ov = MarketCatalogs.load("JP") { name ->
+            if (name == "jp_am.txt") bundledAsset(name) else null
+        }
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(null, ov.usStreamCatalog)
+    }
+
+    @Test
+    fun bundledAuAmPaintsSydneyAndMelbourneWithin90Km() {
+        val rows = OfcomStations.parse(bundledAsset("au_am.txt"))
+        assertTrue(rows.size in 150..400, "sparse AU AM, got ${rows.size}")
+        assertTrue(rows.all { AmGrid.REGION1.contains(Math.round(it.frequency).toInt()) })
+        assertTrue(rows.any { it.name == "2GB" && it.frequency == 873.0 })
+        assertTrue(rows.any { it.name == "3AW" && it.frequency == 693.0 })
+        assertTrue(rows.none { it.name.isBlank() })
+
+        val grid = AmGrid.REGION1.toDialGrid()
+        val sydney = OfcomStations.near(rows, -33.87, 151.21, 90.0, grid)
+        assertEquals("2GB", sydney[grid.channelForFrequency(873.0)]?.name)
+        assertEquals("2BL", sydney[grid.channelForFrequency(702.0)]?.name)
+        assertTrue(sydney.size in 6..40, "Sydney 90 km AM, got ${sydney.size}")
+
+        val melbourne = OfcomStations.near(rows, -37.81, 144.96, 90.0, grid)
+        assertEquals("3AW", melbourne[grid.channelForFrequency(693.0)]?.name)
+
+        val ov = MarketCatalogs.load("AU") { name ->
+            if (name == "au_am.txt") bundledAsset(name) else null
+        }
+        assertTrue(ov.hasAmLicenseTable)
+        assertEquals(null, ov.usStreamCatalog)
+    }
+
     private fun bundledAsset(name: String): ByteArray {
         val candidates = listOf(
             File("../tool/src/main/assets/$name"),
