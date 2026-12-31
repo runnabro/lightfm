@@ -265,8 +265,8 @@ internal fun amOverlayCallSign(name: String, countryCode: String?): String? {
     return if (cc == "CA" || cc == "JP" || cc == "AU") name else null
 }
 
-/** NHK Radio 1 AM calls are JO + one letter + K (JOAK, JOBK). JOKR / JOQR are commercial. */
-private val AM_JP_RADIO1_CALL = Regex("^JO[A-Z]K$")
+/** NHK AM / Radio 1: JO*K keys, JO*G locals (JOTG), JO*P (JOFP). JOKR / JOQR / JOAM are not. */
+private val AM_JP_RADIO1_CALL = Regex("^JO[A-Z][KGP]$")
 
 internal fun amJpRadio1Licensee(licensee: Station): Boolean {
     val call = licensee.callSign?.takeIf { it.isNotBlank() } ?: licensee.name
@@ -280,8 +280,8 @@ internal fun amUnparsedNhkr1(name: String, tags: String? = null): Boolean {
     return n.startsWith("NHK") || tagText.startsWith("NHK")
 }
 
-/** Parsed kHz rows ("1071 NHK Radio 1 Hiroshima") as well as unparsed MW-brand titles. */
-private val AM_NHKR1_BRAND = Regex("""(?<![A-Z0-9])NHK\s+RADIO\s+1(?![A-Z0-9])""")
+/** Parsed kHz rows ("1071 NHK Radio 1 Hiroshima" / "1071 NHK AM Hiroshima"). */
+private val AM_NHKR1_BRAND = Regex("""(?<![A-Z0-9])NHK\s+(?:RADIO\s+1|AM)(?![A-Z0-9])""")
 
 internal fun amNhkr1Row(name: String, tags: String? = null): Boolean {
     if (amMwBrandIsSibling(name, tags)) return false
@@ -322,8 +322,23 @@ internal fun amNhkr1RegionCall(hay: String): String? {
 /** JO* tokens only; WEB and other KW tags are not NHK identity. */
 private val AM_JP_CALL_TOKEN = Regex("^JO[A-Z]{2,3}$")
 
-internal fun amNhkr1NamedJpCalls(hay: String): Set<String> =
-    amCompleteCallTokens(hay).filter { AM_JP_CALL_TOKEN.matches(it) }.toSet()
+/** JONK-AM → JONK after callBase yields JONKAM; bare JOAM stays JOAM. */
+internal fun amJpCallWithoutAmSuffix(token: String): String? {
+    if (AM_JP_CALL_TOKEN.matches(token)) return token
+    if (token.endsWith("AM")) {
+        val base = token.removeSuffix("AM")
+        if (AM_JP_CALL_TOKEN.matches(base)) return base
+    }
+    return null
+}
+
+internal fun amNhkr1NamedJpCalls(hay: String): Set<String> {
+    val out = LinkedHashSet<String>()
+    for (tok in amCompleteCallTokens(hay)) {
+        amJpCallWithoutAmSuffix(tok)?.let { out.add(it) }
+    }
+    return out
+}
 
 internal fun amNhkr1IdentifiesLicensee(licensee: Station, hay: String): Boolean {
     if (!amJpRadio1Licensee(licensee)) return false

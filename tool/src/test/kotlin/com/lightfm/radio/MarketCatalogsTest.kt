@@ -68,6 +68,26 @@ class MarketCatalogsTest {
     }
 
     @Test
+    fun genericAmDialPinsOmitFmStreamOverrides() {
+        val joakFm = StreamOverride("https://fm.example/joak", "JOAK")
+        val joakAm = StreamOverride("https://simul.example/r1", "JOAK")
+        val jp = MarketOverlay(
+            amStreamOverrides = mapOf(StreamOverrides.matchKey("JOAK") to joakAm),
+            countryCode = "JP",
+            streamOverrides = mapOf(StreamOverrides.matchKey("JOAK") to joakFm),
+        )
+        assertEquals(joakAm.url, jp.amDialPins[StreamOverrides.matchKey("JOAK")]?.url)
+        assertEquals(1, jp.amDialPins.size)
+
+        val talk = StreamOverride("https://talk.example/live", "talkSPORT")
+        val gb = MarketOverlay(
+            countryCode = "GB",
+            streamOverrides = mapOf(StreamOverrides.matchKey("talkSPORT") to talk),
+        )
+        assertEquals(talk.url, gb.amDialPins[StreamOverrides.matchKey("talkSPORT")]?.url)
+    }
+
+    @Test
     fun genericAmPinsStayOutOfFmStreamOverrides() {
         val assets = mapOf(
             "jp_am_streams.pinned.txt" to "JOAK\thttps://simul.example/r1\tJOAK\n".toByteArray(),

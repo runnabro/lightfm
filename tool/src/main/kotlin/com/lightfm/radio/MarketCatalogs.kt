@@ -18,6 +18,13 @@ internal data class MarketOverlay(
     val streamOverrides: Map<String, StreamOverride> = emptyMap(),
     val usStreamCatalog: UsStreamCatalog? = null,
 ) {
+    /** GB/IE/US keep FM+BBC+RTÉ pins on AM; generic overlays use `{cc}_am_streams*` only. */
+    val amDialPins: Map<String, StreamOverride>
+        get() = when (countryCode) {
+            "GB", "IE", "US" -> streamOverrides + bbcStreamOverrides + rteStreamOverrides +
+                amStreamOverrides
+            else -> amStreamOverrides
+        }
     val hasAmLicenseTable: Boolean get() = fccAmStations.isNotEmpty() || amLicenseStations.isNotEmpty()
     val hasLicenseTable: Boolean get() = fccStations.isNotEmpty() || licenseStations.isNotEmpty()
 }

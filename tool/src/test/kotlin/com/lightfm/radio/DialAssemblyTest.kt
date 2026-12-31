@@ -1128,7 +1128,10 @@ class DialAssemblyTest {
             Station("khz", "1370 kHz", "https://wlid.example/khz", frequency = 1370.0),
         ))
         assertTrue(amJpRadio1Licensee(Station("JOAK", "JOAK", "", callSign = "JOAK")))
+        assertTrue(amJpRadio1Licensee(Station("JOTG", "JOTG", "", callSign = "JOTG")))
+        assertTrue(amJpRadio1Licensee(Station("JOFP", "JOFP", "", callSign = "JOFP")))
         assertFalse(amJpRadio1Licensee(Station("JOKR", "JOKR", "", callSign = "JOKR")))
+        assertFalse(amJpRadio1Licensee(Station("JOAM", "JOAM", "", callSign = "JOAM")))
         assertTrue(amUnparsedNhkr1("NHK Radio 1"))
         assertTrue(amUnparsedNhkr1("NHK Radio 1 JOAK"))
         assertTrue(amUnparsedNhkr1("NHK Radio 1 Tokyo"))
@@ -1153,6 +1156,16 @@ class DialAssemblyTest {
         assertFalse(amNhkr1IdentifiesLicensee(joak, "NHK Radio 1 JONK web"))
         assertFalse(amNhkr1IdentifiesLicensee(joak, "NHK Radio 1 Tokyo JONK"))
         assertTrue(amNhkr1IdentifiesLicensee(jonk, "NHK Radio 1 Tokyo JONK"))
+        assertTrue(amNhkr1IdentifiesLicensee(jonk, "819 NHK Radio 1 JONK-AM"))
+        assertTrue(amNhkr1IdentifiesLicensee(jonk, "819 NHK Radio 1 JONKAM"))
+        assertEquals(setOf("JONK"), amNhkr1NamedJpCalls("819 NHK Radio 1 JONK-AM"))
+        assertEquals(setOf("JOAM"), amNhkr1NamedJpCalls("NHK Radio 1 JOAM"))
+        val jotg = Station("JOTG", "JOTG", "", callSign = "JOTG")
+        assertTrue(amNhkr1IdentifiesLicensee(jotg, "963 NHK Radio 1 JOTG"))
+        assertFalse(amNhkr1IdentifiesLicensee(joak, "963 NHK Radio 1 JOTG"))
+        assertTrue(amNhkr1Row("1071 NHK AM Hiroshima"))
+        assertTrue(amNhkr1IdentifiesLicensee(Station("JOFK", "JOFK", "", callSign = "JOFK"), "1071 NHK AM Hiroshima"))
+        assertFalse(amNhkr1IdentifiesLicensee(Station("JOWM", "JOWM", "", callSign = "JOWM"), "1071 NHK AM Hiroshima"))
         assertTrue(
             amLicenseeMatchesRb(
                 joak,
@@ -1301,6 +1314,89 @@ class DialAssemblyTest {
         )
         assertEquals(url, hiroshima[exactChannelForKhz(AM_R1, 1071)!!]?.url)
         assertEquals("JOFK", hiroshima[exactChannelForKhz(AM_R1, 1071)!!]?.name)
+    }
+
+    @Test
+    fun jpParsedNhkr1JotgAttachesWithoutEndingInK() {
+        val url = "https://nhk.example/aomori"
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("nhk", "963 NHK Radio 1 JOTG", url, frequency = 963.0),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = 40.82,
+            lon = 140.75,
+            amLicenseStations = listOf(OfcomStation("JOTG", 963.0, 40.8226, 140.7470)),
+            countryCode = "JP",
+        )
+        val ch = exactChannelForKhz(AM_R1, 963)!!
+        assertEquals("JOTG", dial[ch]?.name)
+        assertEquals(url, dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+    }
+
+    @Test
+    fun jpParsedNhkAmHiroshimaDoesNotAttachToJowm() {
+        val url = "https://nhk.example/am-hiroshima"
+        val rb = Station("nhk", "1071 NHK AM Hiroshima", url, frequency = 1071.0)
+        val jowm = Station("JOWM", "JOWM", "", callSign = "JOWM", frequencyKhz = 1071)
+        assertTrue(amNhkr1Row(rb.name))
+        assertFalse(amUniqueOnChannelMayAttach(jowm, rb))
+        val obihiro = DialAssembly.buildAmDial(
+            rb = listOf(rb, Station("web", "Internet Radio", "https://example.com/live")),
+            grid = AM_R1,
+            lat = 42.99,
+            lon = 143.20,
+            amLicenseStations = listOf(OfcomStation("JOWM", 1071.0, 42.9940, 143.1981)),
+            countryCode = "JP",
+        )
+        assertEquals("", obihiro[exactChannelForKhz(AM_R1, 1071)!!]?.url)
+        val hiroshima = DialAssembly.buildAmDial(
+            rb = listOf(rb),
+            grid = AM_R1,
+            lat = 34.45,
+            lon = 132.47,
+            amLicenseStations = listOf(OfcomStation("JOFK", 1071.0, 34.4519, 132.4717)),
+            countryCode = "JP",
+        )
+        assertEquals(url, hiroshima[exactChannelForKhz(AM_R1, 1071)!!]?.url)
+    }
+
+    @Test
+    fun jpUnparsedNhkr1TokyoJonkAttachesToJonk() {
+        val url = "https://nhk.example/nagano"
+        val named = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("nhk", "NHK Radio 1 Tokyo JONK", url),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = 36.65,
+            lon = 138.19,
+            amLicenseStations = listOf(OfcomStation("JONK", 819.0, 36.6485, 138.1948)),
+            countryCode = "JP",
+        )
+        assertEquals(url, named[exactChannelForKhz(AM_R1, 819)!!]?.url)
+        assertTrue(named.values.none { it.name == "Internet Radio" })
+        val web = DialAssembly.buildAmDial(
+            rb = listOf(Station("nhk", "NHK Radio 1 JONK web", url)),
+            grid = AM_R1,
+            lat = 36.65,
+            lon = 138.19,
+            amLicenseStations = listOf(OfcomStation("JONK", 819.0, 36.6485, 138.1948)),
+            countryCode = "JP",
+        )
+        assertEquals(url, web[exactChannelForKhz(AM_R1, 819)!!]?.url)
+        val hyphen = DialAssembly.buildAmDial(
+            rb = listOf(Station("nhk", "819 NHK Radio 1 JONK-AM", url, frequency = 819.0)),
+            grid = AM_R1,
+            lat = 36.65,
+            lon = 138.19,
+            amLicenseStations = listOf(OfcomStation("JONK", 819.0, 36.6485, 138.1948)),
+            countryCode = "JP",
+        )
+        assertEquals(url, hyphen[exactChannelForKhz(AM_R1, 819)!!]?.url)
     }
 
     @Test
