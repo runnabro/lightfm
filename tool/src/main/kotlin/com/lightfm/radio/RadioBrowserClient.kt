@@ -114,7 +114,7 @@ private val AM_NOT_CALL_TOKENS = setOf("KHZ", "KHZAM", "KHZFM")
  * "Lyca Gold 1035"). Not FM/POP/any letters.
  */
 private val AM_MW_BRAND = Regex(
-    """(?<![A-Z0-9])(?:TALKSPORT|LBC|LYCA(?:\s+GOLD)?|BBC\s+RADIO\s+5\s+LIVE|NHK\s+RADIO\s+1|ABC)(?![A-Z0-9])""",
+    """(?<![A-Z0-9])(?:TALKSPORT|LBC|LYCA(?:\s+GOLD)?|BBC\s+RADIO\s+5\s+LIVE|NHK\s+RADIO\s+1|ABC(?:\s+RADIO)?\s+SYDNEY)(?![A-Z0-9])""",
 )
 
 /**
@@ -126,7 +126,11 @@ private const val AM_UNPARSED_DECORATION =
     """(?:\s*\((?:\d+\s*K(?:BPS)?|AAC|MP3|OGG|OPUS)(?:\s+(?:AAC|MP3|OGG|OPUS))?\))?"""
 private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT$AM_UNPARSED_DECORATION\s*$""")
 private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE$AM_UNPARSED_DECORATION\s*$""")
-private val AM_UNPARSED_NHKR1 = Regex("""^NHK\s+RADIO\s+1$AM_UNPARSED_DECORATION\s*$""")
+private const val AM_NHKR1_PLACE =
+    """(?:JO[A-Z]K|TOKYO|SAPPORO|SENDAI|NAGOYA|OSAKA|HIROSHIMA|MATSUYAMA|FUKUOKA|東京|札幌|仙台|名古屋|大阪|広島|松山|福岡)"""
+private val AM_UNPARSED_NHKR1 = Regex(
+    """^NHK\s+RADIO\s+1(?:\s+$AM_NHKR1_PLACE)?$AM_UNPARSED_DECORATION\s*$""",
+)
 
 /**
  * Sibling MW services that must not attach to the primary overlay licensee.
@@ -661,6 +665,7 @@ class RadioBrowserClient(private val http: HttpClient) {
             "AU" to listOf(
                 "2GB",
                 "3AW",
+                "ABC Radio Sydney",
                 "ABC Sydney",
             ),
             "CA" to listOf(

@@ -1130,8 +1130,30 @@ class DialAssemblyTest {
         assertTrue(amJpRadio1Licensee(Station("JOAK", "JOAK", "", callSign = "JOAK")))
         assertFalse(amJpRadio1Licensee(Station("JOKR", "JOKR", "", callSign = "JOKR")))
         assertTrue(amUnparsedNhkr1("NHK Radio 1"))
+        assertTrue(amUnparsedNhkr1("NHK Radio 1 JOAK"))
+        assertTrue(amUnparsedNhkr1("NHK Radio 1 Tokyo"))
         assertFalse(amUnparsedNhkr1("NHK WORLD RADIO"))
         assertFalse(amUnparsedNhkr1("talkSPORT"))
+        val joak = Station("JOAK", "JOAK", "", callSign = "JOAK")
+        val jonk = Station("JONK", "JONK", "", callSign = "JONK")
+        val jokr = Station("JOKR", "JOKR", "", callSign = "JOKR")
+        assertFalse(amNhkr1IdentifiesLicensee(joak, "NHK Radio 1"))
+        assertFalse(amNhkr1IdentifiesLicensee(jonk, "NHK Radio 1"))
+        assertTrue(amNhkr1IdentifiesLicensee(joak, "NHK Radio 1 JOAK"))
+        assertFalse(amNhkr1IdentifiesLicensee(jonk, "NHK Radio 1 JOAK"))
+        assertTrue(amNhkr1IdentifiesLicensee(joak, "NHK Radio 1 Tokyo"))
+        assertFalse(amNhkr1IdentifiesLicensee(jonk, "NHK Radio 1 Tokyo"))
+        assertFalse(amNhkr1IdentifiesLicensee(jokr, "NHK Radio 1 Tokyo"))
+        assertEquals("2BL", amMwBrandAliasCall("702 ABC Sydney"))
+        assertEquals("2BL", amMwBrandAliasCall("ABC Radio Sydney 702"))
+        assertEquals(null, amMwBrandAliasCall("ABC Classic 999"))
+        val twobl = Station("2BL", "2BL", "", callSign = "2BL", frequencyKhz = 702)
+        val sixkp = Station("6KP", "6KP", "", callSign = "6KP", frequencyKhz = 702)
+        val abcSydney = Station("abc", "702 ABC Sydney", "https://abc.example/sydney", frequency = 702.0)
+        assertTrue(amLicenseeMatchesRb(twobl, abcSydney))
+        assertFalse(amLicenseeMatchesRb(sixkp, abcSydney))
+        assertTrue(amUniqueOnChannelMayAttach(twobl, abcSydney))
+        assertFalse(amUniqueOnChannelMayAttach(sixkp, abcSydney))
     }
 
     @Test
@@ -1164,8 +1186,8 @@ class DialAssemblyTest {
     }
 
     @Test
-    fun jpNhkr1UnparsedAttachesToJoakNotJokr() {
-        val dial = DialAssembly.buildAmDial(
+    fun jpNhkr1UnparsedStaysStaticUnlessCallOrRegion() {
+        val generic = DialAssembly.buildAmDial(
             rb = listOf(
                 Station("nhk", "NHK Radio 1", "https://nhk.example/r1"),
                 Station("world", "NHK WORLD RADIO", "https://nhkworld.example/live"),
@@ -1176,19 +1198,47 @@ class DialAssemblyTest {
             lon = 139.69,
             amLicenseStations = listOf(
                 OfcomStation("JOAK", 594.0, 36.0622, 139.6669),
+                OfcomStation("JONK", 819.0, 35.70, 139.70),
                 OfcomStation("JOKR", 954.0, 35.8176, 139.6780),
             ),
             countryCode = "JP",
         )
-        val joakCh = exactChannelForKhz(AM_R1, 594)!!
-        val jokrCh = exactChannelForKhz(AM_R1, 954)!!
-        assertEquals("JOAK", dial[joakCh]?.name)
-        assertEquals("https://nhk.example/r1", dial[joakCh]?.url)
-        assertEquals("JOKR", dial[jokrCh]?.name)
-        assertEquals("", dial[jokrCh]?.url)
-        assertTrue(dial.values.none { it.name.contains("WORLD") })
-        assertTrue(dial.values.none { it.name == "Internet Radio" })
-        assertEquals(2, dial.size)
+        assertEquals("", generic[exactChannelForKhz(AM_R1, 594)!!]?.url)
+        assertEquals("", generic[exactChannelForKhz(AM_R1, 819)!!]?.url)
+        assertEquals("", generic[exactChannelForKhz(AM_R1, 954)!!]?.url)
+        assertTrue(generic.values.none { it.name.contains("WORLD") })
+        assertTrue(generic.values.none { it.name == "Internet Radio" })
+
+        val named = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("nhk", "NHK Radio 1 JOAK", "https://nhk.example/joak"),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = 35.68,
+            lon = 139.69,
+            amLicenseStations = listOf(
+                OfcomStation("JOAK", 594.0, 36.0622, 139.6669),
+                OfcomStation("JONK", 819.0, 35.70, 139.70),
+            ),
+            countryCode = "JP",
+        )
+        assertEquals("https://nhk.example/joak", named[exactChannelForKhz(AM_R1, 594)!!]?.url)
+        assertEquals("", named[exactChannelForKhz(AM_R1, 819)!!]?.url)
+
+        val tokyo = DialAssembly.buildAmDial(
+            rb = listOf(Station("nhk", "NHK Radio 1 Tokyo", "https://nhk.example/tokyo")),
+            grid = AM_R1,
+            lat = 35.68,
+            lon = 139.69,
+            amLicenseStations = listOf(
+                OfcomStation("JOAK", 594.0, 36.0622, 139.6669),
+                OfcomStation("JONK", 819.0, 35.70, 139.70),
+            ),
+            countryCode = "JP",
+        )
+        assertEquals("https://nhk.example/tokyo", tokyo[exactChannelForKhz(AM_R1, 594)!!]?.url)
+        assertEquals("", tokyo[exactChannelForKhz(AM_R1, 819)!!]?.url)
     }
 
     @Test
@@ -1209,6 +1259,28 @@ class DialAssemblyTest {
         assertEquals("2BL", dial[ch]?.name)
         assertEquals("2BL", dial[ch]?.callSign)
         assertEquals(abcUrl, dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
+    }
+
+    @Test
+    fun au6kpDoesNotTakeAbcSydneyOn702() {
+        val abcUrl = "https://streaming.abc-cdn.net.au/audio/hls/localsydney.m3u8"
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("abc", "702 ABC Sydney", abcUrl, frequency = 702.0),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = -20.73,
+            lon = 116.85,
+            amLicenseStations = listOf(OfcomStation("6KP", 702.0, -20.791944, 116.893611)),
+            countryCode = "AU",
+        )
+        val ch = exactChannelForKhz(AM_R1, 702)!!
+        assertEquals("6KP", dial[ch]?.name)
+        assertEquals("6KP", dial[ch]?.callSign)
+        assertEquals("", dial[ch]?.url)
         assertTrue(dial.values.none { it.name == "Internet Radio" })
         assertEquals(1, dial.size)
     }

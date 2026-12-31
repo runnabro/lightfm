@@ -87,6 +87,14 @@ class AmOverlayAssetsTest {
             "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
             ov.streamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
         )
+        assertEquals(
+            "https://simul2.drdi.st.nhk/live/18/joined/master.m3u8",
+            ov.streamOverrides[StreamOverrides.matchKey("JOLK")]?.url,
+        )
+        assertEquals(
+            "https://simul2.drdi.st.nhk/live/16/joined/master.m3u8",
+            ov.streamOverrides[StreamOverrides.matchKey("JOZK")]?.url,
+        )
         assertNull(ov.streamOverrides[StreamOverrides.matchKey("JOKR")])
     }
 
