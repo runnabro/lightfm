@@ -1397,6 +1397,19 @@ class DialAssemblyTest {
             countryCode = "JP",
         )
         assertEquals(url, hyphen[exactChannelForKhz(AM_R1, 819)!!]?.url)
+        val compact = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("nhk", "NHK Radio 1 JONKAM", url),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = 36.65,
+            lon = 138.19,
+            amLicenseStations = listOf(OfcomStation("JONK", 819.0, 36.6485, 138.1948)),
+            countryCode = "JP",
+        )
+        assertEquals(url, compact[exactChannelForKhz(AM_R1, 819)!!]?.url)
+        assertTrue(compact.values.none { it.name == "Internet Radio" })
     }
 
     @Test

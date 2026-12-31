@@ -127,7 +127,7 @@ private const val AM_UNPARSED_DECORATION =
 private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT$AM_UNPARSED_DECORATION\s*$""")
 private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE$AM_UNPARSED_DECORATION\s*$""")
 private const val AM_NHKR1_PLACE =
-    """(?:JO[A-Z]{2,3}(?:-AM)?|TOKYO|SAPPORO|SENDAI|NAGOYA|OSAKA|HIROSHIMA|MATSUYAMA|FUKUOKA|東京|札幌|仙台|名古屋|大阪|広島|松山|福岡)"""
+    """(?:JO[A-Z]{2,3}(?:-AM|AM)?|TOKYO|SAPPORO|SENDAI|NAGOYA|OSAKA|HIROSHIMA|MATSUYAMA|FUKUOKA|東京|札幌|仙台|名古屋|大阪|広島|松山|福岡)"""
 private val AM_UNPARSED_NHKR1 = Regex(
     """^NHK\s+(?:RADIO\s+1|AM)(?![A-Z0-9])(?:\s+$AM_NHKR1_PLACE){0,2}(?:\s+WEB)?$AM_UNPARSED_DECORATION\s*$""",
 )

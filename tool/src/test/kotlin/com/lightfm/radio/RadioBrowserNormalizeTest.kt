@@ -405,6 +405,8 @@ class RadioBrowserNormalizeTest {
         assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 Tokyo"))
         assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 Tokyo JONK"))
         assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 JONK web"))
+        assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 JONKAM"))
+        assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 JONK-AM"))
         assertTrue(amKeepUnparsedMwBrand("NHK AM"))
         assertTrue(amKeepUnparsedMwBrand("NHK AM Tokyo"))
         assertFalse(amKeepUnparsedMwBrand("NHK Radio 1 Nagano"))
