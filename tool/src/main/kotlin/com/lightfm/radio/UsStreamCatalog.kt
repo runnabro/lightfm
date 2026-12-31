@@ -19,18 +19,20 @@ internal fun inferBroadcastBand(frequency: Double): BroadcastBand =
  * [overrideFor] picks the best simulcast for an FCC row by band heuristics, not merge order alone.
  *
  * AM catalog rows are keyed `CALL-AM` (stream key `CALLAM`) so they cannot attach to an FM tick.
- * Pass FM MHz or AM kHz; manual pins still win when they fit that band.
+ * Pass FM MHz or AM kHz; manual pins still win when they fit that band. AM call remaps
+ * (`am_call_remaps.txt`) also try the former call on that kHz.
  */
 class UsStreamCatalog private constructor(
-    private val manual: Map<String, StreamOverride>,
     private val layers: List<Map<String, StreamOverride>>,
+    private val manual: Map<String, StreamOverride>,
+    internal val amRemaps: List<AmCallRemap> = emptyList(),
 ) {
 
     fun overrideFor(callSign: String, frequency: Double): StreamOverride? =
         overrideFor(callSign, frequency, inferBroadcastBand(frequency))
 
     internal fun overrideFor(callSign: String, frequency: Double, band: BroadcastBand): StreamOverride? {
-        val keys = UsFmStreamRules.lookupKeys(callSign, band)
+        val keys = lookupKeysFor(callSign, frequency, band)
         for (key in keys) {
             val pin = manual[key] ?: continue
             if (UsFmStreamRules.fitsBand(pin, key, frequency, band)) return pin
@@ -63,6 +65,18 @@ class UsStreamCatalog private constructor(
             }
         }.thenBy { it.first }
 
+    private fun lookupKeysFor(callSign: String, frequency: Double, band: BroadcastBand): List<String> {
+        val keys = LinkedHashSet<String>()
+        keys.addAll(UsFmStreamRules.lookupKeys(callSign, band))
+        if (band == BroadcastBand.AM) {
+            val khz = Math.round(frequency).toInt()
+            for (former in AmCallRemaps.formerCalls(callSign, khz, amRemaps)) {
+                keys.addAll(UsFmStreamRules.lookupKeys(former, BroadcastBand.AM))
+            }
+        }
+        return keys.toList()
+    }
+
     companion object {
         fun from(
             radioGarden: ByteArray?,
@@ -72,8 +86,8 @@ class UsStreamCatalog private constructor(
             iheart: ByteArray?,
             manual: ByteArray?,
             simulcast: ByteArray? = null,
+            remaps: ByteArray? = null,
         ): UsStreamCatalog = UsStreamCatalog(
-            manual = StreamOverrides.parse(manual),
             layers = listOf(
                 StreamOverrides.parse(radioGarden),
                 StreamOverrides.parse(triton),
@@ -82,6 +96,8 @@ class UsStreamCatalog private constructor(
                 StreamOverrides.parse(iheart),
                 StreamOverrides.parse(simulcast),
             ),
+            manual = StreamOverrides.parse(manual),
+            amRemaps = AmCallRemaps.parse(remaps),
         )
     }
 }

@@ -27,6 +27,7 @@ class UsStreamCatalogTest {
         npr: String? = null,
         audacy: String? = null,
         manual: String? = null,
+        remaps: String? = null,
         simulcast: String? = null,
     ) = UsStreamCatalog.from(
         radioGarden = null,
@@ -36,6 +37,7 @@ class UsStreamCatalogTest {
         iheart = iheart?.toByteArray(),
         manual = manual?.toByteArray(),
         simulcast = simulcast?.toByteArray(),
+        remaps = remaps?.toByteArray(),
     )
 
     @Test
@@ -271,6 +273,17 @@ class UsStreamCatalogTest {
         assertTrue(cat.overrideFor("KJR", 950.0)!!.url.contains("zc2565"))
         assertEquals("950 KJRG", cat.overrideFor("KJRG", 950.0)?.name)
         assertTrue(cat.overrideFor("KJRG", 950.0)!!.url.contains("kjrg.example"))
+    }
+
+    @Test
+    fun espn880StillDoesNotRemapOntoWepn1050() {
+        val cat = catalog(
+            iheart = "WHSQ-AM\thttps://live.amperwave.net/direct/goodkarma-whsqamaac-ibc\tESPN 880\n",
+            remaps = "KGO\tKSFO\t810\n",
+        )
+        assertEquals("ESPN 880", cat.overrideFor("WHSQ", 880.0)?.name)
+        assertNull(cat.overrideFor("WEPN", 1050.0))
+        assertNull(cat.overrideFor("WEPN", 880.0))
     }
 
     @Test

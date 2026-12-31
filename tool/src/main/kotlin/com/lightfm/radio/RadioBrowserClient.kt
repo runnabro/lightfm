@@ -300,7 +300,7 @@ private fun sameFmSegment(text: String, a: IntRange, b: IntRange): Boolean {
 }
 
 /** FM glued to a call with a dash, en-dash, em-dash, or space ("3MBS FM", "3MBS–FM"). */
-private fun callHasAttachedFm(text: String, call: IntRange): Boolean =
+internal fun callHasAttachedFm(text: String, call: IntRange): Boolean =
     FM_LABEL.findAll(text).any { fm ->
         sameFmSegment(text, call, fm.range) && rangesTouchOnlyBySeparator(text, call, fm.range)
     }

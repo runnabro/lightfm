@@ -1,7 +1,17 @@
 US AM stream coverage audit (FCC unique call signs vs bundled streams)
 unique_fcc_am_calls: 4238
-covered_by_bundled_streams: 424
-still_no_stream: 3814
+covered_by_bundled_streams: 428
+covered_via_call_remap: 0
+still_no_stream: 3810
+
+## call remaps
+# former → current kHz (catalog/Radio Browser may still name former)
+KGO	KSFO	810
+KFMB	KGB	760
+WMAL	WSBN	630
+
+## remapped coverage (former catalog key, current FCC call still otherwise uncovered)
+(none)
 
 ## covered
 KAAY
@@ -17,6 +27,7 @@ KBMR
 KBOI
 KCBL
 KCBQ
+KCBS
 KCFC
 KCIS
 KCJB
@@ -33,6 +44,7 @@ KDLG
 KDOW
 KDUN
 KDYA
+KEAR
 KEBC
 KEIB
 KENI
@@ -80,6 +92,7 @@ KJCE
 KJFF
 KJNO
 KJPR
+KJR
 KKAT
 KKGM
 KKMS
@@ -230,6 +243,7 @@ WEEX
 WELI
 WEMB
 WENE
+WEPN
 WEZE
 WFDF
 WFIA
@@ -602,7 +616,6 @@ KCAX
 KCBC
 KCBF
 KCBI
-KCBS
 KCCB
 KCCC
 KCCE
@@ -744,7 +757,6 @@ KDYK
 KDYL
 KDYM
 KDZA
-KEAR
 KEBE
 KECR
 KEDA
@@ -1039,7 +1051,6 @@ KJOX
 KJOZ
 KJPG
 KJPW
-KJR
 KJRB
 KJRG
 KJSK
@@ -2502,7 +2513,6 @@ WEOA
 WEOK
 WEPG
 WEPM
-WEPN
 WERC
 WERE
 WERL

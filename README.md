@@ -174,6 +174,10 @@ cd ~/path/to/light-sdk && ./gradlew :tool:installDebug
    **top** precedence — always win. For the long-tail LPFMs in no directory: find the station's own
    HTTPS stream (its site's player / a directory) and add a row. E.g. `KEXC` (SF 92.7 = a KEXP Bay Area
    relay) → `https://kexp.streamguys1.com/kexp160.aac`.
+2f. **AM call remaps — `am_call_remaps.txt`** (`former\tcurrent\tkHz`). Facility call changes
+   (KGO→KSFO 810, KFMB→KGB 760, WMAL→WSBN 630). Catalog lookup and Radio Browser complete-token
+   match also try the former call **on that kHz only**, so WEPN 1050 cannot take ESPN 880 / WHSQ.
+   Does not leftover-pack empty AM ticks.
 3. **Everything else — Radio Browser** (public domain), matched to FCC first by **call sign**, then by
    **exact frequency** (nearest RB station on that channel — catches stations RB lists under a brand
    name like "Wild 94.9" rather than a call sign). Still-unmatched channels show the call sign and play
@@ -191,7 +195,8 @@ LightFM bundles direct stream URLs from broadcaster and station sources; it does
   `python3 scripts/generate_fcc_am.py`. Empty or unrecognized dumps (checked-in snapshots in
   `scripts/testdata/`) abort without rewriting the catalog, so streamless license ticks stay
   explicit. At runtime an empty bundled table keeps the last painted US AM snapshot instead of
-  collapsing to Radio Browser-only. Coverage audit: `scripts/us_am_coverage.txt`.
+  collapsing to Radio Browser-only. Coverage audit: `scripts/us_am_coverage.txt` (also lists
+  `am_call_remaps.txt` and counts FCC calls covered only via a former catalog key).
 - `ca_am.txt`: ISED broadcasting database `amstatio.dbf` ([baserad.zip](https://www.ic.gc.ca/engineering/BC_DBF_FILES/baserad.zip)), keep Canadian-province `BANNER == O` (operating), DDMMSS→decimal, skip 530 kHz and carrier-current. Regen: `python3 scripts/generate_ca_am.py`. Audit: `scripts/ca_am_coverage.txt`.
 - `ofcom_am.txt`: Ofcom TxParams MF (kHz + lat/long). Same 90 km nearest-transmitter logic as `ofcom_fm.txt`. Regen: `python3 scripts/generate_ofcom_am.py`. Audit: `scripts/gb_am_coverage.txt`.
 - `npr_streams.txt`: enumerate `https://station.api.npr.org/v3/stations/{orgId}` (orgId ~1..2300, no

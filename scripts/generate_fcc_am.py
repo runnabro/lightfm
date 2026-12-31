@@ -52,6 +52,7 @@ STREAM_CATALOGS = (
     "radiogarden_streams.txt",
     "simulcast_streams.txt",
 )
+REMAPS = ASSETS / "am_call_remaps.txt"
 
 
 def dms(hemi: str, deg: str, minutes: str, seconds: str) -> float:
@@ -147,16 +148,82 @@ def load_am_covered_calls() -> set[str]:
     return covered
 
 
+def load_am_call_remaps(path: Path = REMAPS) -> list[tuple[str, str, int]]:
+    """former, current, kHz — same TSV as bundled am_call_remaps.txt."""
+    if not path.exists():
+        return []
+    out: list[tuple[str, str, int]] = []
+    seen: set[str] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        raw = line.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        parts = raw.split("\t")
+        if len(parts) < 3:
+            continue
+        former, current = call_base(parts[0]), call_base(parts[1])
+        try:
+            khz = int(parts[2].strip())
+        except ValueError:
+            continue
+        if not is_us_am_call(former) or not is_us_am_call(current):
+            continue
+        if former == current or not (540 <= khz <= 1700 and khz % 10 == 0):
+            continue
+        ident = f"{former}->{current}@{khz}"
+        if ident in seen:
+            continue
+        seen.add(ident)
+        out.append((former, current, khz))
+    return out
+
+
+def is_us_am_call(base: str) -> bool:
+    """Same 3–4-letter K/W rule as AmCallRemaps.parse."""
+    return 3 <= len(base) <= 4 and base[0] in "KW" and base.isalpha()
+
+
+def remapped_fcc_calls(
+    rows: list[tuple[str, int, float, float]],
+    remaps: list[tuple[str, str, int]],
+    streams: set[str],
+) -> tuple[set[str], list[str]]:
+    """FCC current calls covered only via a former catalog key at that kHz."""
+    fcc_ticks = {(call, khz) for call, khz, _, _ in rows}
+    extra: set[str] = set()
+    hits: list[str] = []
+    for former, current, khz in remaps:
+        if (current, khz) not in fcc_ticks:
+            continue
+        if current in streams:
+            continue
+        if former in streams:
+            extra.add(current)
+            hits.append(f"{former} → {current} {khz}")
+    return extra, hits
+
+
 def write_coverage(rows: list[tuple[str, int, float, float]], path: Path) -> None:
     unique_calls = sorted({r[0] for r in rows})
     streams = load_am_covered_calls()
-    covered = [c for c in unique_calls if c in streams]
-    gap = [c for c in unique_calls if c not in streams]
+    remaps = load_am_call_remaps()
+    extra, remap_hits = remapped_fcc_calls(rows, remaps, streams)
+    covered = [c for c in unique_calls if c in streams or c in extra]
+    gap = [c for c in unique_calls if c not in streams and c not in extra]
+    remap_lines = [f"{former}\t{current}\t{khz}" for former, current, khz in remaps]
     lines = [
         "US AM stream coverage audit (FCC unique call signs vs bundled streams)",
         f"unique_fcc_am_calls: {len(unique_calls)}",
-        f"covered_by_bundled_streams: {len(covered)}",
+        f"covered_by_bundled_streams: {len(covered) - len(extra)}",
+        f"covered_via_call_remap: {len(extra)}",
         f"still_no_stream: {len(gap)}",
+        "",
+        "## call remaps",
+        "# former → current kHz (catalog/Radio Browser may still name former)",
+        *remap_lines,
+        "",
+        "## remapped coverage (former catalog key, current FCC call still otherwise uncovered)",
+        *(remap_hits or ["(none)"]),
         "",
         "## covered",
         *covered,
@@ -215,6 +282,20 @@ def _self_check() -> None:
         assert apply_dump(unrecognized_text, csv_path, cov_path) == 1
         assert csv_path.read_text(encoding="utf-8") == original_csv
         assert cov_path.read_text(encoding="utf-8") == original_cov
+    remap_text = "# comment\nKGO\tKSFO\t810\nWEPN\tWEPN\t1050\nBAD\tKSFO\t810\nBAD\nKFMB\tKGB\t761\n"
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as tmp:
+        tmp.write(remap_text)
+        tmp_path = Path(tmp.name)
+    try:
+        got = load_am_call_remaps(tmp_path)
+    finally:
+        tmp_path.unlink()
+    assert got == [("KGO", "KSFO", 810)]
+    remap_kgo = [("KGO", "KSFO", 810)]
+    assert remapped_fcc_calls([("KSFO", 560, 0.0, 0.0)], remap_kgo, {"KGO"}) == (set(), [])
+    extra, hits = remapped_fcc_calls([("KSFO", 810, 0.0, 0.0)], remap_kgo, {"KGO"})
+    assert extra == {"KSFO"} and hits == ["KGO → KSFO 810"]
+    assert remapped_fcc_calls([("KSFO", 810, 0.0, 0.0)], remap_kgo, {"KGO", "KSFO"}) == (set(), [])
 
 
 def main() -> None:

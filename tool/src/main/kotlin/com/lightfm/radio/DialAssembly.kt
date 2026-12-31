@@ -51,6 +51,7 @@ internal object DialAssembly {
     ): Map<Int, Station> {
         val dial = LinkedHashMap<Int, Station>()
         val amGrid = AmGrid.forCountry(countryCode)
+        val remaps = usStreamCatalog?.amRemaps.orEmpty()
         val pinned = parseAmFromTitles(applyPins(rb, pins), amGrid, countryCode)
         if (lat != null && lon != null) {
             if (fccAmStations.isNotEmpty()) {
@@ -93,6 +94,7 @@ internal object DialAssembly {
             dial,
             pinned,
             grid,
+            remaps,
             refreshExisting = fccAmStations.isEmpty() && usesUsFccAmSnapshot(countryCode) && dial.isNotEmpty(),
         )
         return dial
@@ -149,6 +151,7 @@ internal object DialAssembly {
         dial: MutableMap<Int, Station>,
         rb: List<Station>,
         grid: DialGrid,
+        remaps: List<AmCallRemap> = emptyList(),
         refreshExisting: Boolean = false,
     ) {
         val usedUuids = HashSet<String>()
@@ -163,7 +166,7 @@ internal object DialAssembly {
                 usedUuids.add(s.uuid)
                 continue
             }
-            if (!s.hasStream || !amLicenseeMatchesRb(existing, s)) continue
+            if (!s.hasStream || !amLicenseeMatchesRb(existing, s, remaps)) continue
             if (existing.hasStream &&
                 (!refreshExisting || isBundledAmOverride(existing) || existing.uuid in usedUuids)
             ) {
@@ -172,8 +175,8 @@ internal object DialAssembly {
             dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
             usedUuids.add(s.uuid)
         }
-        attachUnparsedMwBrands(dial, rb)
-        attachUniqueOnChannel(dial, rb, grid, usedUuids, refreshExisting)
+        attachUnparsedMwBrands(dial, rb, remaps)
+        attachUniqueOnChannel(dial, rb, grid, usedUuids, remaps, refreshExisting)
     }
 
     fun fillEmptySlots(
@@ -240,11 +243,15 @@ internal fun amKhzOf(station: Station): Int? {
 }
 
 /** Call/name overlap so 810 WGY cannot supply KSFO's stream. Empty ticks still take parsed kHz. */
-internal fun amLicenseeMatchesRb(licensee: Station, rb: Station): Boolean {
+internal fun amLicenseeMatchesRb(
+    licensee: Station,
+    rb: Station,
+    remaps: List<AmCallRemap> = emptyList(),
+): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
-    if (call != null) return amCallTokenMatches(call, hay)
+    if (call != null) return amCallTokenMatches(call, hay, amKhzOf(licensee), remaps)
     return amBrandNameAffinity(licensee.name, hay)
 }
 
@@ -256,28 +263,39 @@ internal fun amOverlayCallSign(name: String, countryCode: String?): String? =
  * After complete-token match, a licensee with no URL may take the only remaining
  * Radio Browser row on that kHz when it names this call or names no other call.
  */
-internal fun amUniqueOnChannelMayAttach(licensee: Station, rb: Station): Boolean {
+internal fun amUniqueOnChannelMayAttach(
+    licensee: Station,
+    rb: Station,
+    remaps: List<AmCallRemap> = emptyList(),
+): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
-    if (amLicenseeMatchesRb(licensee, rb)) return true
-    return !amRbNamesOtherCall(licensee, rb)
+    if (amLicenseeMatchesRb(licensee, rb, remaps)) return true
+    return !amRbNamesOtherCall(licensee, rb, remaps)
 }
 
-internal fun amRbNamesOtherCall(licensee: Station, rb: Station): Boolean {
+internal fun amRbNamesOtherCall(
+    licensee: Station,
+    rb: Station,
+    remaps: List<AmCallRemap> = emptyList(),
+): Boolean {
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
     val rbCalls = amCompleteCallTokens(hay)
     if (rbCalls.isEmpty()) return false
-    val own = licenseeCallBases(licensee)
+    val own = licenseeCallBases(licensee, remaps)
+    val current = licensee.callSign?.takeIf { it.isNotBlank() }?.let { UsFmStreamRules.callBase(it) }
+        ?: UsFmStreamRules.callBase(licensee.name)
+    val former = own.filter { it != current }.toSet()
+    if (amHayNamesFormerFm(hay, former)) return true
     return rbCalls.any { it !in own }
 }
 
-private fun licenseeCallBases(licensee: Station): Set<String> {
+private fun licenseeCallBases(licensee: Station, remaps: List<AmCallRemap>): Set<String> {
+    val khz = amKhzOf(licensee)
     val out = LinkedHashSet<String>()
     licensee.callSign?.takeIf { it.isNotBlank() }?.let {
-        val base = UsFmStreamRules.callBase(it)
-        if (base.length >= 3) out.add(base)
+        out.addAll(AmCallRemaps.ownBases(it, khz, remaps))
     }
-    val nameBase = UsFmStreamRules.callBase(licensee.name)
-    if (nameBase.length >= 3) out.add(nameBase)
+    out.addAll(AmCallRemaps.ownBases(licensee.name, khz, remaps))
     return out
 }
 
@@ -286,6 +304,7 @@ private fun attachUniqueOnChannel(
     rb: List<Station>,
     grid: DialGrid,
     usedUuids: Set<String>,
+    remaps: List<AmCallRemap>,
     refreshExisting: Boolean = false,
 ) {
     val byKhz = HashMap<Int, MutableList<Station>>()
@@ -306,13 +325,17 @@ private fun attachUniqueOnChannel(
         val candidates = byKhz[khz] ?: continue
         if (candidates.size != 1) continue
         val s = candidates[0]
-        if (!amUniqueOnChannelMayAttach(existing, s)) continue
+        if (!amUniqueOnChannelMayAttach(existing, s, remaps)) continue
         dial[ch] = existing.copy(uuid = s.uuid, url = s.url)
     }
 }
 
 /** Overlay ticks (Talk Sport, BBC Radio 5 live) take a matching MW brand that omitted kHz. */
-private fun attachUnparsedMwBrands(dial: MutableMap<Int, Station>, rb: List<Station>) {
+private fun attachUnparsedMwBrands(
+    dial: MutableMap<Int, Station>,
+    rb: List<Station>,
+    remaps: List<AmCallRemap>,
+) {
     val brands = rb.filter { it.hasStream && amKhzOf(it) == null }
     if (brands.isEmpty()) return
     val channels = dial.keys.toList()
@@ -320,7 +343,7 @@ private fun attachUnparsedMwBrands(dial: MutableMap<Int, Station>, rb: List<Stat
         val existing = dial[ch] ?: continue
         if (existing.hasStream) continue
         val hit = brands.firstOrNull {
-            amKeepUnparsedMwBrand(it.name, it.tags) && amLicenseeMatchesRb(existing, it)
+            amKeepUnparsedMwBrand(it.name, it.tags) && amLicenseeMatchesRb(existing, it, remaps)
         } ?: continue
         dial[ch] = existing.copy(uuid = hit.uuid, url = hit.url)
     }
@@ -330,13 +353,28 @@ private fun attachUnparsedMwBrands(dial: MutableMap<Int, Station>, rb: List<Stat
 private val AM_TOKEN_SPLIT = Regex("[^A-Z0-9-]+")
 
 /** KJR matches "950 KJR" / "KJR-AM", not KJRG. */
-internal fun amCallTokenMatches(call: String, candidate: String): Boolean {
-    val base = UsFmStreamRules.callBase(call)
-    if (base.length < 3) return false
-    val want = setOf(base, "${base}AM", "${base}FM")
-    return amCandidateTokens(candidate).any { tok ->
-        tok in want || StreamOverrides.matchKey(tok) in want
+internal fun amCallTokenMatches(
+    call: String,
+    candidate: String,
+    khz: Int? = null,
+    remaps: List<AmCallRemap> = emptyList(),
+): Boolean {
+    val current = UsFmStreamRules.callBase(call)
+    val bases = AmCallRemaps.ownBases(call, khz, remaps)
+    if (bases.isEmpty()) return false
+    val former = bases.filter { it != current }.toSet()
+    val want = HashSet<String>()
+    for (base in bases) {
+        want.add(base)
+        want.add("${base}AM")
+        if (base !in former) want.add("${base}FM")
     }
+    if (amHayNamesFormerFm(candidate, former)) return false
+    for (rawTok in amCandidateRawTokens(candidate)) {
+        val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
+        if (windows.any { tok -> tok in want || StreamOverrides.matchKey(tok) in want }) return true
+    }
+    return false
 }
 
 internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
@@ -351,10 +389,62 @@ internal fun amBrandNameAffinity(licensee: String, candidate: String): Boolean {
     }
 }
 
+private fun amCandidateRawTokens(candidate: String): Sequence<String> =
+    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }
+
 private fun amCandidateTokens(candidate: String): Sequence<String> =
-    candidate.uppercase().splitToSequence(AM_TOKEN_SPLIT).filter { it.isNotEmpty() }.flatMap { tok ->
+    amCandidateRawTokens(candidate).flatMap { tok ->
         if ('-' in tok) hyphenWindows(tok) else sequenceOf(tok)
     }
+
+/** WMAL-FM / WMALFM is a separate FM service, not the former AM call. */
+private fun amTokenIsExplicitFm(tok: String): Boolean {
+    val key = StreamOverrides.streamKey(tok)
+    if (!key.endsWith("FM")) return false
+    val prefix = key.dropLast(2)
+    return prefix.length in 3..4 && prefix[0] in "KWNX" && prefix.all { it.isLetter() } &&
+        UsFmStreamRules.callBase(tok) == prefix
+}
+
+/** `630-WMAL-FM` / `WMAL-FM-HD1` still expose a former FM suffix in a hyphen window. */
+private fun amTokenOrWindowsNameFormerFm(rawTok: String, former: Set<String>): Boolean {
+    if (former.isEmpty()) return false
+    val windows = if ('-' in rawTok) hyphenWindows(rawTok) else sequenceOf(rawTok)
+    return windows.any { tok ->
+        amTokenIsExplicitFm(tok) && UsFmStreamRules.callBase(tok) in former
+    }
+}
+
+/**
+ * Former AM aliases must not match a separate FM service: hyphen/glued (`WMAL-FM`,
+ * `WMALFM`), space-separated (`WMAL FM`), or a bare alias next to an FM MHz (`105.9 WMAL`).
+ * FM MHz in another `/` or `|` segment (`KGO 810 AM / FM 99.9`) is not that FM service.
+ */
+private fun amHayNamesFormerFm(hay: String, former: Set<String>): Boolean {
+    if (former.isEmpty()) return false
+    val n = hay.uppercase()
+    if (amCandidateRawTokens(n).any { amTokenOrWindowsNameFormerFm(it, former) }) return true
+    for (base in former) {
+        val re = Regex("(?<![A-Z])${Regex.escape(base)}(?:-AM|-FM|AM|FM)?(?![A-Z])")
+        for (m in re.findAll(n)) {
+            if (amTokenIsExplicitFm(m.value)) return true
+            if (callHasAttachedFm(n, m.range)) return true
+            val key = StreamOverrides.streamKey(m.value)
+            val amSuffixed = key.endsWith("AM") && UsFmStreamRules.callBase(m.value) == base
+            val segment = amSlashSegment(n, m.range)
+            if (!amSuffixed && UsFmStreamRules.fmFrequenciesInTitle(segment).isNotEmpty()) return true
+        }
+    }
+    return false
+}
+
+/** `/` and `|` split AM/FM simulcast titles so an FM MHz in the other segment does not veto. */
+private fun amSlashSegment(text: String, range: IntRange): String {
+    val breaks = charArrayOf('/', '|')
+    val start = text.lastIndexOfAny(breaks, range.first).let { if (it < 0) 0 else it + 1 }
+    val end = text.indexOfAny(breaks, range.last + 1).let { if (it < 0) text.length else it }
+    return text.substring(start, end)
+}
 
 /** CBKF-1-690 yields CBKF-1; 690-CBKF-1 yields CBKF-1; CFRB-1010 still yields CFRB. */
 private fun hyphenWindows(tok: String): Sequence<String> {
