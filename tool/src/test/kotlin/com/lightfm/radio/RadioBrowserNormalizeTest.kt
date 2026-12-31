@@ -74,6 +74,10 @@ class RadioBrowserNormalizeTest {
             "https://ais-sa1.streamon.fm/7681_64k.mp3",
             normalizeStreamUrl("http://ais-sa1.streamon.fm/7681_64k.mp3"),
         )
+        assertEquals(
+            "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
+            normalizeStreamUrl("http://simul2.drdi.st.nhk/live/3/joined/master.m3u8"),
+        )
     }
 
     @Test
@@ -294,6 +298,8 @@ class RadioBrowserNormalizeTest {
         assertEquals(900, parseAmKhz("XEW 900", "MX"))
         assertEquals(693, parseAmKhz("3AW 693", "AU"))
         assertEquals(594, parseAmKhz("JOAK 594", "JP"))
+        assertEquals(594, parseAmKhz("NHK Radio 1 594", "JP"))
+        assertEquals(702, parseAmKhz("702 ABC Sydney", "AU"))
         assertNull(parseAmKhz("88.5 KQED", "US"))
         assertNull(parseAmKhz("94.9", "US"))
         assertNull(parseAmKhz("Live 105", "US"))
@@ -363,6 +369,8 @@ class RadioBrowserNormalizeTest {
         assertTrue(caAm.contains("City News"))
         assertTrue(extraQueriesFor("GB", am = true).contains("Lyca Gold"))
         assertTrue(extraQueriesFor("AU", am = true).contains("3AW"))
+        assertTrue(extraQueriesFor("AU", am = true).contains("2GB"))
+        assertTrue(extraQueriesFor("AU", am = true).contains("ABC Sydney"))
         assertTrue(extraQueriesFor("JP", am = true).contains("NHK Radio 1"))
         assertTrue(extraQueriesFor("US", am = true).isEmpty())
         assertTrue(extraQueriesFor("IE", am = true).isEmpty())
@@ -383,6 +391,10 @@ class RadioBrowserNormalizeTest {
         assertEquals(680, parseAmKhz("CFTR \"City News 680\" Toronto, ON", "CA"))
         assertTrue(amKeepUnparsedMwBrand("talkSPORT"))
         assertTrue(amKeepUnparsedMwBrand("BBC Radio 5 Live (128k)"))
+        assertTrue(amKeepUnparsedMwBrand("NHK Radio 1"))
+        assertTrue(amKeepUnparsedMwBrand("NHK Radio 1 (128k)"))
+        assertFalse(amKeepUnparsedMwBrand("NHK WORLD RADIO"))
+        assertFalse(amKeepUnparsedMwBrand("NHK-FM"))
         assertFalse(amKeepUnparsedMwBrand("talkSPORT 2"))
         assertFalse(amKeepUnparsedMwBrand("talkSPORT 2", "talkSPORT"))
         assertFalse(amKeepUnparsedMwBrand("talkSPORT (2)"))

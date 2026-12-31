@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AmOverlayAssetsTest {
@@ -75,10 +76,18 @@ class AmOverlayAssetsTest {
         assertEquals("JONR", osaka[grid.channelForFrequency(1008.0)]?.name)
 
         val ov = MarketCatalogs.load("JP") { name ->
-            if (name == "jp_am.txt") bundledAsset(name) else null
+            when (name) {
+                "jp_am.txt", "jp_streams.pinned.txt" -> bundledAsset(name)
+                else -> null
+            }
         }
         assertTrue(ov.hasAmLicenseTable)
         assertEquals(null, ov.usStreamCatalog)
+        assertEquals(
+            "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
+            ov.streamOverrides[StreamOverrides.matchKey("JOAK")]?.url,
+        )
+        assertNull(ov.streamOverrides[StreamOverrides.matchKey("JOKR")])
     }
 
     @Test

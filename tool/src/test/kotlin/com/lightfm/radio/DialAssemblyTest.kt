@@ -1101,8 +1101,10 @@ class DialAssemblyTest {
     }
 
     @Test
-    fun overlayCallSignIsCaOnly() {
+    fun overlayCallSignIsCaJpAu() {
         assertEquals("CFRB", amOverlayCallSign("CFRB", "CA"))
+        assertEquals("JOAK", amOverlayCallSign("JOAK", "JP"))
+        assertEquals("2GB", amOverlayCallSign("2GB", "AU"))
         assertEquals(null, amOverlayCallSign("Talk Sport", "GB"))
         assertEquals(null, amOverlayCallSign("KSFO", "US"))
         assertFalse(amUniqueOnChannelMayAttach(
@@ -1125,6 +1127,90 @@ class DialAssemblyTest {
             Station("WLID", "WLID", "", callSign = "WLID", frequencyKhz = 1370),
             Station("khz", "1370 kHz", "https://wlid.example/khz", frequency = 1370.0),
         ))
+        assertTrue(amJpRadio1Licensee(Station("JOAK", "JOAK", "", callSign = "JOAK")))
+        assertFalse(amJpRadio1Licensee(Station("JOKR", "JOKR", "", callSign = "JOKR")))
+        assertTrue(amUnparsedNhkr1("NHK Radio 1"))
+        assertFalse(amUnparsedNhkr1("NHK WORLD RADIO"))
+        assertFalse(amUnparsedNhkr1("talkSPORT"))
+    }
+
+    @Test
+    fun jpJoakPinAttachesWithoutLeftoverPack() {
+        val joakUrl = "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8"
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(Station("web", "Internet Radio", "https://example.com/live")),
+            grid = AM_R1,
+            lat = 35.68,
+            lon = 139.69,
+            amLicenseStations = listOf(
+                OfcomStation("JOAK", 594.0, 36.0622, 139.6669),
+                OfcomStation("JOKR", 954.0, 35.8176, 139.6780),
+            ),
+            countryCode = "JP",
+            pins = mapOf(
+                StreamOverrides.matchKey("JOAK") to StreamOverride(joakUrl, "JOAK"),
+            ),
+        )
+        val joakCh = exactChannelForKhz(AM_R1, 594)!!
+        val jokrCh = exactChannelForKhz(AM_R1, 954)!!
+        assertEquals("JOAK", dial[joakCh]?.name)
+        assertEquals("JOAK", dial[joakCh]?.callSign)
+        assertEquals(joakUrl, dial[joakCh]?.url)
+        assertEquals("JOKR", dial[jokrCh]?.name)
+        assertEquals("JOKR", dial[jokrCh]?.callSign)
+        assertEquals("", dial[jokrCh]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(2, dial.size)
+    }
+
+    @Test
+    fun jpNhkr1UnparsedAttachesToJoakNotJokr() {
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("nhk", "NHK Radio 1", "https://nhk.example/r1"),
+                Station("world", "NHK WORLD RADIO", "https://nhkworld.example/live"),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = 35.68,
+            lon = 139.69,
+            amLicenseStations = listOf(
+                OfcomStation("JOAK", 594.0, 36.0622, 139.6669),
+                OfcomStation("JOKR", 954.0, 35.8176, 139.6780),
+            ),
+            countryCode = "JP",
+        )
+        val joakCh = exactChannelForKhz(AM_R1, 594)!!
+        val jokrCh = exactChannelForKhz(AM_R1, 954)!!
+        assertEquals("JOAK", dial[joakCh]?.name)
+        assertEquals("https://nhk.example/r1", dial[joakCh]?.url)
+        assertEquals("JOKR", dial[jokrCh]?.name)
+        assertEquals("", dial[jokrCh]?.url)
+        assertTrue(dial.values.none { it.name.contains("WORLD") })
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(2, dial.size)
+    }
+
+    @Test
+    fun au2blUniqueOnChannelAttachesAbcSydney() {
+        val abcUrl = "https://streaming.abc-cdn.net.au/audio/hls/localsydney.m3u8"
+        val dial = DialAssembly.buildAmDial(
+            rb = listOf(
+                Station("abc", "702 ABC Sydney", abcUrl, frequency = 702.0),
+                Station("web", "Internet Radio", "https://example.com/live"),
+            ),
+            grid = AM_R1,
+            lat = -33.87,
+            lon = 151.21,
+            amLicenseStations = listOf(OfcomStation("2BL", 702.0, -33.87, 151.21)),
+            countryCode = "AU",
+        )
+        val ch = exactChannelForKhz(AM_R1, 702)!!
+        assertEquals("2BL", dial[ch]?.name)
+        assertEquals("2BL", dial[ch]?.callSign)
+        assertEquals(abcUrl, dial[ch]?.url)
+        assertTrue(dial.values.none { it.name == "Internet Radio" })
+        assertEquals(1, dial.size)
     }
 
     @Test

@@ -114,7 +114,7 @@ private val AM_NOT_CALL_TOKENS = setOf("KHZ", "KHZAM", "KHZFM")
  * "Lyca Gold 1035"). Not FM/POP/any letters.
  */
 private val AM_MW_BRAND = Regex(
-    """(?<![A-Z0-9])(?:TALKSPORT|LBC|LYCA(?:\s+GOLD)?|BBC\s+RADIO\s+5\s+LIVE)(?![A-Z0-9])""",
+    """(?<![A-Z0-9])(?:TALKSPORT|LBC|LYCA(?:\s+GOLD)?|BBC\s+RADIO\s+5\s+LIVE|NHK\s+RADIO\s+1|ABC)(?![A-Z0-9])""",
 )
 
 /**
@@ -126,6 +126,7 @@ private const val AM_UNPARSED_DECORATION =
     """(?:\s*\((?:\d+\s*K(?:BPS)?|AAC|MP3|OGG|OPUS)(?:\s+(?:AAC|MP3|OGG|OPUS))?\))?"""
 private val AM_UNPARSED_TALKSPORT = Regex("""^TALKSPORT$AM_UNPARSED_DECORATION\s*$""")
 private val AM_UNPARSED_BBC5 = Regex("""^BBC\s+RADIO\s+5\s+LIVE$AM_UNPARSED_DECORATION\s*$""")
+private val AM_UNPARSED_NHKR1 = Regex("""^NHK\s+RADIO\s+1$AM_UNPARSED_DECORATION\s*$""")
 
 /**
  * Sibling MW services that must not attach to the primary overlay licensee.
@@ -238,8 +239,13 @@ internal fun amKeepUnparsedMwBrand(name: String, tags: String? = null): Boolean 
     if (amMwBrandIsSibling(name, tags)) return false
     val n = name.uppercase().trim()
     val tagText = tags?.uppercase()?.trim().orEmpty()
-    if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n)) return true
-    return AM_UNPARSED_TALKSPORT.matches(tagText) || AM_UNPARSED_BBC5.matches(tagText)
+    if (AM_UNPARSED_TALKSPORT.matches(n) || AM_UNPARSED_BBC5.matches(n) ||
+        AM_UNPARSED_NHKR1.matches(n)
+    ) {
+        return true
+    }
+    return AM_UNPARSED_TALKSPORT.matches(tagText) || AM_UNPARSED_BBC5.matches(tagText) ||
+        AM_UNPARSED_NHKR1.matches(tagText)
 }
 
 /**
@@ -397,6 +403,7 @@ private val HTTP_UPGRADE_SUFFIXES = listOf(
     "laut.fm",
     "leanstream.co",
     "musicradio.com",
+    "drdi.st.nhk",
     "nhk.or.jp",
     "radiojar.com",
     "rte.ie",
@@ -651,7 +658,11 @@ class RadioBrowserClient(private val http: HttpClient) {
 
         /** MW name lookups — titles that are actually AM, not BBC 1–6 / RTÉ FM. */
         private val AM_EXTRA_QUERIES = mapOf(
-            "AU" to listOf("3AW"),
+            "AU" to listOf(
+                "2GB",
+                "3AW",
+                "ABC Sydney",
+            ),
             "CA" to listOf(
                 "CFRB",
                 "CFTR",

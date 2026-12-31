@@ -250,14 +250,33 @@ internal fun amLicenseeMatchesRb(
 ): Boolean {
     if (amMwBrandIsSibling(rb.name, rb.tags)) return false
     val hay = "${rb.name} ${rb.tags.orEmpty()}"
+    if (amUnparsedNhkr1(rb.name, rb.tags) && amJpRadio1Licensee(licensee)) return true
     val call = licensee.callSign?.takeIf { it.isNotBlank() }
     if (call != null) return amCallTokenMatches(call, hay, amKhzOf(licensee), remaps)
     return amBrandNameAffinity(licensee.name, hay)
 }
 
-/** ISED CA overlay names are calls; Ofcom MF names are brands. */
-internal fun amOverlayCallSign(name: String, countryCode: String?): String? =
-    if (countryCode.equals("CA", ignoreCase = true) && name.isNotBlank()) name else null
+/** ISED CA / MIC JP / ACMA AU overlay names are calls; Ofcom MF names are brands. */
+internal fun amOverlayCallSign(name: String, countryCode: String?): String? {
+    if (name.isBlank()) return null
+    val cc = countryCode?.uppercase() ?: return null
+    return if (cc == "CA" || cc == "JP" || cc == "AU") name else null
+}
+
+/** NHK Radio 1 AM calls are JO + one letter + K (JOAK, JOBK). JOKR / JOQR are commercial. */
+private val AM_JP_RADIO1_CALL = Regex("^JO[A-Z]K$")
+
+internal fun amJpRadio1Licensee(licensee: Station): Boolean {
+    val call = licensee.callSign?.takeIf { it.isNotBlank() } ?: licensee.name
+    return AM_JP_RADIO1_CALL.matches(UsFmStreamRules.callBase(call))
+}
+
+internal fun amUnparsedNhkr1(name: String, tags: String? = null): Boolean {
+    if (!amKeepUnparsedMwBrand(name, tags)) return false
+    val n = name.uppercase().trim()
+    val tagText = tags?.uppercase()?.trim().orEmpty()
+    return n.startsWith("NHK") || tagText.startsWith("NHK")
+}
 
 /**
  * After complete-token match, a licensee with no URL may take the only remaining
